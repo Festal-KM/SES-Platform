@@ -2665,6 +2665,8 @@ const ja = {
   'engineers.searchPanel.keywordTargets': '検索対象：氏名・希望条件（部分一致）。',
   'engineers.list.panel.title': '人材サマリ',
   'engineers.list.panel.empty': '表示する人材がありません。',
+  'engineers.list.panel.detail': '詳細を開く',
+  'engineers.list.panel.moreSkills': 'ほか {count} 件',
   'engineers.searchPanel.residence': '在住',
   'engineers.searchPanel.workStyle': '勤務形態',
   'engineers.searchPanel.onsite': '出社可',

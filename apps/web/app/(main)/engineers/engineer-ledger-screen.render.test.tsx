@@ -14,7 +14,14 @@
 //    （新規依存を増やさない）。
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// 自社人材管理の検索パネル（クライアントの島）は `useRouter` を使う。静的描画では差し替える。
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  usePathname: () => '/engineers',
+  useSearchParams: () => new URLSearchParams(),
+}));
 import type {
   EngineerActiveFilterView,
   EngineerListRowView,
@@ -601,5 +608,32 @@ describe('🔴 SP-22 段④: 絞り込みカードと件数バー', () => {
 
     expect(html).not.toContain('エクスポート');
     expect(html).not.toContain('/api/data-exports');
+  });
+});
+
+describe('自社人材管理: 行を押すと右の人材サマリが開く（案件一覧と同じ）', () => {
+  const selectHrefOf = (id: string) => `/engineers?selected=${id}`;
+
+  it('右に人材サマリを常設し、氏名のリンクは行いっぱいの当たり判定で右パネルを開く', () => {
+    const html = render({
+      searchScope: { tenantId: 'tenant-a', userId: 'user-a' },
+      selectHrefOf,
+      selectedRow: row({ id: ENGINEER_B, displayName: '架空 花子' }),
+    });
+    expect(html).toContain('data-testid="engineer-list-panel"');
+    expect(html).toContain('data-testid="engineer-list-panel-name">架空 花子</h2>');
+    const link = /<a ([^>]*)>架空 太郎<[/]a>/.exec(html);
+    expect(link?.[1]).toContain(`href="/engineers?selected=${ENGINEER_A}"`);
+    // 🔴 行いっぱいの当たり判定（`NAME_CELL_ROW_LINK_CLASSES` の `after:inset-0`）。
+    expect(link?.[1]).toContain('after:inset-0');
+    expect(html).toMatch(new RegExp(`data-selected="true"[^>]*>(?:(?!</tr>).)*架空 花子`));
+  });
+
+  it('取引先の一覧（サマリ無し）は従来どおり氏名が詳細への導線で、行いっぱいにしない', () => {
+    const html = render();
+    expect(html).not.toContain('data-testid="engineer-list-panel"');
+    const link = /<a ([^>]*)>架空 太郎<[/]a>/.exec(html);
+    expect(link?.[1]).toContain(`href="/engineers/${ENGINEER_A}"`);
+    expect(link?.[1]).not.toContain('after:inset-0');
   });
 });

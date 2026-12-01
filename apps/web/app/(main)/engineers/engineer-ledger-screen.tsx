@@ -232,6 +232,10 @@ function engineerColumns(
       nameCell: {
         name: (row) => row.displayName,
         href: (row) => selectHrefOf ? selectHrefOf(row.id) : `/engineers/${row.id}`,
+        // 🔴 自社人材管理（右に人材サマリを常設する画面）では、案件一覧と同じく**行のどこを
+        //    押しても右のサマリが開く**（`stretch`）。詳細へは人材サマリの「詳細を開く」から行く。
+        //    取引先の一覧（サマリ無し）は従来どおり氏名が `S-006` への導線である。
+        ...(selectHrefOf ? { stretch: true as const } : {}),
       },
     },
     // 🔴 取引先には所属区分の列を出さない（全件が自社であるため意味がない）。**DOM から取り除く**。
