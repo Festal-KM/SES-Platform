@@ -127,7 +127,7 @@ export function EngineerSkillsFilter({ options, initial, initialYears, label }: 
 }
 
 type Option = { readonly value: string; readonly label: string };
-type SearchOptions = { readonly skills: readonly Option[]; readonly availability: readonly Option[]; readonly remote: readonly Option[]; readonly prefecture: readonly Option[]; readonly skillMode: readonly Option[] };
+type SearchOptions = { readonly skills: readonly Option[]; readonly availability: readonly Option[]; readonly remote: readonly Option[]; readonly workStyle?: readonly Option[]; readonly prefecture: readonly Option[]; readonly skillMode: readonly Option[] };
 
 export function EngineerSearchPanel({ children, activeFilters, scope, options }: {
   readonly children: ReactNode; readonly activeFilters: readonly EngineerActiveFilterView[]; readonly scope?: Scope; readonly options: SearchOptions;
@@ -212,8 +212,8 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
     setSavedQuery(form ? currentQuery(form) : ''); setName(item.name); setTargetId(item.id); setDialogKind(kind); setDialogOpen(true);
   };
   const chipsOf = (item: SavedSearch) => {
-    const labels: Record<string, string> = { skills: t('engineers.list.search.skills'), skillYears: t('engineers.list.search.yearsMin'), availability: t('engineers.list.search.availability'), remote: t('engineers.searchPanel.workStyle'), prefecture: t('engineers.list.search.prefecture'), residencePrefecture: t('engineers.searchPanel.residence'), skillMode: t('engineers.list.search.skillMode'), yearsMin: t('engineers.list.search.yearsMin'), priceMin: t('engineers.list.search.priceMin'), priceMax: t('engineers.list.search.priceMax'), availableBy: t('engineers.list.search.availableBy'), q: t('engineers.list.search.q'), keywordGroups: t('projects.search.groups'), utilizationBand: t('projects.search.utilization'), onlyInTime: t('engineers.list.search.onlyInTime'), onlyCommutable: t('engineers.list.search.onlyCommutable') };
-    const choices: Record<string, readonly Option[]> = { skills: options.skills, availability: options.availability, remote: options.remote, prefecture: options.prefecture, residencePrefecture: options.prefecture, skillMode: options.skillMode };
+    const labels: Record<string, string> = { skills: t('engineers.list.search.skills'), skillYears: t('engineers.list.search.yearsMin'), availability: t('engineers.list.search.availability'), remote: t('engineers.searchPanel.workStyle'), workStyle: t('engineers.searchPanel.workStyle'), prefecture: t('engineers.list.search.prefecture'), residencePrefecture: t('engineers.searchPanel.residence'), skillMode: t('engineers.list.search.skillMode'), yearsMin: t('engineers.list.search.yearsMin'), priceMin: t('engineers.list.search.priceMin'), priceMax: t('engineers.list.search.priceMax'), availableBy: t('engineers.list.search.availableBy'), q: t('engineers.list.search.q'), keywordGroups: t('projects.search.groups'), utilizationBand: t('projects.search.utilization'), onlyInTime: t('engineers.list.search.onlyInTime'), onlyCommutable: t('engineers.list.search.onlyCommutable') };
+    const choices: Record<string, readonly Option[]> = { skills: options.skills, availability: options.availability, remote: options.remote, workStyle: options.workStyle ?? [], prefecture: options.prefecture, residencePrefecture: options.prefecture, skillMode: options.skillMode };
     const parameters = new URLSearchParams(item.query);
     return [...parameters].flatMap(([key, value], index) => {
       if (!value || !labels[key]) return [];

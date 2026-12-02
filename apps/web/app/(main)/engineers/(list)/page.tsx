@@ -142,6 +142,7 @@ export default async function EngineerLedgerPage({
           residencePrefecture: query.residencePrefecture ?? '',
           prefecture: query.prefecture ?? '',
           remote: query.remote ?? '',
+          workStyle: query.workStyle ?? '',
           availability: query.availability ?? '',
           utilizationBand: query.utilizationBand ?? '',
           onlyInTime: query.onlyInTime,

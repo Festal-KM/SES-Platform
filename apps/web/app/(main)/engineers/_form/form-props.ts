@@ -39,7 +39,7 @@ export const availabilityOptions: readonly SelectOption[] = ENGINEER_AVAILABILIT
 );
 
 /**
- * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○日リモート希望 ＞ フルリモート希望」の順。
+ * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○回まで出社可能 ＞ フルリモート」の順。
  * 値は `remote_mode` のまま（日数は別の欄）。
  */
 export const remoteModeOptions: readonly SelectOption[] = (['ONSITE_ONLY', 'PARTIAL_REMOTE', 'FULL_REMOTE'] as const satisfies readonly (typeof REMOTE_MODES)[number][]).map((value) => ({

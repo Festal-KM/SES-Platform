@@ -92,7 +92,7 @@ describe('engineerBasicRows', () => {
     const rows = engineerBasicRows(view(), t('engineers.ownership.host'));
     const byKey = new Map(rows.map((row) => [row.key, row.value]));
     expect(byKey.get('prefecture')).toBe(t('prefecture.13'));
-    // ✅ 2026-12-02: 希望勤務形態の語（回数が無ければ「一部出社可能」）。
+    // ✅ 2026-12-02: 希望勤務形態の語（回数が無ければ「週○回まで出社可能」）。
     expect(byKey.get('remoteMode')).toBe(t('engineers.workStyle.PARTIAL_REMOTE'));
     expect(engineerBasicRows(view({ officeDaysPerWeek: 3 }), t('engineers.ownership.host')).find((row) => row.key === 'remoteMode')?.value).toBe('週3回まで出社可能');
     expect(byKey.get('preferenceNote')).toBe('長期案件を希望');

@@ -111,6 +111,7 @@ import {
   FILTER_FORM_CLASSES,
 } from '../_shared/filter-form-classes';
 import { SkillBadges } from '../_shared/skill-badges';
+import { ENGINEER_WORK_STYLE_FILTERS, engineerWorkStyleFilterLabel } from '../../../lib/engineers/work-style-filter';
 import { FormMultiSelect } from '../../_components/multi-select';
 import type {
   EngineerActiveFilterView,
@@ -139,6 +140,8 @@ export type EngineerListFilterValues = {
   readonly prefecture: string;
   readonly residencePrefecture?: string;
   readonly remote: string;
+  /** ✅ 2026-12-02: 勤務形態（常駐可 / 週N回以上出社可能 / フルリモート。自社人材管理だけ）。 */
+  readonly workStyle?: string;
   readonly availability: string;
   readonly utilizationBand?: string;
   readonly onlyInTime: boolean;
@@ -220,6 +223,12 @@ function EngineerPagingLink({ href, className, children, 'data-testid': testId }
  * 列定義（🔴 **§10.3 の `S-005` の行をそのまま写す**。ファイル冒頭の表）。
  * 🔴 **画面に `hidden lg:table-cell` を書かない**（検査 (m)④）。落とす順序は `priority` が持つ。
  */
+/** ✅ 2026-12-02: 自社人材管理の「勤務形態」の選択肢（先頭は「指定なし」）。 */
+const workStyleFilterOptions: readonly { readonly value: string; readonly label: string }[] = [
+  { value: '', label: t('engineers.list.search.remoteAll') },
+  ...ENGINEER_WORK_STYLE_FILTERS.map((value) => ({ value, label: engineerWorkStyleFilterLabel(value) })),
+];
+
 function engineerColumns(
   messages: EngineerLedgerScreenMessages,
   showOwnershipColumn: boolean,
@@ -452,7 +461,7 @@ export function EngineerLedgerScreen({
                     そのまま URL になり、共有・再読込・戻るのいずれでも同じ結果に戻る。
                     ⚠️ `mb-0` / `w-full` は帯の中に置いたための余白・幅の調整である（`cn()` の規律 1）。
                        `FILTER_FORM_CLASSES` の `mb-6` は帯の外に置く 3 画面がまだ使っている。 */}
-                <EngineerSearchPanel activeFilters={activeFilters} scope={searchScope} options={{ skills: skillOptions, availability: availabilityOptions, remote: remoteOptions.map((option) => ({ ...option, label: option.value === 'ONSITE_ONLY' ? t('engineers.searchPanel.onsite') : option.value === 'PARTIAL_REMOTE' ? t('engineers.searchPanel.partialRemote') : option.value === 'FULL_REMOTE' ? t('engineers.searchPanel.fullRemote') : option.label })), prefecture: prefectureOptions, skillMode: skillModeOptions }}>
+                <EngineerSearchPanel activeFilters={activeFilters} scope={searchScope} options={{ skills: skillOptions, availability: availabilityOptions, remote: remoteOptions.map((option) => ({ ...option, label: option.value === 'ONSITE_ONLY' ? t('engineers.searchPanel.onsite') : option.value === 'PARTIAL_REMOTE' ? t('engineers.searchPanel.partialRemote') : option.value === 'FULL_REMOTE' ? t('engineers.searchPanel.fullRemote') : option.label })), workStyle: workStyleFilterOptions, prefecture: prefectureOptions, skillMode: skillModeOptions }}>
                 <form
                   key={JSON.stringify(filters)}
                   className={cn(FILTER_FORM_CLASSES, 'mb-0 w-full', searchScope && 'flex flex-col items-stretch gap-4')}
@@ -526,7 +535,9 @@ export function EngineerLedgerScreen({
                     </Field>}
                     </div>
                     {searchScope ? <Field as="div" labelClassName="text-xs text-fg-muted" label={t('engineers.searchPanel.workStyle')}>
-                      <EngineerFilterSelect name="remote" initial={filters.remote} label={t('engineers.searchPanel.workStyle')} options={remoteOptions.map((option) => ({ ...option, label: option.value === 'ONSITE_ONLY' ? t('engineers.searchPanel.onsite') : option.value === 'PARTIAL_REMOTE' ? t('engineers.searchPanel.partialRemote') : option.value === 'FULL_REMOTE' ? t('engineers.searchPanel.fullRemote') : option.label }))} testId="engineer-list-filter-remote" />
+                      {/* ✅ 2026-12-02（宮田の指示）: 常駐可 / 週1〜4回以上出社可能 / フルリモート。「週N回以上」は常駐可の人も含む
+                          （`lib/engineers/work-style-filter.ts`）。⚠️ testid は凍結値のまま（`U-22`）。 */}
+                      <EngineerFilterSelect name="workStyle" initial={filters.workStyle ?? ''} label={t('engineers.searchPanel.workStyle')} options={workStyleFilterOptions} testId="engineer-list-filter-remote" />
                     </Field> : <Field label={searchScope ? t('engineers.searchPanel.workStyle') : messages.searchRemote}>
                       <Select
                         name="remote"
@@ -705,7 +716,9 @@ export function EngineerLedgerScreen({
         // ✅ 2026-12-02: 自社人材管理は 9 列 + 右の人材サマリなので、セルの左右の余白を `px-2` に詰める
         //    （候補一覧 `S-016` の `padding="compact"` と同じ値。`[&_td]:py-3` と同じく器の外から当てる）。
         //    列の下限の合計（53rem）+ 余白で約 990px ＝ 案件一覧（約 960〜995px）と同じ水準。
-        className={searchScope ? '[&_tbody_tr]:border-b [&_tbody_tr]:border-border-row [&_td]:py-3 [&_td]:px-2 [&_th]:px-2 [&_thead]:bg-bg' : undefined}
+        //    ✅ 同日: 表の左端・右端の列だけは `px-4` に戻す（宮田の指摘「右端の更新日列が右端ギリギリで詰まって見える」。
+        //    詰めるのは列と列の間であって、表の枠との間ではない）。
+        className={searchScope ? '[&_tbody_tr]:border-b [&_tbody_tr]:border-border-row [&_td]:py-3 [&_td]:px-2 [&_th]:px-2 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4 [&_thead]:bg-bg' : undefined}
         testIdPrefix="engineer-list-"
         columns={engineerColumns(messages, showOwnershipColumn, selectHrefOf)}
         rows={rows}

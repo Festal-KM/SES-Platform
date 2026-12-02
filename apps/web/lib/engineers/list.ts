@@ -54,6 +54,7 @@ import { decimalToNumber, toIsoDay } from '../format/db-values';
 import { pickPrimarySkills, type EngineerSkillCandidate } from './list-rows';
 import type { EngineerListQuery } from './schemas';
 import type { EngineerOwnership } from './service';
+import { engineerWorkStyleCriteria } from './work-style-filter';
 
 /** 一覧に出すスキル（`docs/04` §S-005「主要スキル（上位 3 のみ表示、超過は `+N`）」）。 */
 export type OwnEngineerSkillView = {
@@ -350,7 +351,8 @@ export async function listEngineers(
   //    `plan.where` を 1 つの値にしておくのは、一覧と `COUNT` で書き分けられないようにするため
   //    である（`plan.buckets` は `plan.where` を過不足なく分割するだけなので、
   //    **並びの都合で母集団が変わらない**）。
-  const plan = engineerSearchPlan(query);
+  // ✅ 2026-12-02: 勤務形態（`?workStyle=`）は `workStyleRemote` / `officeDaysMin` に写してから渡す（`remote` とは AND）。
+  const plan = engineerSearchPlan({ ...query, ...engineerWorkStyleCriteria(query.workStyle) });
 
   return withTenant(ctx, async (db) => {
     const [rows, total] = await Promise.all([

@@ -144,7 +144,9 @@ describe('engineerListRow（1 行分の表示値）', () => {
     expect(engineerListRow(view({ ownership: 'PARTNER', employmentType: 'PROPER' })).ownership).toBe(t('engineers.ownership.partner'));
     expect(engineerListRow(view({ remoteMode: 'ONSITE_ONLY' })).workStyle).toBe('常駐可');
     expect(engineerListRow(view({ remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: 3 })).workStyle).toBe('週3回まで出社可能');
-    expect(engineerListRow(view({ remoteMode: 'FULL_REMOTE' })).workStyle).toBe('フルリモート希望');
+    expect(engineerListRow(view({ remoteMode: 'FULL_REMOTE' })).workStyle).toBe('フルリモート');
+    // ✅ 2026-12-02（宮田の指示「常駐可、週○回まで出社可能、フルリモートの 3 つ」）: 回数が未入力でも 3 つ以外の語を出さない。
+    expect(engineerListRow(view({ remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: null })).workStyle).toBe('週○回まで出社可能');
     expect(engineerListRow(view({ residencePrefecture: '13' })).residence).toBe(t('prefecture.13'));
     expect(engineerListRow(view({ unitPriceMin: 650000, unitPriceMax: 650000 })).unitPrice).toBe(`650,000 ${t('engineers.unitPrice.unit')}`);
   });
@@ -310,6 +312,14 @@ describe('activeEngineerFilters（🔴 効いている条件を 1 つずつ外�
     ]);
     // Java を外すリンクには AWS だけが残る。
     expect(filters[0]?.href).toBe(`/engineers?skills=${SKILL_AWS}`);
+  });
+
+  it('✅ 勤務形態（週N回以上出社可能）は URL に載り、チップで外せる', () => {
+    const query = listQuery({ workStyle: 'OFFICE_2', q: 'Java' });
+    expect(engineerListHref(query, null)).toContain('workStyle=OFFICE_2');
+    const filter = activeEngineerFilters(query, names).find((item) => item.label.includes('週2回以上出社可能'));
+    expect(filter?.label).toBe(`${t('engineers.searchPanel.workStyle')}: 週2回以上出社可能`);
+    expect(filter?.href).toBe('/engineers?q=Java');
   });
 
   it('外すリンクは他の条件を保ち、カーソルだけ先頭に戻す', () => {

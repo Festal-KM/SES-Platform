@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ENGINEER_LIST_ORDER_BY,
   ENGINEER_SKILL_MODE_DEFAULT,
+  engineerOfficeDaysCondition,
   engineerPriceConditions,
   engineerSearchPlan,
   engineerSkillConditions,
@@ -282,6 +283,41 @@ describe('その他の条件（ハード条件）', () => {
     const plan = engineerSearchPlan(criteria({ remote: 'FULL_REMOTE' }));
     expect(plan.where).toEqual({ remoteMode: 'FULL_REMOTE' });
     expect(plan.buckets).toHaveLength(1);
+  });
+
+  it('✅ 週 N 回以上出社可能: 常駐可は常に含み、週○回まで出社可能は回数が N 以上の人だけ（フルリモートは含まない）', () => {
+    expect(engineerSearchPlan(criteria({ officeDaysMin: 2 })).where).toEqual({
+      AND: [
+        {
+          OR: [
+            { remoteMode: 'ONSITE_ONLY' },
+            { remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: { gte: 2 } },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(engineerOfficeDaysCondition(4))).not.toContain('FULL_REMOTE');
+  });
+
+  it('🔴 勤務形態の検索は `remote` を上書きせず AND で効く（条件チップと効いている条件が一致する）', () => {
+    expect(engineerSearchPlan(criteria({ remote: 'PARTIAL_REMOTE', workStyleRemote: 'ONSITE_ONLY' })).where).toEqual({
+      remoteMode: 'PARTIAL_REMOTE',
+      AND: [{ remoteMode: 'ONSITE_ONLY' }],
+    });
+    const both = engineerSearchPlan(criteria({ remote: 'PARTIAL_REMOTE', officeDaysMin: 2 })).where;
+    expect(both.remoteMode).toBe('PARTIAL_REMOTE');
+    expect(both.AND).toEqual([engineerOfficeDaysCondition(2)]);
+  });
+
+  it('🔴 回数が未入力の「週○回まで出社可能」は週 1 回以上のときだけ含む（それ以上は分からない）', () => {
+    expect(engineerOfficeDaysCondition(1)).toEqual({
+      OR: [
+        { remoteMode: 'ONSITE_ONLY' },
+        { remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: { gte: 1 } },
+        { remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: null },
+      ],
+    });
+    expect(JSON.stringify(engineerOfficeDaysCondition(3))).not.toContain('null');
   });
 
   it('フリーワードは氏名と希望条件の 2 列だけを見る', () => {

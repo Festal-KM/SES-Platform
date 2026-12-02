@@ -40,6 +40,7 @@ import { PREFECTURE_CODES, YEAR_MONTH_PATTERN, PROJECT_UTILIZATION_BANDS, floorE
 import { assertNoIsolationKeys, type AssertNoIsolationKeys } from '../api/isolation-keys';
 import { idCursorPageQuerySchema } from '../api/pagination';
 import { checkboxFilter, optionalFilter, optionalListFilter } from '../api/query-filters';
+import { ENGINEER_WORK_STYLE_FILTERS } from './work-style-filter';
 
 /** 氏名（社内表示用）。DB は TEXT。過大な入力を境界で止める。 */
 const DISPLAY_NAME_MAX_LENGTH = 100;
@@ -321,6 +322,8 @@ export const engineerSkillYearsFilter = optionalListFilter(
 export const engineerListQuerySchema = idCursorPageQuerySchema.extend({
   ...engineerSearchCriteriaFields,
   skillYears: engineerSkillYearsFilter,
+  // ✅ 2026-12-02: 勤務形態（常駐可 / 週N回以上出社可能 / フルリモート）。`S-005` の画面だけが受け取る（`work-style-filter.ts`）。
+  workStyle: optionalFilter(z.enum(ENGINEER_WORK_STYLE_FILTERS)),
   keywordGroups: engineerKeywordGroupsFilter,
   residencePrefecture: optionalFilter(z.enum(PREFECTURE_CODES)),
   utilizationBand: optionalFilter(z.enum(PROJECT_UTILIZATION_BANDS)),
