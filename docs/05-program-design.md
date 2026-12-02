@@ -734,6 +734,8 @@ model Engineer {
   careerSummary          String?                         // ✅ 2026-12-02 経歴サマリ（2000 文字まで。CHECK）。コピペ用サマリの【経歴サマリ】だけ
   initials               String?  @db.VarChar(10)        // ✅ 2026-12-02 イニシャル（頭文字だけ。CHECK）。コピペ用サマリの【氏名】だけ
   gender                 String?                         // ✅ 2026-12-02 EngineerGender = MALE / FEMALE / OTHER（CHECK）。コピペ用サマリの【氏名】だけ
+  careerSummaryDraft     String?                         // ✅ 2026-12-02 経歴サマリの AI 下書き（proposal-drafter。都度承認のとき。2000 文字まで）。§7.14
+  careerSummaryAi*       …                               // ✅ 2026-12-02 最後の生成の出所と帰結（role / promptVersion / model / generatedAt / inputHash / outcome / outcomeAt）と自動適用前の値（previous）。§7.14
   retentionExpiresAt     DateTime? @db.Timestamptz(3)    // F-046。稼働/提案終了のたびに再計算
   piiPurgedAt            DateTime? @db.Timestamptz(3)    // 削除済みの表示（S-006 の 404 文言）
   createdAt              DateTime @default(now()) @db.Timestamptz(3)
@@ -2614,7 +2616,7 @@ GRANT SELECT (id, tenant_id, owner_partner_company_id, availability, available_f
 
 | テーブル | GRANT しない列 |
 |---|---|
-| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02。自由記述）`career_summary` `initials` `gender`（✅ 2026-12-02 同日の追加） |
+| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02。自由記述）`career_summary` `initials` `gender`（✅ 2026-12-02 同日の追加）`career_summary_draft` `career_summary_ai_*`（✅ 2026-12-02。AI の下書きと出所。§7.14） |
 | `engineer_snapshots` | `display_name` `affiliation_label` `skills` `careers` |
 | 🔴 **`engineer_careers`**（T-09-12） | `role` `description` `technologies`（**業務内容にはエンド企業名・現場名・商流が書かれる**。運営者に必要なのは「件数・状態・エラー」であって「内容」ではない。`CLAUDE.md` §10.5）。**`GRANT` するのは `id` / `tenant_id` / `owner_partner_company_id` / `engineer_id` / `period_from` / `period_to` / `source` / `skill_sheet_extraction_id` / `created_at` / `updated_at` のみ** —— これで `A-005` / `A-011` に必要な件数・抽出由来の割合は数えられ、**中身は 1 文字も読めない** |
 | `skill_sheets` | `object_key` `note`（🔴 **版のメモは利用者の自由入力**であり、氏名・案件名・単価が書かれうる。T-05-06） |
@@ -2958,6 +2960,7 @@ requireEsignConnection(ctx);                           // 🔴 §8.4。未接続
 - 🔴 このキーを受け取るルートには次の 2 つが**必ず**要る（片方でも欠けたらガードを緩めたのと同じになる）: ①実行者のスコープは引き続き `ctx` だけから決まること（`PARTNER_ADMIN` の指定値は採用せず、常に自社になる。`F-002 AC-4`）②指定された ID を **`withTenant` の内側で母集団（RLS）に照合してから使う**こと。見えなければ **404**（§4.8）。
 - 🔴 **条件②は §3.3.1 の複合 FK 化（Issue #33 既定 C）後も外さない。** 複合 FK は「別テナントの取引先 ID」を DB で拒否するが、**それは `23503` = 500 であって 404 ではない**（500 と 404 が区別できると、他テナントに実在する ID かどうかを応答コードで探れてしまう）。かつ **FK が見るのはテナント境界だけ**であり、「実行者に見えてよい取引先か」（C5 の母集団）はそれより狭い判定である。**アプリ層照合 = 一次防御（正しい応答）/ 複合 FK = 最終防衛線（書き漏れの受け止め）** の役割分担であり、片方で他方を代替しない（詳細は §3.3.1）。
 | 15 | `GET /api/engineers` | `F-009` / `S-005` / `S-016` | `?skills=&skillMode=&yearsMin=&priceMin=&priceMax=&availableBy=&prefecture=&remote=&availability=&q=&onlyInTime=&onlyCommutable=&cursor=&limit=&projectId=`（✅ **2026-12-02: `S-005` の画面の query だけが `skillYears=` も受ける**〔本 API と `S-016` は受けない。下記「#15 の実装の決着（2026-12-02）」〕。✅ **T-06-04 で検索条件を実装した**。🔴 **`ownership` は置かない / `skillMode` を足した** —— 理由は下記「#15 の実装の決着（T-06-04）」。✅ **T-08-05 で `projectId=` を足した** —— ⚠️ **暫定。[Issue #50](https://github.com/Festal-KM/SES-Platform/issues/50) で確認中（既定 A）**: 匿名候補が混ざるのは `projectId` があるときだけで、`S-005` は渡さない。`cursor` の形は案件なし = 行の UUID / 案件あり = 並びのキー。下記「#15 の実装の決着（T-08-05）」） | `{ items: (OwnEngineerView\|AnonymousCandidateView)[], total, nextCursor }`（🔴 `nextCursor` は T-05-09 で追加。下記。🔴 **`projectId` があるときの自社候補は `OwnCandidateView` = `OwnEngineerView & { yearsMax }`**。下記「#15 の実装の決着（T-08-05）」） | 全ロール（母集団は所属で決まる）。**認可は `guards: []`**（読み取り専用。`VIEWER` も `CLOSING` も可） |
+| 16c | ✅ `POST /api/engineers/{id}/career-summary-draft`（2026-12-02。§7.14） | `S-007` | `{ operation: 'ADOPT' \| 'DISCARD' \| 'REQUEST', generatedAt? }`（本文を受け取らない） | `{ status: 'ADOPTED', careerSummary } \| { status: 'DISCARDED' \| 'REQUESTED' \| 'NO_INPUT' }` | `OWNER`/`ADMIN`/`SALES` |
 | 16 | `POST /api/engineers` / `PATCH /api/engineers/{id}` | `F-008` / `S-007` | `EngineerInput`（🔴 `ownerPartnerCompanyId` を**含まない**。🔴 **T-09-12 で `careers[]` を追加**。下記「#16 の経験内容の決着」） | `{ id }`（🔴 **T-09-12 で `{ id, careers: CareerRowView[] }`**。保存後の**確定した並び**をそのまま返す） | `OWNER`/`ADMIN`/`SALES`/`PA`/`PS` |
 | 16b | 🔴 `POST /api/engineers/{id}/careers/apply-extraction` | `F-008 AC-8` / `F-032 AC-3` / `S-008` / **Phase 2** | `{ skillSheetExtractionId, mode: 'APPEND' \| 'REPLACE', rows: number[], confirmedRemovalIds?: string[] }` | `{ applied: CareerRowView[] }` / 🔴 409 `CAREER_REPLACE_CONFIRMATION_REQUIRED` + `{ removals: CareerRowView[] }` | `OWNER`/`ADMIN`/`SALES`/`PA`/`PS`（#16 と同じ）。🔴 **抽出結果の反映はこの 1 本だけ**（下記） |
 | 17 | `GET /api/engineers/{id}` | `F-008` / `S-006` | — | `OwnEngineerDetailView`（🔴 **T-09-12 で `careers: CareerRowView[]` を追加**。0 行は `[]`） | 境界内のみ。**監査記録あり**（`BR-27`） |
@@ -4124,6 +4127,7 @@ export type RoleSpec<I, O> = {
 | `match-explainer` | ② | `{ project: MaskedProjectFacts, candidates: {ref, score, breakdown, skills, yearsBand}[] }`（🔴 **経歴のフィールドを持たない**。下記） | `{ rationales: { ref, matched: string[], missing: string[], comment: string }[] }` | `CHEAP` | 🔴 **既定 10 候補を 1 リクエストにまとめる**（`docs/03` 申し送り 9） |
 | `gate-inspector` | ③ | `{ content: MaskedText, audienceKind, knownPiiTokens: string[] }` | `{ pii: {verdict, findings[]}, commerce: {verdict, findings[]}, consistencyWarnings: [] }` | `DEFAULT` | 対象 1 件 = 1 回 |
 | `proposal-drafter` | ③ | `{ projectPublic: MaskedText, candidate: MaskedText, intent: string }` | `{ subject, body, engineerIntro, unusedNotes: string[] }` | `DEFAULT` | 提案 1 件 = 1 回 |
+| `proposal-drafter`（✅ **v1 = 人材の経歴サマリの下書き**。2026-12-02。§7.14） | ① | `{ facts: MaskedText }`（経歴の行 + スキル名・年数の JSON） | `{ lines: string[] }`（3〜6 行） | `DEFAULT` | 人材 × 入力 1 つ = 1 回 |
 | `renewal-advisor` | ⑥ | `{ facts: RenewalFacts }`（**単価の数値・エンド企業名を含まない型**） | `{ points: string[], evidences: string[], cautions: string[] }` | `DEFAULT` | 起票 1 件 = 1 回 |
 
 🔴 **経験内容（`EngineerCareer`）と AI 層の関係（T-09-12。Issue #35 = A）**:
@@ -4666,6 +4670,30 @@ packages/domain/src/gate/types.ts       ゲートの値集合と `GateFinding`�
 | 結合（`tests/isolation/gate-prompt-version.test.ts`） | 🔴 **`ReviewGate.promptVersion` に版が残り、その版だけで実際に送ったプロンプトを再現できる** / `AiUsage` にも同じ版が入る / 警告が `aiWarnings` 列に分かれる / 送信本文がマスキング済み / テナント境界 |
 | 静的（§17.2 #25） | プロンプトの読み込み口・依存ゼロ・版とファイル名の一致 |
 
+### 7.14 ✅ 人材の経歴サマリの AI 下書き（`proposal-drafter` v1。2026-12-02、宮田の指示）
+
+`S-007` の「経歴サマリ」（`engineers.career_summary`。`S-005` のコピペ用サマリの【経歴サマリ】）を、登録済みの経歴とスキルから AI で下書きする。**`CLAUDE.md` §12.2 の `proposal-drafter`（エンジニア紹介文のドラフト）の一部**として実装した（新しいロールを足していない）。
+
+| 項目 | 決定 |
+|---|---|
+| ロール・用途 | `proposal-drafter` / `proposal_draft`。件数は `AI_UNIT_PROPOSAL_DRAFT`（`ROLE_UNIT` のとおり 1 呼び出し = 1 件） |
+| spec | `packages/ai/src/roles/proposal-drafter.ts` の `careerSummaryDrafterSpec`。出力 `{ lines: string[] }`（3〜6 行、1 行 200 文字まで。受信後の `safeParse` で担保）。保存する本文は各行の頭を「・」に揃えて改行で連結（`careerSummaryTextFromOutput`）。モデルは段 `DEFAULT`（ID を直書きしない） |
+| プロンプト | `prompts/roles/proposal-drafter.v1.ts`（事実だけ・誇張なし・氏名/イニシャル/年齢/性別/所属会社名/顧客企業名/単価を書かない・伏せ字を復元しない + 境界の宣言）。登録表 `ROLE_PROMPTS` に追加 |
+| 🔴 入力 | `@ses/domain` の `buildCareerSummaryInput`: 経歴の行（`periodFrom` / `periodTo` / `role` / `description` / `technologies`。最大 20 行・各項目を切り詰め）とスキル（辞書名・経験年数〔切り捨て〕。最大 50 件）だけ。**氏名・イニシャル・性別・生年月日・連絡先・所属・単価・メモ・在住地・雇用区分は型に無い**。さらに `mask()` を通し、氏名・イニシャル・生年月日・連絡先・現所属会社名・単価・テナントの案件のエンド企業名と取引先名を既知値として伏せる（業務内容に書かれてしまった場合のため）。`wrapUntrusted` で囲む |
+| 実行単位 | ジョブ `engineer.career-summary`（内部キュー。`attempts: 1` / `removeOnComplete: true`）。payload は `{ tenantId, engineerId, inputHash, trigger: 'SAVE' \| 'REQUEST' }` だけ（本文・経歴を載せない）。`jobId` = `engineer.career-summary.{engineerId}.{inputHash}`。worker は配線だけ（`apps/worker/src/jobs/engineer-career-summary.ts`） |
+| 起動 | ①#16（POST / PATCH）の**コミット後**。保存のトランザクションの中で今の入力のハッシュ（sha256。`career-summary-input.v1` + 固定キーの JSON）を読み、**材料があり、前回生成した入力と違うときだけ**積む。🔴 ホストの利用者が自社所属の人材を保存したときだけ（取引先の利用者・取引先の人材では積まない）。積めなくても保存は失敗にしない ②`S-007` の「AI で下書きを作る」（#16c `REQUEST`。同じ入力でも作り直す） |
+| 冪等 | ジョブは実行時に入力を読み直し、`inputHash` と違えば何もしない（`STALE`）。`SAVE` で前回と同じ入力なら呼ばない（`UNCHANGED`）。書く直前にも読み直す。🔴 書き込みは `updated_at` を条件にした CAS で、**同じ `updated_at` を書き戻す**（AI の書き込みで人材の更新日・一覧の並びを動かさず、間に人の保存があれば書かない） |
+| 上限 | 呼ぶ前に当月の `AI_UNIT_PROPOSAL_DRAFT` の使用数と上限（`resolveTenantQuotas`）を見て、尽きていれば呼ばず `SKIPPED_QUOTA` を記録。日次の原価上限は `runRole` の予約（`AiCostLimitExceededError`）で `SKIPPED_COST_LIMIT`。⚠️ 件数の枠は「超過分は従量」（§7.6）より厳しく止めている —— 保存のたびに走る自動生成で利用者の意図しない超過を出さないため（未確定。下記） |
+| 失敗 | スキーマ違反・API エラーは `runRole` の内部再試行のあと `FAILED`（出所付き）を記録して終える（握り潰さない。`AiUsage` は試行ごとに記録済み）。ジョブ自体は再試行しない |
+| 🔴 承認モード（`CLAUDE.md` §12.4） | `TenantRoleApprovalMode(role='proposal-drafter')` を読む（行が無ければ都度承認）。`decideRoleHandoff`（`@ses/domain`）。**都度承認**: `career_summary_draft` に書くだけで `career_summary` を書き換えない。**自動承認**: `career_summary` に書き、直前の値を `career_summary_ai_previous` に残し（巻き戻し用）、監査ログ（主体 `SYSTEM`）を書く。⚠️ 将来の提案メールの下書きも同じロールの設定を共有する |
+| 列 | migration `20261202050000_engineer_career_summary_draft`（列の追加のみ）: `career_summary_draft` / `career_summary_ai_role`（`'proposal-drafter'` のみ）/ `_prompt_version` / `_model` / `_generated_at` / `_input_hash`（16 進 64 桁）/ `_outcome`（`DRAFT` `AUTO_APPLIED` `ADOPTED` `DISCARDED` `SKIPPED_QUOTA` `SKIPPED_COST_LIMIT` `FAILED`。値集合は `@ses/domain` の `CAREER_SUMMARY_AI_OUTCOMES`）/ `_outcome_at` / `_previous`。CHECK: 下書きがあれば帰結は `DRAFT`、生成物（`DRAFT` / `AUTO_APPLIED` / `ADOPTED` / `DISCARDED`）は出所が NOT NULL。⚠️ 「`DRAFT` なら下書きがある」は課さない（保持期間の削除が下書きだけを消すため） |
+| 採用・破棄（#16c） | `POST /api/engineers/{id}/career-summary-draft`、body `{ operation: 'ADOPT' \| 'DISCARD' \| 'REQUEST', generatedAt? }`（採用・破棄は画面で見ていた下書きの生成日時が必須。**本文を受け取らない**）。`OWNER` / `ADMIN` / `SALES` + `requireExecutable` + `requireNotViewer` + `requireHost`（取引先は 404）。採用は下書きを `career_summary` に写して下書きを消す、破棄は下書きを消す。生成日時が今の下書きと違えば 409。監査ログは `engineer.update` に `summary.operation`（`CAREER_SUMMARY_DRAFT_ADOPT` / `_DISCARD` / `_REQUEST`）と `fields`（列名）だけ —— 🔴 **本文を載せない** |
+| 🔴 境界 | 下書き・直前の値・出所は `S-007`（`readEngineerForEdit`。ホストの利用者 × 自社所属の人材のときだけ）以外に出さない: #15・#17・匿名候補（経路 4）・`EngineerSnapshot`・検索・コピペ用サマリ・AI 入力に使わない。`app_platform` / `app_gate_probe` は列単位の GRANT なので読めない（§5.5 の非開示列に追加）。保持期間・`PURGED` の削除対象に `career_summary_draft` と `career_summary_ai_previous` を加えた。返却データ（`engineers.csv`）には**含めない**（未採用の AI 生成物であり、採用済みの値は `career_summary` として返る） |
+| 環境 | AI がモックの環境（`development` / `demo` / テスト）では**このジョブ専用の**モック（`MOCK_CAREER_SUMMARY_SCRIPT`。決定的な 3 行）を起動時に選ぶ（`runtime.ts`）。ゲートの既定台本（Issue #44）は変えない。`development` の実 Claude への opt-in は足さない（`CLAUDE.md` §11 が許すのは候補検索と登録時の技術名整理だけ） |
+| 検証 | ユニット `packages/domain/src/ledger/career-summary.test.ts` / `packages/ai/src/roles/proposal-drafter.test.ts` / `apps/worker/src/jobs/engineer-career-summary.test.ts`（🔴 LLM への送信に氏名・連絡先・単価・企業名などが載らない / 冪等 / 上限 / 承認モード）/ `apps/web/lib/engineers/career-summary.test.ts` / render。結合 `tests/isolation/engineer-career-summary.test.ts`（16 件） |
+
+⚠️ **未確定（人間の確認）**: ①件数の枠が尽きたら止める（§7.6 の超過従量より厳しい）②`proposal-drafter` の v1 を経歴サマリに使った（§7.1 の提案メールの下書きは別 spec・別版で足す）③取引先の人材を生成の対象外にした ④返却データに下書きを含めない。
+
 ## 8. 外部連携層（コネクタ）の設計（`CLAUDE.md` §3.4）
 
 ### 8.1 共通インタフェース
@@ -5083,6 +5111,7 @@ export function systemTenantCtx(tenantId: string, job: JobIdentity): HostTenantC
 | `ai.skill-normalize` | `{ tenantId, engineerId, labels[] }` | 辞書照合 → **未知語のみ** `runRole` → `SkillAlias` 起票 + `EngineerSkill.originalLabel` 保存 | `attempts: 1` | p95 30 秒 | `SkillAlias(tenantId, alias)` の `UNIQUE` |
 | `ai.match-explain` | `{ tenantId, projectId, refs[] }` | 🔴 **上位 N 件（既定 10）を 1 リクエストにまとめる**（`docs/03` 申し送り 9） | `attempts: 1` | p95 20 秒 | `MatchCandidate.rationale` が非 null なら再生成しない |
 | `ai.proposal-draft` | `{ tenantId, proposalId }` | `runRole(proposalDrafter)` → `Proposal.draftBody` | `attempts: 1` | p95 30 秒 | `DRAFT` 以外は no-op |
+| ✅ `engineer.career-summary`（2026-12-02。§7.14） | `{ tenantId, engineerId, inputHash, trigger: 'SAVE' \| 'REQUEST' }`（本文・経歴を載せない） | 入力を読み直す → `decideCareerSummaryRun` → 件数の枠を確認 → `mask()` → `runRole(careerSummaryDrafterSpec)` → 承認モードで下書き / 自動適用 / 理由の記録 | `attempts: 1` / `removeOnComplete: true` | p95 30 秒 | `jobId = engineer.career-summary.{engineerId}.{inputHash}`（区切りは `.`）。実行時・書き込み直前に入力のハッシュを照合し、違えば書かない。`SAVE` で前回と同じ入力なら呼ばない |
 | `ai.renewal-advise` | `{ tenantId, extensionReviewId }` | `runRole(renewalAdvisor)` → `ExtensionReview.summary` | `attempts: 1` | p95 30 秒 | `summary` が非 null なら no-op |
 | `gate.run` | `{ tenantId, targetType, targetId, contentHash }` | §11 のパイプライン。🔴 **`reserveAiCost` が `AiCostLimitExceededError` なら `ReviewGate` を `execution='HELD_AI_COST_LIMIT'` で upsert し正常終了**（§7.6。対象は `GATE_RUNNING` のまま。`GATE_FAILED` にしない）。🔴 **対象の確定**（T-07-09）: `PROPOSAL` は状態遷移（§11.9 ⑥）、`PROJECT_PUBLISH` は `settleProjectPublish`（PASS で公開範囲の行、FAIL で 1 行も作らない。§11.11 ④）。**確定済みの結果を引いたとき（`ALREADY_DONE`）も `PROJECT_PUBLISH` の確定は行う**（§11.11 ③）。🔴 **T-12-10: 公開要求が `kind='RECHECK'` のときは「PASS で何も触らない / FAIL で公開中の行をすべて落とす」**（`F-014 AC-7` / `AC-8`。§11.11「T-12-10 の実装の決着」②④）。🔴 **上限到達（`HELD_AI_COST_LIMIT`）では `settleProjectPublish` を呼ばないので、保留では公開が落ちない**（`AC-12`。「保留だから解除しない」という `if` はどこにも無い）。🔴 **`run_trigger`（§3.6）を `holdReviewGate` / `completeReviewGate` に渡す**（`GateInput` の `PROJECT_PUBLISH` 変種が運ぶ。書き忘れは CHECK が INSERT で落とす） | `attempts: 1` | 🔴 **p95 30 秒**（`docs/02` 章 7.1） | 🔴 **`jobId = gateRunJobId({ targetType, targetId, contentHash })`**（⚠️ **区切りは `.`**。`'gate.run.{targetType}.{targetId}.{contentHash}'`。当初のスケッチは `:` だったが、**BullMQ はカスタム `jobId` に `:` を含められない**〔実測。§11.10 ③〕）で enqueue（BullMQ が待機中・実行中の同 ID を重複排除）。開始時に `ReviewGate(targetType, targetId, contentHash, execution='DONE')` があれば再実行しない（同じ内容なら同じ結果。`F-020 AC-3`）。HELD 行があれば**同じ行を CAS で DONE に完了**させる（`UPDATE review_gates SET execution='DONE', … WHERE id=$held AND execution='HELD_AI_COST_LIMIT'`。0 件なら結果を破棄。`P-A-09`）。🔴 **HELD 部分 UNIQUE + `jobId` + 完了 CAS の 3 段**で、#39 の手動再実行と `gate.hold-release` が同時に走っても結果は 1 行・遷移は 1 回（`F-027 AC-5`） |
 | `gate.hold-release` | 毎 10 分（スケジュール） | 🔴 **AI 上限で保留したゲートの自動再試行**（送信系ではないので許される。`F-027 AC-5`）。`review_gates(execution='HELD_AI_COST_LIMIT')` を走査し、そのテナントの日次カウンタに見積り分の余地があれば（`decideQuota` が `ALLOW`）`gate.run` を**同じ payload・同じ `jobId` で再 enqueue**。余地が無ければ何もしない。**実装の決着は §11.12**（判定は `probeAiCostHeadroom` = 予約と同じ判定式の**空撃ち**、見積りは `gate-inspector` 1 回ぶんの**下限**、配分は `capacity` 件だけ `held_since` の古い順） | `attempts: 3` | p95 10 秒 | `gate.run` と同じ 3 段（HELD 部分 UNIQUE / `jobId` / 完了 CAS）。#39 の手動再実行と重なっても 2 回目は重複排除か 0 件更新で no-op |
@@ -5199,7 +5228,7 @@ export type OperationalMailDispatch = {                  // T-04-02 で HostOrPl
 //   purgedAtColumn: 消去済みの印（冪等の述語）。provisional: 暫定（Issue 番号 | 'PENDING_ISSUE'）
 export const PURGE_SPEC = {
   delete: [
-    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'public_memo', 'internal_memo', 'career_summary', 'initials', 'gender', 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
+    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'public_memo', 'internal_memo', 'career_summary', 'initials', 'gender', 'career_summary_draft', 'career_summary_ai_previous', 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
     { table: 'skill_sheets', columns: ['object_key', 'note'], objectKeyColumns: ['object_key'], purgedAtColumn: 'purged_at' },
     { table: 'skill_sheet_extractions', columns: [{ name: 'payload', erase: 'EMPTY_JSON_OBJECT' }] },
     { table: 'engineer_careers', rows: 'ALL', provisional: 'ISSUE-48' },   // 🔴 T-09-12（暫定。Issue #48）
@@ -5229,7 +5258,7 @@ export const PURGE_SPEC = {
 
   | 区分 | 表 | 消す列（`erase` 無し = NULL 化） |
   |---|---|---|
-  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `public_memo` `internal_memo` `career_summary` `initials` `gender`（✅ 2026-12-02）`affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
+  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `public_memo` `internal_memo` `career_summary` `initials` `gender`（✅ 2026-12-02）`career_summary_draft` `career_summary_ai_previous`（✅ 2026-12-02。§7.14）`affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
   | | `skill_sheets` | `object_key`（S3）`note` + `purged_at` |
   | | `skill_sheet_extractions` | `payload`（`EMPTY_JSON_OBJECT`） |
   | | `engineer_careers` | **行削除**（Issue #48） |

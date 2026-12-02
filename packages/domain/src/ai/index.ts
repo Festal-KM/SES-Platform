@@ -37,3 +37,5 @@ export {
 } from './roles.js';
 
 export { isSafeIntakeSkill } from './intake-skills.js';
+// ✅ 2026-12-02: ロール別承認モードの分岐（docs/05 §7.5。最初の利用者は経歴サマリの下書き）。
+export { decideRoleHandoff, type RoleApprovalModeValue } from './approval-gate.js';

@@ -45,6 +45,7 @@ import { createS3Api, createSesApi } from '@ses/connectors/aws';
 //    `@ses/connectors/aws` と同じく**サブパス**にしてあるのは、バレル（`@ses/connectors`）を
 //    import しただけで BullMQ / ioredis が引きずり込まれないようにするためである。
 import {
+  createBullMqEngineerCareerSummaryQueue,
   createBullMqExportGenerateQueue,
   createBullMqFailedJobsReader,
   createBullMqGateRunQueue,
@@ -80,6 +81,7 @@ import { MATCH_CANDIDATES_JOB, INTAKE_PARSE_JOB, type MatchCandidatesJob, type I
 import { configureIntakeParseQueue } from '../jobs/intake-parse-queue';
 import { configureSendProposalJobQueue } from '../jobs/send-proposal-queue';
 import { configureExportGenerateJobQueue } from '../jobs/export-generate-queue';
+import { configureEngineerCareerSummaryQueue } from '../jobs/engineer-career-summary-queue';
 import { resolveInviteUrlRuntime, type InviteUrlRuntime } from '../invitations/invite-link';
 import {
   configureScanApplyResultQueue,
@@ -302,6 +304,8 @@ export function ensureDbConfigured(): void {
   // 🔴 T-10-09: `export.generate` の enqueue 先（docs/05 §9.6 / #77）。`gate.run` / `send.proposal` と同じ判断で**環境で分岐しない**
   //    （積んだだけで誰も生成しないキューは「返却を受け付けたのに永久に生成されない」壊れ方 = `CLAUDE.md` §11.1）。
   configureExportGenerateJobQueue(createBullMqExportGenerateQueue({ url: env.REDIS_URL }));
+  // ✅ 2026-12-02: 経歴サマリの AI 下書き（`engineer.career-summary`）。環境で分岐しない（AI の実/モックは worker の起動配線が決める）。
+  configureEngineerCareerSummaryQueue(createBullMqEngineerCareerSummaryQueue({ url: env.REDIS_URL }));
   cachedSesEventTopicArn = env.SES_EVENT_TOPIC_ARN;
   // 🔴 T-05-05: HMAC の鍵。旧鍵が設定されている間は**新旧どちらの署名も受理する**
   //    （無停止のローテーション。docs/05 §8.5）。分岐はここ 1 箇所である。

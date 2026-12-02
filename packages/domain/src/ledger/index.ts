@@ -26,3 +26,28 @@ export {
   type StoredCareerRow,
   type SubmittedCareerRow,
 } from './careers.js';
+// ✅ 2026-12-02: 経歴サマリの AI 下書き（`proposal-drafter`）の入力・実行判定（`career-summary.ts`）。
+export {
+  buildCareerSummaryInput,
+  careerSummaryFactsJson,
+  careerSummaryHashSource,
+  CAREER_SUMMARY_AI_OUTCOMES,
+  CAREER_SUMMARY_DESCRIPTION_MAX,
+  CAREER_SUMMARY_MAX_CAREERS,
+  CAREER_SUMMARY_MAX_SKILLS,
+  CAREER_SUMMARY_ROLE_MAX,
+  CAREER_SUMMARY_TECHNOLOGIES_MAX,
+  CAREER_SUMMARY_TEXT_MAX,
+  CAREER_SUMMARY_TRIGGERS,
+  decideCareerSummaryRun,
+  isCareerSummaryInputEmpty,
+  shouldEnqueueCareerSummaryOnSave,
+  type CareerSummaryAiOutcome,
+  type CareerSummaryCareerFact,
+  type CareerSummaryCareerSource,
+  type CareerSummaryInput,
+  type CareerSummaryRunDecision,
+  type CareerSummarySkillFact,
+  type CareerSummarySkillSource,
+  type CareerSummaryTrigger,
+} from './career-summary.js';

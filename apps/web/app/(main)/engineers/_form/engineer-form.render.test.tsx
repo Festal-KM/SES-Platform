@@ -705,3 +705,35 @@ it('在住地の入力欄は自社人材の登録・編集にだけ出す', () =
   expect(render({ canUseResidence: true })).toContain('data-testid="engineer-residence-prefecture"');
   expect(render()).not.toContain('data-testid="engineer-residence-prefecture"');
 });
+
+// ✅ 2026-12-02: 経歴サマリの AI 下書き（`proposal-drafter`。`S-007`）。
+describe('経歴サマリの AI 下書き', () => {
+  const draftView = { draft: '・Java の業務システム開発\n・設計から試験まで担当\n・AWS の構築', generatedAt: '2026-12-02T01:00:00.000Z', outcome: 'DRAFT' };
+
+  it('下書きを経歴サマリの直下に、注意書き・採用・破棄とともに出す（経歴サマリの欄には入れない）', () => {
+    const html = render({ mode: 'EDIT', engineerId: EDIT_ENGINEER_ID, careerSummaryDraft: draftView });
+    const field = html.indexOf('data-testid="engineer-career-summary"');
+    const panel = html.indexOf('data-testid="engineer-career-summary-draft-panel"');
+    expect(panel).toBeGreaterThan(field);
+    expect(html).toContain('AI が生成した下書きです。内容を確認してから採用してください。');
+    expect(html).toContain('data-testid="engineer-career-summary-draft-adopt"');
+    expect(html).toContain('data-testid="engineer-career-summary-draft-discard"');
+    expect(html).toContain('data-testid="engineer-career-summary-draft-request"');
+    expect(html).toContain('Java の業務システム開発');
+    // 🔴 ボタンを無効化しない（理由は文で出す）。
+    expect(html).not.toMatch(/data-testid="engineer-career-summary-draft-(adopt|discard|request)"[^>]*disabled/);
+  });
+
+  it('下書きが無ければ再作成の依頼だけを出し、前回の理由（上限など）を文で出す', () => {
+    const html = render({ mode: 'EDIT', engineerId: EDIT_ENGINEER_ID, careerSummaryDraft: { draft: null, generatedAt: null, outcome: 'SKIPPED_QUOTA' } });
+    expect(html).not.toContain('data-testid="engineer-career-summary-draft-adopt"');
+    expect(html).toContain('data-testid="engineer-career-summary-draft-request"');
+    expect(html).toContain('data-testid="engineer-career-summary-draft-outcome"');
+    expect(html).toContain('今月の AI 下書きの件数の上限に達したため');
+  });
+
+  it('🔴 取引先の利用者・新規登録では出さない（下書きを渡さない）', () => {
+    expect(render({ mode: 'EDIT', engineerId: EDIT_ENGINEER_ID })).not.toContain('engineer-career-summary-draft');
+    expect(render({ careerSummaryDraft: draftView })).not.toContain('engineer-career-summary-draft');
+  });
+});

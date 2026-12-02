@@ -118,6 +118,17 @@ export * from './roles/types.js';
 export { createRoleRunner, estimateInputTokens, type AiRoleRunner, type AiRuntime } from './run.js';
 export { matchExplainerSpec, matchExplainerOutputSchema, type MatchExplainerInput, type MatchExplainerOutput } from './roles/match-explainer.js';
 export { skillNormalizerSpec, skillNormalizerOutputSchema, type SkillNormalizerInput, type SkillNormalizerOutput } from './roles/skill-normalizer.js';
+// ✅ 2026-12-02: `proposal-drafter`（v1 = 人材の経歴サマリの下書き）。
+export {
+  CAREER_SUMMARY_LINE_MAX,
+  CAREER_SUMMARY_MAX_LINES,
+  CAREER_SUMMARY_MIN_LINES,
+  careerSummaryDrafterOutputSchema,
+  careerSummaryDrafterSpec,
+  careerSummaryTextFromOutput,
+  type CareerSummaryDrafterInput,
+  type CareerSummaryDrafterOutput,
+} from './roles/proposal-drafter.js';
 // 🔴 プロンプトインジェクションの境界（docs/05 §7.8）。ロールのプロンプトは外部由来の本文を
 //    `wrapUntrusted` で囲み、システム側に `UNTRUSTED_BOUNDARY_INSTRUCTION` を必ず含める。
 export {
@@ -140,6 +151,8 @@ export type { MockAnthropicClientOptions, MockAnthropicStep } from './mock/index
 // 🔴 T-07-11: `demo` の既定応答（Issue #44 の回答 ①。docs/05 §13.2）。**データだけ**を出す。
 //    どの環境でこれを使うかを決めるのは起動時の配線であり、`packages/ai` は `APP_ENV` を知らない。
 export { DEMO_GATE_INSPECTOR_PASS_STEP, DEMO_MOCK_ANTHROPIC_SCRIPT } from './mock/index.js';
+// ✅ 2026-12-02: 経歴サマリのジョブ専用モックの台本（データだけ。使う環境は worker の起動配線が決める）。
+export { MOCK_CAREER_SUMMARY_LINES, MOCK_CAREER_SUMMARY_SCRIPT, MOCK_CAREER_SUMMARY_STEP } from './mock/index.js';
 
 /**
  * 起動時 DI（docs/05 §13.1）が選ぶ実装種別。

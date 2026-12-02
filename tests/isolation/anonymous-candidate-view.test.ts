@@ -82,6 +82,9 @@ const PARTNER_INTERNAL_MEMO = '内部メモ: 取引先の社内事情（匿名�
 const PARTNER_CAREER_SUMMARY = '経歴サマリ: 取引先の人材の要約（匿名候補に出してはならない）';
 /** ✅ 2026-12-02: 他の値と衝突しない綴り（短い値は別の文字列に偶然含まれうるため長めにする）。 */
 const PARTNER_INITIALS = 'Q.X.Z.W';
+// ✅ 2026-12-02: 経歴サマリの AI 下書きと自動適用前の値（どちらも匿名候補に出してはならない）。
+const PARTNER_CAREER_SUMMARY_DRAFT = '経歴サマリの下書き: AI が作った未採用の要約（匿名候補に出してはならない）';
+const PARTNER_CAREER_SUMMARY_PREVIOUS = '経歴サマリの旧値: 自動適用の前の要約（匿名候補に出してはならない）';
 const PARTNER_COMPANY_NAME = 'Partner A1';
 /**
  * 🔴 T-09-12: 経験内容（`engineer_careers`）。**細かい経歴の並びは同一人物を案件をまたいで追跡させる代表例**
@@ -145,6 +148,14 @@ beforeAll(async () => {
       careerSummary: PARTNER_CAREER_SUMMARY,
       initials: PARTNER_INITIALS,
       gender: 'FEMALE',
+      careerSummaryDraft: PARTNER_CAREER_SUMMARY_DRAFT,
+      careerSummaryAiPrevious: PARTNER_CAREER_SUMMARY_PREVIOUS,
+      careerSummaryAiOutcome: 'DRAFT',
+      careerSummaryAiRole: 'proposal-drafter',
+      careerSummaryAiPromptVersion: 'proposal-drafter.v1',
+      careerSummaryAiModel: 'model-isolation',
+      careerSummaryAiGeneratedAt: new Date('2026-12-01T00:00:00.000Z'),
+      careerSummaryAiInputHash: 'a'.repeat(64),
       remoteMode: 'PARTIAL_REMOTE',
       updatedAt: UPDATED_AT,
     },
@@ -296,6 +307,8 @@ const FORBIDDEN_VALUES: readonly { readonly label: string; readonly value: strin
   { label: 'engineers.internal_memo（内部メモ）', value: PARTNER_INTERNAL_MEMO },
   { label: 'engineers.career_summary（経歴サマリ）', value: PARTNER_CAREER_SUMMARY },
   { label: 'engineers.initials（イニシャル）', value: PARTNER_INITIALS },
+  { label: 'engineers.career_summary_draft（経歴サマリの AI 下書き）', value: PARTNER_CAREER_SUMMARY_DRAFT },
+  { label: 'engineers.career_summary_ai_previous（自動適用前の経歴サマリ）', value: PARTNER_CAREER_SUMMARY_PREVIOUS },
   { label: 'engineers.gender（性別）', value: 'FEMALE' },
   { label: 'engineers.birth_date', value: '1990-04-01' },
   { label: 'engineers.id（社内 ID。案件をまたいだ突合の材料）', value: ENGINEER_A_PARTNER },
@@ -327,6 +340,8 @@ const FORBIDDEN_KEYS: readonly string[] = [
   'publicMemo', // ✅ 2026-12-02
   'internalMemo', // ✅ 2026-12-02
   'careerSummary', // ✅ 2026-12-02
+  'careerSummaryDraft', // ✅ 2026-12-02
+  'careerSummaryAiPrevious', // ✅ 2026-12-02
   'initials', // ✅ 2026-12-02
   'gender', // ✅ 2026-12-02
   'ownerPartnerCompanyId',

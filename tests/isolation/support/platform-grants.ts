@@ -761,6 +761,10 @@ export const PLATFORM_READ_COLUMN_DENYLIST: Record<string, readonly string[]> = 
     'career_summary',
     'initials',
     'gender',
+    // ✅ 2026-12-02: 経歴サマリの AI 下書きと出所（migration 20261202050000 は GRANT を足していない）。
+    'career_summary_draft',
+    'career_summary_ai_previous',
+    'career_summary_ai_input_hash',
     'unit_price_min',
     'unit_price_max',
   ],

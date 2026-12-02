@@ -36,6 +36,7 @@ import { RedisProviderSendCounter, type ProviderSendCounter } from './email/ses/
 import { RedisProviderQuotaNearingMarker, type ProviderQuotaNearingMarker } from './email/ses/nearing-marker.js';
 import { RedisProviderQuotaCache, type ProviderQuotaCache } from './email/ses/quota-cache.js';
 import {
+  engineerCareerSummaryJobId,
   exportGenerateJobId,
   gateRunJobId,
   isJobDeferral,
@@ -44,12 +45,16 @@ import {
   shouldRemoveGateRunJob,
   steppedBackoffDelayMs,
   tenantPurgeJobId,
+  ENGINEER_CAREER_SUMMARY_JOB,
   EXPORT_GENERATE_JOB,
   GATE_RUN_JOB,
   QUEUE_DEFINITIONS,
   SEND_PROPOSAL_JOB,
   TENANT_PURGE_JOB,
   type BackoffOptions,
+  type EngineerCareerSummaryEnqueueOutcome,
+  type EngineerCareerSummaryJob,
+  type EngineerCareerSummaryJobQueue,
   type ExportGenerateEnqueueOutcome,
   type ExportGenerateJob,
   type ExportGenerateJobQueue,
@@ -329,6 +334,41 @@ export function createBullMqTenantPurgeQueue(connection: BullMqConnection): Bull
     async jobState(job: TenantPurgeJob): Promise<string | null> {
       const found = await resolve().getJob(tenantPurgeJobId(job));
       return found === undefined ? null : found.getState();
+    },
+    async close(): Promise<void> {
+      if (queue !== null) await queue.close();
+      if (client !== null) await client.quit();
+      queue = null;
+      client = null;
+    },
+  };
+}
+
+/** ✅ 2026-12-02: `engineer.career-summary` の enqueue 先（`apps/web` の保存・再作成の依頼が積む）。形は `tenant.purge` と同じ。 */
+export type BullMqEngineerCareerSummaryQueue = EngineerCareerSummaryJobQueue & {
+  close(): Promise<void>;
+};
+
+export function createBullMqEngineerCareerSummaryQueue(connection: BullMqConnection): BullMqEngineerCareerSummaryQueue {
+  let queue: Queue | null = null;
+  let client: Redis | null = null;
+  const resolve = (): Queue => {
+    client ??= createClient(connection);
+    queue ??= createQueue(ENGINEER_CAREER_SUMMARY_JOB, client);
+    return queue;
+  };
+  return {
+    async enqueue(job: EngineerCareerSummaryJob): Promise<EngineerCareerSummaryEnqueueOutcome> {
+      // 🔴 per-job オプションは `jobId` だけ（`attempts` / `backoff` を渡さない。§17.2 #6）。
+      const added = await resolve().add(ENGINEER_CAREER_SUMMARY_JOB, job, { jobId: engineerCareerSummaryJobId(job) });
+      return (await added.getState()) === 'failed' ? 'BLOCKED_BY_FAILED_JOB' : 'ENQUEUED';
+    },
+    async removeFailedJob(job): Promise<GateRunFailedJobRemoval> {
+      const found = await resolve().getJob(engineerCareerSummaryJobId(job));
+      if (found === undefined) return 'NOT_FOUND';
+      if (!shouldRemoveGateRunJob(await found.getState())) return 'NOT_FAILED';
+      await found.remove();
+      return 'REMOVED';
     },
     async close(): Promise<void> {
       if (queue !== null) await queue.close();

@@ -17,6 +17,7 @@ import {
   readEngineerDetail,
   updateEngineer,
 } from '../../../../../lib/engineers/service';
+import { enqueueCareerSummaryAfterSave } from '../../../../../lib/engineers/career-summary';
 import {
   engineerParamsSchema,
   updateEngineerBodySchema,
@@ -85,6 +86,9 @@ export const PATCH = withApiRoute(
   },
   async ({ ctx, params, body }) => {
     const meta = await readRequestMeta();
-    return Response.json(await updateEngineer(ctx, params.id, body, { ipAddress: meta.ipAddress }));
+    const outcome = await updateEngineer(ctx, params.id, body, { ipAddress: meta.ipAddress });
+    // ✅ 2026-12-02: 経歴サマリの AI 下書きはコミット後に積む（応答には載せない）。
+    await enqueueCareerSummaryAfterSave(ctx, outcome.careerSummaryPlan);
+    return Response.json(outcome.saved);
   },
 );

@@ -125,6 +125,9 @@ describe('🔴 platform-grants.ts の許可リストと非開示リストが矛�
     expectDenied('engineers', 'initials');
     expectDenied('engineers', 'gender');
     expectDenied('engineers', 'career_summary');
+    // ✅ 2026-12-02: 経歴サマリの AI 下書き・自動適用前の値。
+    expectDenied('engineers', 'career_summary_draft');
+    expectDenied('engineers', 'career_summary_ai_previous');
     expectDenied('engineers', 'contact_email');
     expectDenied('engineers', 'contact_phone');
     expectDenied('messages', 'body');

@@ -13,3 +13,5 @@ export {
 //    「どの環境でこれを使うか」の判断は起動時の配線（`apps/worker/src/runtime.ts` の
 //    `resolveMockAiOptions`）1 箇所にあり、`packages/ai` は `APP_ENV` を知らない。
 export { DEMO_GATE_INSPECTOR_PASS_STEP, DEMO_MOCK_ANTHROPIC_SCRIPT } from './demo-script.js';
+// ✅ 2026-12-02: 経歴サマリ（`proposal-drafter`）のジョブ専用モックの台本（データだけ）。
+export { MOCK_CAREER_SUMMARY_LINES, MOCK_CAREER_SUMMARY_SCRIPT, MOCK_CAREER_SUMMARY_STEP } from './career-summary-script.js';
