@@ -121,6 +121,10 @@ describe('🔴 platform-grants.ts の許可リストと非開示リストが矛�
     expectDenied('skill_sheet_extractions', 'payload');
     expectDenied('engineers', 'display_name');
     expectDenied('engineers', 'birth_date');
+    // ✅ 2026-12-02: イニシャル・性別・経歴サマリ。
+    expectDenied('engineers', 'initials');
+    expectDenied('engineers', 'gender');
+    expectDenied('engineers', 'career_summary');
     expectDenied('engineers', 'contact_email');
     expectDenied('engineers', 'contact_phone');
     expectDenied('messages', 'body');

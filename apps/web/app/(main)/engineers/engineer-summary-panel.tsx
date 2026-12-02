@@ -6,12 +6,11 @@
 //    Drawer の教訓と同じ）。詳細は下端の「詳細を開く」で `S-006` へ行き、記録はそちらが書く。
 // 🔴 **ホストの自社人材管理だけで使う**（取引先の人材一覧には置かない。`page.tsx` が決める）。
 // ✅ 2026-12-02: 案件サマリと同じく「基本情報」「コピペ用サマリ」のタブを持つ（宮田の指示）。
-//    🔴 コピペ用サマリは社外へ貼られる文面なので、氏名・所属・連絡先を載せない
+//    🔴 コピペ用サマリは社外へ貼られる文面なので、氏名・連絡先・内部メモを載せない（所属は自社の雇用区分だけ。本文はサーバで組む）
 //    （`lib/engineers/copy-summary.ts`。`CLAUDE.md` §3.3 の PII 層・商流層と同じ線）。
 import Link from 'next/link';
 import { t } from '@ses/i18n';
 import { Card, NAV_TAB_CLASSES, NAV_TAB_CURRENT_CLASSES, SECONDARY_BUTTON_LINK_CLASSES, StatusBadge, cn } from '@ses/ui';
-import { engineerCopySummary } from '../../../lib/engineers/copy-summary';
 import { ENGINEER_PANEL_TABS, type EngineerListRowView, type EngineerPanelTab } from '../../../lib/engineers/list-rows';
 import { CopySummaryPane } from '../_shared/copy-summary-pane';
 import {
@@ -32,13 +31,14 @@ type EngineerSummaryField = {
     | 'publicMemo'
     | 'internalMemo';
   readonly label: string;
-  readonly value: string;
+  /** 配列は 1 件 1 行で出す（✅ 2026-12-02: スキル。空配列は `—`）。 */
+  readonly value: string | readonly string[];
 };
 
 /**
  * ✅ 2026-12-02（宮田の指示）: 「基本情報」はこの 9 項目をこの順で出す。
  * 🔴 ラベルは一覧の列見出しと同じ語を使い、語が違う「スキル」（列は主要スキル = 上位 3 件）と
- *    「在住地」（列は在住）だけサマリ用の語を持つ。スキルは全件を経験年数つきで出す。
+ *    「在住地」（列は在住）だけサマリ用の語を持つ。スキルは全件を経験年数つきで 1 件 1 行に出す。
  *    メモの改行は値のクラス（`whitespace-pre-wrap`）が保つ。
  */
 export function engineerSummaryFields(row: EngineerListRowView): readonly EngineerSummaryField[] {
@@ -119,7 +119,7 @@ export function EngineerSummaryPanel({ row, tab = 'BASIC', tabHrefOf }: {
       {tab === 'COPY' && tabHrefOf !== undefined ? (
         <CopySummaryPane
           kind="engineer"
-          text={engineerCopySummary(row)}
+          text={row.copySummary}
           messages={{
             label: t('engineers.list.panel.tab.copy'),
             hint: t('engineers.list.panel.copy.hint'),
@@ -134,7 +134,17 @@ export function EngineerSummaryPanel({ row, tab = 'BASIC', tabHrefOf }: {
             <div key={field.key} className={SUMMARY_PANEL_KV_ROW_CLASSES}>
               <dt className={SUMMARY_PANEL_KV_KEY_CLASSES}>{field.label}</dt>
               <dd className={SUMMARY_PANEL_KV_VALUE_CLASSES} data-testid={`engineer-list-panel-field-${field.key}`}>
-                {field.value}
+                {typeof field.value === 'string' ? (
+                  field.value
+                ) : field.value.length === 0 ? (
+                  t('engineers.detail.valueNone')
+                ) : (
+                  <ul className="m-0 list-none p-0">
+                    {field.value.map((line, index) => (
+                      <li key={index}>{line}</li>
+                    ))}
+                  </ul>
+                )}
               </dd>
             </div>
           ))}

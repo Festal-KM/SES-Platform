@@ -8,6 +8,8 @@
 //    証明できない。
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { ISOLATION_KEYS } from '../api/isolation-keys';
+import { ENGINEER_GENDERS } from '@ses/db';
+import { ENGINEER_GENDER_OPTIONS } from './labels';
 import {
   createEngineerBodySchema,
   ENGINEER_MEMO_MAX_LENGTH,
@@ -84,7 +86,8 @@ const FORBIDDEN_INPUT_KEYS = [
   'religion',
   'politics',
   'nationality',
-  'gender',
+  // ⚠️ 2026-12-02: `gender` は宮田の指示で入力項目になった（コピペ用サマリの【氏名】だけに使う。
+  //    BR-52 / F-008 AC-1 の例外として docs/01・docs/02 に注記。人間の確認待ち）。
   'birthDate',
   'birthday',
 ] as const;
@@ -116,9 +119,12 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'availableFrom',
         'careers', // T-09-12（`F-008 AC-5`。`BR-52` の収集範囲に含まれる項目）
         'contactEmail',
+        'careerSummary', // ✅ 2026-12-02: 経歴サマリ
         'contactPhone',
         'displayName',
         'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
+        'gender', // ✅ 2026-12-02: 性別（コピペ用サマリの【氏名】だけ）
+        'initials', // ✅ 2026-12-02: イニシャル（同上）
         'internalMemo', // ✅ 2026-12-02: 内部メモ
         'newSkillLabels',
         'preferenceNote',
@@ -149,6 +155,9 @@ describe('createEngineerBodySchema（#16 POST）', () => {
       preferenceNote: null,
       publicMemo: null,
       internalMemo: null,
+      careerSummary: null,
+      initials: null,
+      gender: null,
       contactEmail: null,
       contactPhone: null,
       skills: [],
@@ -277,6 +286,37 @@ describe('updateEngineerBodySchema（#16 PATCH）', () => {
     expect(updateEngineerBodySchema.safeParse({ publicMemo: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH) }).success).toBe(true);
     expect(updateEngineerBodySchema.safeParse({ publicMemo: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH + 1) }).success).toBe(false);
     expect(createEngineerBodySchema.safeParse({ displayName: 'a', internalMemo: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH + 1) }).success).toBe(false);
+  });
+
+  it('✅ 2026-12-02: 経歴サマリは前後の空白を落とし、2000 文字まで（改行は保つ）', () => {
+    expect(updateEngineerBodySchema.parse({ careerSummary: '  要件定義から\n設計まで  ' })).toEqual({ careerSummary: '要件定義から\n設計まで' });
+    expect(updateEngineerBodySchema.parse({ careerSummary: null })).toEqual({ careerSummary: null });
+    expect(updateEngineerBodySchema.safeParse({ careerSummary: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH) }).success).toBe(true);
+    expect(updateEngineerBodySchema.safeParse({ careerSummary: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH + 1) }).success).toBe(false);
+    expect(createEngineerBodySchema.parse({ displayName: 'a' }).careerSummary).toBeNull();
+  });
+
+  it('✅ 2026-12-02: イニシャルは前後の空白を落として大文字に揃え、頭文字だけ（1 文字ずつ、最大 4 文字）', () => {
+    expect(updateEngineerBodySchema.parse({ initials: ' y.y ' })).toEqual({ initials: 'Y.Y' });
+    expect(updateEngineerBodySchema.parse({ initials: 'k s' })).toEqual({ initials: 'K S' });
+    expect(updateEngineerBodySchema.parse({ initials: null })).toEqual({ initials: null });
+    for (const ok of ['Y.Y', 'Y.Y.', 'K S', 'Y. Y', 'A.B.C.D', 'Y']) {
+      expect(updateEngineerBodySchema.safeParse({ initials: ok }).success, ok).toBe(true);
+    }
+    // 🔴 名字そのもの（社外へ貼る【氏名】行に載ってしまう）は受け付けない。
+    for (const bad of ['YAMADA', 'SATO', 'YY', 'ITO', 'ITO YUKI', 'SUZUKI K', 'ABCDE.FGHI', 'A.B.C.D.E', '山田', 'Y-Y', 'Y,Y', '', '   ', 'Y.Y1', 'Y  Y']) {
+      expect(updateEngineerBodySchema.safeParse({ initials: bad }).success, bad).toBe(false);
+    }
+  });
+
+  it('✅ 2026-12-02: 性別は MALE / FEMALE / OTHER / null だけ（選択肢の並びは DB の値集合と同じ）', () => {
+    for (const gender of ['MALE', 'FEMALE', 'OTHER', null]) {
+      expect(updateEngineerBodySchema.parse({ gender })).toEqual({ gender });
+    }
+    expect(updateEngineerBodySchema.safeParse({ gender: 'male' }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ gender: '' }).success).toBe(false);
+    expect(createEngineerBodySchema.parse({ displayName: 'a' }).gender).toBeNull();
+    expect(ENGINEER_GENDER_OPTIONS).toEqual(ENGINEER_GENDERS);
   });
 });
 

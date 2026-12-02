@@ -47,6 +47,10 @@ export type ReturnEngineerRow = {
   /** ✅ 2026-12-02: 公開メモ・内部メモ（テナント自身のデータとして返却する）。 */
   readonly publicMemo: string | null;
   readonly internalMemo: string | null;
+  /** ✅ 2026-12-02: 経歴サマリ・イニシャル・性別（テナント自身のデータとして返却する）。 */
+  readonly careerSummary: string | null;
+  readonly initials: string | null;
+  readonly gender: string | null;
   readonly contactEmail: string | null;
   readonly contactPhone: string | null;
   readonly birthDate: IsoDate | null;
@@ -216,12 +220,12 @@ export const CLOSING_RETURN_FILES = [
     source: 'engineers',
     columns: [
       'id', 'display_name', 'affiliation_label', 'availability', 'available_from', 'unit_price_min', 'unit_price_max',
-      'prefecture', 'city', 'remote_mode', 'preference_note', 'public_memo', 'internal_memo', 'contact_email', 'contact_phone', 'birth_date',
+      'prefecture', 'city', 'remote_mode', 'preference_note', 'public_memo', 'internal_memo', 'career_summary', 'initials', 'gender', 'contact_email', 'contact_phone', 'birth_date',
       'created_at', 'updated_at',
     ],
     cells: (r) => [
       r.id, r.displayName, r.affiliationLabel, r.availability, r.availableFrom, r.unitPriceMin, r.unitPriceMax,
-      r.prefecture, r.city, r.remoteMode, r.preferenceNote, r.publicMemo, r.internalMemo, r.contactEmail, r.contactPhone, r.birthDate,
+      r.prefecture, r.city, r.remoteMode, r.preferenceNote, r.publicMemo, r.internalMemo, r.careerSummary, r.initials, r.gender, r.contactEmail, r.contactPhone, r.birthDate,
       r.createdAt, r.updatedAt,
     ],
   }),

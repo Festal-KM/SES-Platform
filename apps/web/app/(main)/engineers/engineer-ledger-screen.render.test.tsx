@@ -53,9 +53,10 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     // ✅ 2026-10-15: 稼働状況は `StatusBadge` で描く（語と状態名の 2 つを渡す）。
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',
-    skillYears: 'Java 5年、AWS 3年、React 1年',
+    skillYears: ['Java 5年', 'AWS 3年', 'React 1年'],
     publicMemo: '長期の案件を希望',
     internalMemo: '社内メモ：面談の評価が高い',
+    copySummary: '【所属】弊社プロパー\n【単金】75万円\n【備考】\n・長期の案件を希望',
     ...overrides,
   };
 }

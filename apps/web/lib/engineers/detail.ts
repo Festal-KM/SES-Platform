@@ -20,6 +20,7 @@ import type { EngineerDetailView, EngineerSkillView } from './service';
 import {
   ENGINEER_AVAILABILITY_MESSAGE_KEYS,
   ENGINEER_CAREER_SOURCE_MESSAGE_KEYS,
+  ENGINEER_GENDER_MESSAGE_KEYS,
   ENGINEER_SKILL_LEVEL_MESSAGE_KEYS,
   engineerOwnershipDisplay,
   engineerWorkStyleLabel,
@@ -228,7 +229,11 @@ export function engineerBasicRows(
       label: t('engineers.preferenceNote.label'),
       value: view.preferenceNote === null || view.preferenceNote === '' ? none() : view.preferenceNote,
     },
-    // ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。改行は画面が保つ（`whitespace-pre-wrap`）。
+    // ✅ 2026-12-02: 経歴サマリ・公開メモ・内部メモ（宮田の指示）。改行は画面が保つ（`whitespace-pre-wrap`）。
+    { key: 'careerSummary', label: t('engineers.careerSummary.label'), value: view.careerSummary ? view.careerSummary : none() },
+    // ✅ 2026-12-02: イニシャル・性別（コピペ用サマリの【氏名】に載る値）。
+    { key: 'initials', label: t('engineers.initials.label'), value: view.initials ? view.initials : none() },
+    { key: 'gender', label: t('engineers.gender.label'), value: view.gender ? t(ENGINEER_GENDER_MESSAGE_KEYS[view.gender]) : none() },
     { key: 'publicMemo', label: t('engineers.publicMemo.label'), value: view.publicMemo ? view.publicMemo : none() },
     { key: 'internalMemo', label: t('engineers.internalMemo.label'), value: view.internalMemo ? view.internalMemo : none() },
   ];

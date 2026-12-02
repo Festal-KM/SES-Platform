@@ -42,6 +42,10 @@ export const ENGINEER_EMPLOYMENT_TYPES = ['PROPER', 'FREELANCE'] as const;
 
 export type EngineerEmploymentType = (typeof ENGINEER_EMPLOYMENT_TYPES)[number];
 
+/** ✅ 2026-12-02: 人材の性別（`engineers.gender` の CHECK と同じ値集合）。🔴 コピペ用サマリの【氏名】だけに使う。 */
+export const ENGINEER_GENDERS = ['MALE', 'FEMALE', 'OTHER'] as const;
+export type EngineerGender = (typeof ENGINEER_GENDERS)[number];
+
 /** ✅ 2026-12-02: 「週○回まで出社可能」の回数の範囲（`engineers.office_days_per_week` の CHECK と同じ）。 */
 export const OFFICE_DAYS_PER_WEEK_MIN = 1;
 export const OFFICE_DAYS_PER_WEEK_MAX = 5;

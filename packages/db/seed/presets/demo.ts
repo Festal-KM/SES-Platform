@@ -943,6 +943,10 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number, profile: Tenant
       // ✅ 2026-12-02: 公開メモ・内部メモ（自社人材の一部だけ。合成の定型文）。
       publicMemo: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '長期の案件を希望しています。\n出社とリモートの併用ができます。' : null,
       internalMemo: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '前回の面談の評価が高い。単価の見直しを検討中。' : null,
+      // ✅ 2026-12-02: 経歴サマリ・イニシャル・性別・生年月日（自社人材の一部だけ。合成の定型値。氏名から作らない）。
+      careerSummary: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '業務システムの開発に長く携わり、要件定義からテストまで一通り担当できます。\nチームリーダーの経験があります。' : null,
+      initials: engineer.ownerPartnerCompanyId === null && engineer.seq % 2 === 1 ? (['Y.Y', 'K.S', 'T.M', 'A.H'] as const)[engineer.seq % 4] : null,
+      gender: engineer.ownerPartnerCompanyId === null && engineer.seq % 2 === 1 ? (engineer.seq % 3 === 0 ? 'FEMALE' : 'MALE') : null,
       createdAt: addDays(now, -170),
       updatedAt: addDays(now, -(engineer.seq % 40) - 1),
     })),

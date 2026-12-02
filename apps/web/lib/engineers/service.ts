@@ -22,6 +22,7 @@ import {
   type EngineerAvailability,
   type RemoteMode,
   type EngineerEmploymentType,
+  type EngineerGender,
 } from '@ses/db';
 import type { PrefectureCode } from '@ses/domain';
 import { NotFoundError, ValidationError } from '../api/errors';
@@ -123,6 +124,11 @@ export type EngineerBaseView = {
   readonly publicMemo?: string | null;
   /** ✅ 2026-12-02: 内部メモ（社内だけ）。 */
   readonly internalMemo?: string | null;
+  /** ✅ 2026-12-02: 経歴サマリ（コピペ用サマリの最後の節）。🔴 匿名候補・提案の凍結・AI 入力には載せない。 */
+  readonly careerSummary?: string | null;
+  /** ✅ 2026-12-02: イニシャル・性別（コピペ用サマリの【氏名】だけ）。🔴 匿名候補・提案の凍結・AI 入力には載せない。 */
+  readonly initials?: string | null;
+  readonly gender?: EngineerGender | null;
   readonly skills: readonly EngineerSkillView[];
   /**
    * 🔴 T-09-12: 経験内容と従事期間（docs/05 §6.4 #17 `careers: CareerRowView[]`）。**配列順 = 表示順**
@@ -317,6 +323,9 @@ export async function createEngineer(
         preferenceNote: input.preferenceNote,
         publicMemo: input.publicMemo,
         internalMemo: input.internalMemo,
+        careerSummary: input.careerSummary,
+        initials: input.initials,
+        gender: input.gender,
         contactEmail: input.contactEmail,
         contactPhone: input.contactPhone,
       },
@@ -394,6 +403,9 @@ export async function updateEngineer(
       ...(patch.preferenceNote === undefined ? {} : { preferenceNote: patch.preferenceNote }),
       ...(patch.publicMemo === undefined ? {} : { publicMemo: patch.publicMemo }),
       ...(patch.internalMemo === undefined ? {} : { internalMemo: patch.internalMemo }),
+      ...(patch.careerSummary === undefined ? {} : { careerSummary: patch.careerSummary }),
+      ...(patch.initials === undefined ? {} : { initials: patch.initials }),
+      ...(patch.gender === undefined ? {} : { gender: patch.gender }),
       ...(patch.contactEmail === undefined ? {} : { contactEmail: patch.contactEmail }),
       ...(patch.contactPhone === undefined ? {} : { contactPhone: patch.contactPhone }),
     };
@@ -443,6 +455,9 @@ const ENGINEER_BASE_SELECT = {
   preferenceNote: true,
   publicMemo: true,
   internalMemo: true,
+  careerSummary: true,
+  initials: true,
+  gender: true,
 } as const;
 
 /**
@@ -467,6 +482,9 @@ type EngineerBaseRow = {
   readonly preferenceNote: string | null;
   readonly publicMemo: string | null;
   readonly internalMemo: string | null;
+  readonly careerSummary: string | null;
+  readonly initials: string | null;
+  readonly gender: string | null;
 };
 
 function toEngineerBaseView(
@@ -491,6 +509,9 @@ function toEngineerBaseView(
     preferenceNote: row.preferenceNote,
     publicMemo: row.publicMemo,
     internalMemo: row.internalMemo,
+    careerSummary: row.careerSummary,
+    initials: row.initials,
+    gender: row.gender as EngineerGender | null,
     skills,
     careers,
   };

@@ -128,6 +128,10 @@ const FORBIDDEN_SELECT_KEYS: ReadonlySet<string> = new Set([
   // ✅ 2026-12-02: 人材の公開メモ・内部メモ（自由記述）。
   'publicMemo',
   'internalMemo',
+  // ✅ 2026-12-02: 人材の経歴サマリ（自由記述）・イニシャル・性別。
+  'careerSummary',
+  'initials',
+  'gender',
   'skills',
   'careers',
   // engineer_careers.role（業務内容）は列名が招待・所属の `role`（列挙値）と同じため ① のモデル単位で塞ぐ。

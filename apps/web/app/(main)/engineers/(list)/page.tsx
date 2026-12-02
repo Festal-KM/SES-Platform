@@ -36,6 +36,7 @@ import {
 } from '../../../../lib/engineers/list-rows';
 import { engineerListQuerySchema } from '../../../../lib/engineers/schemas';
 import { listSkills } from '../../../../lib/skills/service';
+import { toJstIsoDay } from '../../../../lib/format/datetime';
 import {
   engineerAvailabilityFilterOptions,
   engineerLedgerScreenMessages,
@@ -87,7 +88,8 @@ export default async function EngineerLedgerPage({
   const skillOptions = skills.items.map((skill) => ({ value: skill.id, label: skill.name }));
   const skillNames = new Map(skills.items.map((skill) => [skill.id, skill.name]));
   const filtered = hasEngineerListFilters(query);
-  const rows = engineerListRows(view.items, view.panels);
+  // ✅ 2026-12-02: コピペ用サマリの「即日～」は JST の今日で判定する（サーバで組む = 描画で揺れない）。
+  const rows = engineerListRows(view.items, view.panels === undefined ? undefined : { panels: view.panels, today: toJstIsoDay(new Date()) });
   const selected = typeof rawParams['selected'] === 'string' ? rawParams['selected'] : undefined;
   const selectedRow = rows.find((row) => row.id === selected) ?? rows[0] ?? null;
   // ✅ 2026-12-02: 人材サマリのタブ（`?panelTab=`。表示の状態であり API には渡さない）。

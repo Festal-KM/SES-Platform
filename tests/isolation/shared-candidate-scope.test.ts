@@ -316,6 +316,12 @@ describe('🔴 ③ 共有スコープで読めるのは匿名 5 項目に対応�
     const publicMemo: unknown = row.publicMemo;
     // @ts-expect-error 2026-12-02: 内部メモ（フリーテキスト）は存在しない
     const internalMemo: unknown = row.internalMemo;
+    // @ts-expect-error 2026-12-02: 経歴サマリ（フリーテキスト）は存在しない
+    const careerSummary: unknown = row.careerSummary;
+    // @ts-expect-error 2026-12-02: イニシャルは存在しない
+    const initials: unknown = row.initials;
+    // @ts-expect-error 2026-12-02: 性別は存在しない
+    const gender: unknown = row.gender;
     expect([
       displayName,
       contactEmail,
@@ -328,7 +334,10 @@ describe('🔴 ③ 共有スコープで読めるのは匿名 5 項目に対応�
       careers,
       publicMemo,
       internalMemo,
-    ]).toHaveLength(11);
+      careerSummary,
+      initials,
+      gender,
+    ]).toHaveLength(14);
   });
 
   it('スキルは辞書の行だけを返す（共有中のエンジニアの分のみ）', async () => {

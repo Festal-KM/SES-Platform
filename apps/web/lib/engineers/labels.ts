@@ -5,7 +5,7 @@
 // 🔴 テンプレートリテラルでキーを組み立てない（`lib/tenants/labels.ts` と同じ規律）。
 //    `Record<値集合, MessageKey>` にすることで、**値が増えたら文言の割り当てをコンパイラが強制する**
 //    （割り当て漏れが「コードがそのまま画面に出る」形で表に出るのを防ぐ）。
-import type { EngineerAvailability, EngineerCareerSource, EngineerEmploymentType, RemoteMode } from '@ses/db';
+import type { EngineerAvailability, EngineerCareerSource, EngineerEmploymentType, EngineerGender, RemoteMode } from '@ses/db';
 import { t, type MessageKey } from '@ses/i18n';
 
 /**
@@ -39,6 +39,16 @@ export const REMOTE_MODE_MESSAGE_KEYS: Readonly<Record<RemoteMode, MessageKey>> 
   PARTIAL_REMOTE: 'engineers.remoteMode.PARTIAL_REMOTE',
   ONSITE_ONLY: 'engineers.remoteMode.ONSITE_ONLY',
 };
+
+/** ✅ 2026-12-02: 性別（コピペ用サマリの【氏名】と詳細だけ）。 */
+export const ENGINEER_GENDER_MESSAGE_KEYS: Readonly<Record<EngineerGender, MessageKey>> = {
+  MALE: 'engineers.gender.MALE',
+  FEMALE: 'engineers.gender.FEMALE',
+  OTHER: 'engineers.gender.OTHER',
+};
+
+/** 性別の選択肢の並び（`ENGINEER_GENDERS` と同じ。クライアントから `@ses/db` の値を読まないためここに置く）。 */
+export const ENGINEER_GENDER_OPTIONS = Object.keys(ENGINEER_GENDER_MESSAGE_KEYS) as readonly EngineerGender[];
 
 /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
 export const ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS: Readonly<Record<EngineerEmploymentType, MessageKey>> = {

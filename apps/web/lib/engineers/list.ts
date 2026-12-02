@@ -44,6 +44,7 @@ import {
   type EngineerWhereFragment,
   type RemoteMode,
   type EngineerEmploymentType,
+  type EngineerGender,
 } from '@ses/db';
 import type { PrefectureCode } from '@ses/domain';
 import { buildCursorPage, takeForCursorPage } from '../api/pagination';
@@ -253,13 +254,24 @@ export function toOwnEngineerView(
  * 🔴 **`GET /api/engineers`（#15）の応答には載せない**（`OwnEngineerView` に足さない）。
  *    #15 の形は docs/05 §6.4 で固定しており、メモ（自由記述）を API の一覧に流さない。
  *    読むのは `listEngineersWithPanels` だけで、`listEngineers` はメモの列を 1 度も読まない。
- * 🔴 匿名候補（経路 4）・提案の凍結（経路 2）・コピペ用サマリ・AI 入力・検索には使わない。
+ * 🔴 匿名候補（経路 4）・提案の凍結（経路 2）・AI 入力・検索には使わない。コピペ用サマリが使うのは公開メモ・経歴サマリ・
+ *    イニシャル・性別・年齢（生年月日から算出）・全スキルだけ（内部メモは使わない。`copy-summary.ts`）。
  */
 export type EngineerPanelView = {
   /** 経験年数の降順（同順は `skillId` 昇順）で全件。 */
   readonly skillYears: readonly { readonly name: string; readonly years: number }[];
   readonly publicMemo: string | null;
   readonly internalMemo: string | null;
+  /** ✅ 2026-12-02: 経歴サマリ（コピペ用サマリだけに使う）。 */
+  readonly careerSummary: string | null;
+  /** ✅ 2026-12-02: イニシャル・性別（コピペ用サマリの【氏名】だけに使う）。 */
+  readonly initials: string | null;
+  readonly gender: EngineerGender | null;
+  /**
+   * ✅ 2026-12-02: 生年月日（`YYYY-MM-DD`）。🔴 **年齢の算出だけに使い、日付そのものを画面・文面に出さない**
+   * （`EngineerListRowView` に載せない = クライアントへ送らない。`lib/engineers/copy-summary.ts`）。
+   */
+  readonly birthDate: string | null;
 };
 
 /** 一覧 + 人材サマリ用の値（行 ID → 値）。🔴 画面専用（API に返さない）。 */
@@ -420,7 +432,7 @@ async function readEngineerPage(
       withPanels && ids.length > 0
         ? db.engineer.findMany({
             where: { id: { in: ids } },
-            select: { id: true, publicMemo: true, internalMemo: true },
+            select: { id: true, publicMemo: true, internalMemo: true, careerSummary: true, initials: true, gender: true, birthDate: true },
           })
         : Promise.resolve([]),
     ]);
@@ -434,6 +446,10 @@ async function readEngineerPage(
           skillYears: (skills.get(id)?.all ?? []).map((skill) => ({ name: skill.name, years: skill.yearsOfExperience })),
           publicMemo: memo?.publicMemo ?? null,
           internalMemo: memo?.internalMemo ?? null,
+          careerSummary: memo?.careerSummary ?? null,
+          initials: memo?.initials ?? null,
+          gender: (memo?.gender ?? null) as EngineerGender | null,
+          birthDate: memo?.birthDate ? toIsoDay(memo.birthDate) : null,
         });
       }
     }

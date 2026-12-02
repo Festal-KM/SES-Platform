@@ -24,9 +24,10 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     availability: '待機中',
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',
-    skillYears: 'Java 5年、AWS 3年、React 1年',
+    skillYears: ['Java 5年', 'AWS 3年', 'React 1年'],
     publicMemo: '長期の案件を希望',
     internalMemo: '社内メモ：面談の評価が高い',
+    copySummary: '【所属】弊社プロパー\n【単金】75万円\n【備考】\n・長期の案件を希望',
     ...overrides,
   };
 }
@@ -79,7 +80,15 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
 
   it('スキルは全件を経験年数つきで出す（一覧の上位 3 件ではない）', () => {
     const skills = engineerSummaryFields(row()).find((field) => field.key === 'skills');
-    expect(skills?.value).toBe('Java 5年、AWS 3年、React 1年');
+    expect(skills?.value).toEqual(['Java 5年', 'AWS 3年', 'React 1年']);
+  });
+
+  it('✅ 2026-12-02: スキルは 1 件 1 行で出す（同じ dd の中に行を並べる）。0 件は `—`', () => {
+    const html = render(row());
+    const dd = /<dd [^>]*data-testid="engineer-list-panel-field-skills">(.*?)<\/dd>/.exec(html)?.[1] ?? '';
+    expect(dd).toBe('<ul class="m-0 list-none p-0"><li>Java 5年</li><li>AWS 3年</li><li>React 1年</li></ul>');
+    const none = /<dd [^>]*data-testid="engineer-list-panel-field-skills">(.*?)<\/dd>/.exec(render(row({ skillYears: [] })))?.[1];
+    expect(none).toBe(t('engineers.detail.valueNone'));
   });
 
   it('公開メモ・内部メモは改行を保って折り返す', () => {
@@ -109,16 +118,14 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
     expect(html).not.toContain('engineer-list-panel-copy-text');
   });
 
-  it('コピペ用サマリのタブでは、氏名・所属を含まない貼り付け用の本文を出す', () => {
+  it('コピペ用サマリのタブでは、行が持つ本文（サーバで組んだもの）をそのまま出す', () => {
     const html = render(row(), 'COPY', tabHref);
     expect(html).toContain('data-testid="engineer-list-panel-copy-text"');
     expect(html).toContain('data-testid="engineer-list-panel-copy-button"');
     expect(html).not.toContain('data-testid="engineer-list-panel-basic"');
     const text = /data-testid="engineer-list-panel-copy-text"[^>]*>([^<]*)</.exec(html)?.[1] ?? '';
-    expect(text).toContain('600,000〜750,000 円');
+    expect(text).toBe('【所属】弊社プロパー\n【単金】75万円\n【備考】\n・長期の案件を希望');
     expect(text).not.toContain('架空 太郎');
-    // 🔴 メモ（公開・内部とも）はコピペ用サマリに載せない。
-    expect(text).not.toContain('長期の案件を希望');
     expect(text).not.toContain('社内メモ');
     // 見出し（どの人材か）はタブより上に残る。
     expect(html).toContain('data-testid="engineer-list-panel-name">架空 太郎</h2>');
