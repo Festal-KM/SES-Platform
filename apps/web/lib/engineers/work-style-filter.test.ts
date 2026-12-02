@@ -15,8 +15,10 @@ describe('自社人材管理の「勤務形態」の検索条件', () => {
 
   it('週N回以上は出社回数の下限に、常駐可・フルリモートは勤務形態の等値に写す', () => {
     expect(engineerWorkStyleCriteria('OFFICE_2')).toEqual({ officeDaysMin: 2 });
-    expect(engineerWorkStyleCriteria('ONSITE_ONLY')).toEqual({ remote: 'ONSITE_ONLY' });
-    expect(engineerWorkStyleCriteria('FULL_REMOTE')).toEqual({ remote: 'FULL_REMOTE' });
+    expect(engineerWorkStyleCriteria('ONSITE_ONLY')).toEqual({ workStyleRemote: 'ONSITE_ONLY' });
+    expect(engineerWorkStyleCriteria('FULL_REMOTE')).toEqual({ workStyleRemote: 'FULL_REMOTE' });
+    // 🔴 `remote` を返さない（`?remote=` を上書きしない）。
+    expect(engineerWorkStyleCriteria('ONSITE_ONLY')).not.toHaveProperty('remote');
     expect(engineerWorkStyleCriteria(undefined)).toEqual({});
   });
 });

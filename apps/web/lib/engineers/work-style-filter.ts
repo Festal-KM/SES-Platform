@@ -21,9 +21,10 @@ export type EngineerWorkStyleFilter = (typeof ENGINEER_WORK_STYLE_FILTERS)[numbe
 /** URL の値 → 検索条件（`@ses/db` の `EngineerSearchCriteria` の一部）。 */
 export function engineerWorkStyleCriteria(
   value: EngineerWorkStyleFilter | undefined,
-): { readonly remote?: RemoteMode; readonly officeDaysMin?: number } {
+): { readonly workStyleRemote?: RemoteMode; readonly officeDaysMin?: number } {
   if (value === undefined) return {};
-  if (value === 'ONSITE_ONLY' || value === 'FULL_REMOTE') return { remote: value };
+  // 🔴 `remote` には写さない（`?remote=` が同時にあっても上書きせず AND で効かせる。コードレビューの指摘）。
+  if (value === 'ONSITE_ONLY' || value === 'FULL_REMOTE') return { workStyleRemote: value };
   return { officeDaysMin: Number(value.slice('OFFICE_'.length)) };
 }
 

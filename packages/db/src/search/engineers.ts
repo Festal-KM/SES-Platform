@@ -121,6 +121,11 @@ export type EngineerSearchCriteria = {
    * 🔴 ハード条件。意味は `engineerOfficeDaysCondition` の JSDoc。値の検証は API 境界が行う（1〜4）。
    */
   readonly officeDaysMin?: number;
+  /**
+   * ✅ 2026-12-02: 勤務形態の検索（`?workStyle=ONSITE_ONLY|FULL_REMOTE`）の等値条件。
+   * 🔴 `remote` を**上書きしない**ための別の口である（両方あれば AND。条件チップと効いている条件を一致させる）。
+   */
+  readonly workStyleRemote?: RemoteMode;
   readonly availability?: EngineerAvailability;
   readonly utilizationBand?: 'FULL' | 'HALF_TO_FULL' | 'UNDER_HALF';
   /** フリーワード。 */
@@ -374,6 +379,7 @@ export function engineerSearchPlan(criteria: EngineerSearchCriteria): EngineerSe
     and.push(commutableCondition(criteria.prefecture).match);
   }
   if (criteria.officeDaysMin !== undefined) and.push(engineerOfficeDaysCondition(criteria.officeDaysMin));
+  if (criteria.workStyleRemote !== undefined) and.push({ remoteMode: criteria.workStyleRemote });
   if (criteria.q !== undefined) and.push(freeWordOr(criteria.q, ENGINEER_FREE_WORD_COLUMNS));
   if (criteria.keywordGroups !== undefined) {
     const groups = parseProjectKeywordGroups(JSON.parse(criteria.keywordGroups)) ?? [];

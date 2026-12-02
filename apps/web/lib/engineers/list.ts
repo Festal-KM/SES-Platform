@@ -351,7 +351,7 @@ export async function listEngineers(
   //    `plan.where` を 1 つの値にしておくのは、一覧と `COUNT` で書き分けられないようにするため
   //    である（`plan.buckets` は `plan.where` を過不足なく分割するだけなので、
   //    **並びの都合で母集団が変わらない**）。
-  // ✅ 2026-12-02: 勤務形態（`?workStyle=`）は `remote` / `officeDaysMin` に写してから渡す。
+  // ✅ 2026-12-02: 勤務形態（`?workStyle=`）は `workStyleRemote` / `officeDaysMin` に写してから渡す（`remote` とは AND）。
   const plan = engineerSearchPlan({ ...query, ...engineerWorkStyleCriteria(query.workStyle) });
 
   return withTenant(ctx, async (db) => {

@@ -299,6 +299,16 @@ describe('その他の条件（ハード条件）', () => {
     expect(JSON.stringify(engineerOfficeDaysCondition(4))).not.toContain('FULL_REMOTE');
   });
 
+  it('🔴 勤務形態の検索は `remote` を上書きせず AND で効く（条件チップと効いている条件が一致する）', () => {
+    expect(engineerSearchPlan(criteria({ remote: 'PARTIAL_REMOTE', workStyleRemote: 'ONSITE_ONLY' })).where).toEqual({
+      remoteMode: 'PARTIAL_REMOTE',
+      AND: [{ remoteMode: 'ONSITE_ONLY' }],
+    });
+    const both = engineerSearchPlan(criteria({ remote: 'PARTIAL_REMOTE', officeDaysMin: 2 })).where;
+    expect(both.remoteMode).toBe('PARTIAL_REMOTE');
+    expect(both.AND).toEqual([engineerOfficeDaysCondition(2)]);
+  });
+
   it('🔴 回数が未入力の「週○回まで出社可能」は週 1 回以上のときだけ含む（それ以上は分からない）', () => {
     expect(engineerOfficeDaysCondition(1)).toEqual({
       OR: [
