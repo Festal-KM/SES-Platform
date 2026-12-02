@@ -120,6 +120,9 @@ describe('engineerBasicRows', () => {
       'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
       'remoteMode',
       'preferenceNote',
+      'careerSummary', // ✅ 2026-12-02
+      'initials', // ✅ 2026-12-02
+      'gender', // ✅ 2026-12-02
       'publicMemo', // ✅ 2026-12-02
       'internalMemo', // ✅ 2026-12-02
     ]);
@@ -135,6 +138,25 @@ describe('engineerBasicRows', () => {
     const empty = new Map(engineerBasicRows(view({ publicMemo: '', internalMemo: null }), t('engineers.ownership.host')).map((row) => [row.key, row.value]));
     expect(empty.get('publicMemo')).toBe(NONE);
     expect(empty.get('internalMemo')).toBe(NONE);
+  });
+
+  it('✅ 2026-12-02: 経歴サマリを出す（未設定・空文字は `—`）', () => {
+    const rows = new Map(engineerBasicRows(view({ careerSummary: '要件定義から参画\n設計が得意' }), t('engineers.ownership.host')).map((row) => [row.key, row]));
+    expect(rows.get('careerSummary')?.label).toBe('経歴サマリ');
+    expect(rows.get('careerSummary')?.value).toBe('要件定義から参画\n設計が得意');
+    const empty = new Map(engineerBasicRows(view({ careerSummary: '' }), t('engineers.ownership.host')).map((row) => [row.key, row.value]));
+    expect(empty.get('careerSummary')).toBe(NONE);
+  });
+
+  it('✅ 2026-12-02: イニシャル・性別を出す（未設定は `—`）', () => {
+    const rows = new Map(engineerBasicRows(view({ initials: 'Y.Y', gender: 'FEMALE' }), t('engineers.ownership.host')).map((row) => [row.key, row]));
+    expect(rows.get('initials')?.label).toBe('イニシャル');
+    expect(rows.get('initials')?.value).toBe('Y.Y');
+    expect(rows.get('gender')?.label).toBe('性別');
+    expect(rows.get('gender')?.value).toBe('女性');
+    const empty = new Map(engineerBasicRows(view({ initials: null, gender: null }), t('engineers.ownership.host')).map((row) => [row.key, row.value]));
+    expect(empty.get('initials')).toBe(NONE);
+    expect(empty.get('gender')).toBe(NONE);
   });
 });
 

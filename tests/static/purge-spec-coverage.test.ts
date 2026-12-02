@@ -100,6 +100,8 @@ const PII_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> = [
   ['engineers', 'contact_email'],
   ['engineers', 'contact_phone'],
   ['engineers', 'birth_date'],
+  ['engineers', 'initials'], // ✅ 2026-12-02
+  ['engineers', 'gender'], // ✅ 2026-12-02
   ['engineers', 'display_name'],
   ['engineers', 'affiliation_label'],
   ['skill_sheets', 'object_key'],

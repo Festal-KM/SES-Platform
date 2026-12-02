@@ -34,8 +34,8 @@ const fakeDb = {
       state.selects.push(args.select);
       if ('publicMemo' in args.select) {
         return [
-          { id: ENGINEER_A, publicMemo: '長期の案件を希望', internalMemo: '社内だけ' },
-          { id: ENGINEER_B, publicMemo: null, internalMemo: null },
+          { id: ENGINEER_A, publicMemo: '長期の案件を希望', internalMemo: '社内だけ', careerSummary: '要件定義から参画', initials: 'Y.Y', gender: 'MALE', birthDate: new Date('1997-04-10T00:00:00.000Z') },
+          { id: ENGINEER_B, publicMemo: null, internalMemo: null, careerSummary: null, initials: null, gender: null, birthDate: null },
         ];
       }
       return [engineerRow(ENGINEER_A), engineerRow(ENGINEER_B)];
@@ -77,11 +77,14 @@ describe('人材サマリ用の値（2026-12-02）', () => {
     state.selects = [];
     const view = await listEngineers(CTX, QUERY);
     const json = JSON.stringify(view);
-    for (const key of ['publicMemo', 'internalMemo', 'skillYears', 'panels']) {
+    for (const key of ['publicMemo', 'internalMemo', 'careerSummary', 'initials', 'gender', 'birthDate', 'skillYears', 'panels']) {
       expect(json).not.toContain(key);
     }
+    expect(json).not.toContain('要件定義から参画');
     expect(Object.keys(view).sort()).toEqual(['items', 'nextCursor', 'total']);
-    expect(state.selects.some((select) => 'publicMemo' in select || 'internalMemo' in select)).toBe(false);
+    expect(
+      state.selects.some((select) => ['publicMemo', 'internalMemo', 'careerSummary', 'initials', 'gender', 'birthDate'].some((key) => key in select)),
+    ).toBe(false);
     // 一覧の列は従来どおり上位 3 件の名前（経験年数の降順、同順は skillId 昇順）。
     expect(view.items[0]?.primarySkills.map((skill) => skill.name)).toEqual(['Java', 'AWS', 'React']);
     expect(view.items[0]?.moreSkillCount).toBe(1);
@@ -99,9 +102,16 @@ describe('人材サマリ用の値（2026-12-02）', () => {
       ],
       publicMemo: '長期の案件を希望',
       internalMemo: '社内だけ',
+      careerSummary: '要件定義から参画',
+      initials: 'Y.Y',
+      gender: 'MALE',
+      birthDate: '1997-04-10',
     });
-    expect(view.panels.get(ENGINEER_B)).toEqual({ skillYears: [], publicMemo: null, internalMemo: null });
+    expect(view.panels.get(ENGINEER_B)).toEqual({
+      skillYears: [], publicMemo: null, internalMemo: null, careerSummary: null, initials: null, gender: null, birthDate: null,
+    });
     // 🔴 items 自体にはメモが載らない（同じ items を API が返しても漏れない）。
     expect(JSON.stringify(view.items)).not.toContain('Memo');
+    expect(JSON.stringify(view.items)).not.toContain('careerSummary');
   });
 });

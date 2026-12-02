@@ -166,6 +166,7 @@ describe('engineerListRow（1 行分の表示値）', () => {
       // ✅ 2026-10-15: 稼働状況の**状態名**（`StatusBadge` に渡す。PII ではない）。
       'availabilityState',
       'availableFrom',
+      'copySummary', // ✅ 2026-12-02: コピペ用サマリの本文（人材サマリだけ）
       'displayName',
       'id',
       'internalMemo', // ✅ 2026-12-02: 内部メモ（人材サマリだけ）
@@ -192,15 +193,27 @@ describe('engineerListRow（1 行分の表示値）', () => {
       ],
       publicMemo: '長期希望\n週 3 日まで',
       internalMemo: '  ',
-    });
-    expect(row.skillYears).toBe('Java 5年、AWS 3年、Go 1年');
+      careerSummary: null,
+      initials: 'Y.Y',
+      gender: 'MALE',
+      birthDate: '1997-04-10',
+    }, '2026-12-02');
+    expect(row.skillYears).toEqual(['Java 5年', 'AWS 3年', 'Go 1年']);
     expect(row.publicMemo).toBe('長期希望\n週 3 日まで');
     expect(row.internalMemo).toBe(t('engineers.detail.valueNone'));
     // 🔴 一覧の列（上位 3 件の名前）は変わらない。
     expect(row.skills).toEqual(['Java']);
     const bare = engineerListRow(view());
-    expect(bare.skillYears).toBe(t('engineers.detail.valueNone'));
+    expect(bare.skillYears).toEqual([]);
     expect(bare.publicMemo).toBe(t('engineers.detail.valueNone'));
+    // 人材サマリ用の値が無い行（取引先の一覧）はコピペ用サマリを組まない。
+    expect(bare.copySummary).toBe('');
+    expect(row.copySummary).toContain('【スキル】\nJava(5年), AWS(3年), Go(1年)');
+    expect(row.copySummary).not.toContain('架空 太郎');
+    expect(row.copySummary.startsWith('【氏名】Y.Y(29歳/男性)\n')).toBe(true);
+    // 🔴 生年月日・性別の値そのものは行（クライアントへ送る値）に載らない。
+    expect(JSON.stringify(row)).not.toContain('1997-04-10');
+    expect(JSON.stringify(row)).not.toContain('MALE');
   });
 });
 

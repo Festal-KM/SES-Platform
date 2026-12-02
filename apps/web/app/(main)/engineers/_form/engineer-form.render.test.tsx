@@ -236,12 +236,13 @@ describe('🔴 F-008 AC-1 / BR-52: 収集範囲外の入力欄が存在しない
     ['name="creed"'],
     ['name="religion"'],
     ['name="nationality"'],
-    ['name="gender"'],
+    // ⚠️ 2026-12-02: `gender` は宮田の指示で入力欄になった（BR-52 / F-008 AC-1 の例外。docs/01・docs/02 に注記）。
   ])('%s の入力欄が無い', (marker) => {
     expect(html).not.toContain(marker);
   });
 
-  it.each(['本籍', '家族', '健康', '信条', '国籍', '性別', '生年月日'])(
+  // ⚠️ 2026-12-02: 「性別」は宮田の指示で入力欄になったので外した（BR-52 / F-008 AC-1 の例外。docs/01・docs/02 に注記）。
+  it.each(['本籍', '家族', '健康', '信条', '国籍', '生年月日'])(
     'ラベルにも「%s」が現れない（自由記述欄の推奨用途にもしない）',
     (word) => {
       // 🔴 唯一の例外は「集めない」ことを説明する 1 文である（`collectionScope`）。
@@ -599,6 +600,9 @@ describe('🔴 枠を変えても項目は 1 つも増えていない / 減っ�
     'preferenceNote',
     'publicMemo', // ✅ 2026-12-02
     'internalMemo', // ✅ 2026-12-02
+    'careerSummary', // ✅ 2026-12-02
+    'initials', // ✅ 2026-12-02
+    'gender', // ✅ 2026-12-02
     'contactEmail',
     'contactPhone',
   ])('`name="%s"` の入力欄が在る', (name) => {
@@ -611,6 +615,26 @@ describe('🔴 枠を変えても項目は 1 つも増えていない / 減っ�
     expect(html).toContain('data-testid="engineer-internal-memo"');
     expect(html).toContain('提案先など社外に伝えてよい内容を書きます。');
     expect(html).toContain('社内だけのメモです。社外に出る画面・文面には載りません。');
+  });
+
+  it('✅ 2026-12-02: イニシャルの入力欄（例の説明つき）と、空の「未設定」を先頭に持つ性別の選択を置く', () => {
+    const html = render();
+    expect(html).toContain('data-testid="engineer-initials"');
+    expect(html).toContain('例: Y.Y（ローマ字の頭文字）');
+    const select = /<select[^>]*name="gender"[^>]*>(.*?)<\/select>/.exec(html)?.[1] ?? '';
+    expect(html).toContain('data-testid="engineer-gender"');
+    expect([...select.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]])).toEqual([
+      ['', '未設定'],
+      ['MALE', '男性'],
+      ['FEMALE', '女性'],
+      ['OTHER', 'その他'],
+    ]);
+  });
+
+  it('✅ 2026-12-02: 経歴サマリの入力欄は説明（コピペ用サマリの最後に載る）と新しい testid を持つ', () => {
+    const html = render();
+    expect(html).toContain('data-testid="engineer-career-summary"');
+    expect(html).toContain('コピペ用サマリの最後に【経歴サマリ】として載る、経歴の要約文です。氏名・所属会社名・エンド企業名は書かないでください。');
   });
 
   it('🔴 ワイヤーフレームの ステータス / 担当者 / 区分 / 並行状況 を作らない（DB に列が無い）', () => {

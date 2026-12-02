@@ -94,6 +94,12 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
     const publicMemo: unknown = view.publicMemo;
     // @ts-expect-error 2026-12-02
     const internalMemo: unknown = view.internalMemo;
+    // @ts-expect-error 2026-12-02: 経歴サマリ・イニシャル・性別は存在しない
+    const careerSummary: unknown = view.careerSummary;
+    // @ts-expect-error 2026-12-02
+    const initials: unknown = view.initials;
+    // @ts-expect-error 2026-12-02
+    const gender: unknown = view.gender;
     // @ts-expect-error F-017 AC-1: スキルシートは存在しない
     const skillSheet: unknown = view.skillSheet;
     // @ts-expect-error F-008 AC-7: 経歴の行は存在しない
@@ -129,6 +135,9 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
       preferenceNote,
       publicMemo,
       internalMemo,
+      careerSummary,
+      initials,
+      gender,
       skillSheet,
       careers,
       careerCount,
@@ -141,7 +150,7 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
       score,
       rank,
       rationale,
-    ]).toHaveLength(21);
+    ]).toHaveLength(24);
   });
 
   it('🔴 スキルは `name` だけを持つ（`skillId` / `sortKey` は並びの決定にしか使わない）', () => {

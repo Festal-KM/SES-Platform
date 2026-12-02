@@ -84,6 +84,7 @@ import {
   cn,
 } from '@ses/ui';
 import { YEAR_MONTH_PATTERN, floorExperienceYears } from '@ses/domain';
+import { ENGINEER_GENDER_MESSAGE_KEYS, ENGINEER_GENDER_OPTIONS } from '../../../../lib/engineers/labels';
 // 🔴 ステッパーの状態は純関数（`lib/engineers/registration-steps.ts`）。画面は結果を描くだけである。
 import {
   canImportDocuments,
@@ -155,6 +156,11 @@ export type EngineerFormValues = {
   /** ✅ 2026-12-02: 公開メモ・内部メモ（未指定の初期値は空）。 */
   readonly publicMemo?: string;
   readonly internalMemo?: string;
+  /** ✅ 2026-12-02: 経歴サマリ（未指定の初期値は空）。 */
+  readonly careerSummary?: string;
+  /** ✅ 2026-12-02: イニシャル・性別（未指定の初期値は空。性別の空は「未設定」）。 */
+  readonly initials?: string;
+  readonly gender?: string;
   readonly contactEmail: string;
   readonly contactPhone: string;
   readonly skills: readonly EngineerFormSkill[];
@@ -383,6 +389,9 @@ function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
     preferenceNote: emptyToNull(values.preferenceNote),
     publicMemo: emptyToNull(values.publicMemo ?? ''),
     internalMemo: emptyToNull(values.internalMemo ?? ''),
+    careerSummary: emptyToNull(values.careerSummary ?? ''),
+    initials: emptyToNull(values.initials ?? ''),
+    gender: emptyToNull(values.gender ?? ''),
     contactEmail: emptyToNull(values.contactEmail),
     contactPhone: emptyToNull(values.contactPhone),
     skills: values.skills.map((skill) => ({
@@ -954,6 +963,33 @@ export function EngineerForm({
             data-testid="engineer-display-name"
           />
         </Field>
+        {/* ✅ 2026-12-02: イニシャル・性別（コピペ用サマリの【氏名】だけに使う。宮田の指示）。 */}
+        <Field className="mb-4" label={t('engineers.initials.label')} description={t('engineers.initials.hint')}>
+          <Input
+            name="initials"
+            type="text"
+            maxLength={10}
+            autoComplete="off"
+            value={values.initials ?? ''}
+            onChange={(event) => update({ initials: event.target.value })}
+            disabled={phase === 'submitting'}
+            data-testid="engineer-initials"
+          />
+        </Field>
+        <Field className="mb-4" label={t('engineers.gender.label')}>
+          <Select
+            name="gender"
+            value={values.gender ?? ''}
+            onChange={(event) => update({ gender: event.target.value })}
+            disabled={phase === 'submitting'}
+            data-testid="engineer-gender"
+          >
+            <option value="">{t('engineers.gender.unset')}</option>
+            {ENGINEER_GENDER_OPTIONS.map((gender) => (
+              <option key={gender} value={gender}>{t(ENGINEER_GENDER_MESSAGE_KEYS[gender])}</option>
+            ))}
+          </Select>
+        </Field>
         {/* 🔴 F-008 AC-2: 所属区分は読み取り専用。input / select を置かない。 */}
         <Field as="p" className="mb-4" label={messages.ownershipLabel}>
           <output data-testid="engineer-ownership">{messages.ownershipValue}</output>
@@ -1439,6 +1475,17 @@ export function EngineerForm({
             onChange={(event) => update({ preferenceNote: event.target.value })}
             disabled={phase === 'submitting'}
             data-testid="engineer-preference-note"
+          />
+        </Field>
+        {/* ✅ 2026-12-02: 経歴サマリ（コピペ用サマリの最後に載る。宮田の指示）。 */}
+        <Field className="mb-4" label={t('engineers.careerSummary.label')} description={t('engineers.careerSummary.hint')}>
+          <Textarea
+            name="careerSummary"
+            rows={3}
+            value={values.careerSummary ?? ''}
+            onChange={(event) => update({ careerSummary: event.target.value })}
+            disabled={phase === 'submitting'}
+            data-testid="engineer-career-summary"
           />
         </Field>
         {/* ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。 */}

@@ -79,6 +79,9 @@ const PARTNER_CITY = '渋谷区';
 const PARTNER_PREFERENCE_NOTE = '週 3 リモート希望（営業メモ）';
 const PARTNER_PUBLIC_MEMO = '公開メモ: 取引先の補足（匿名候補に出してはならない）';
 const PARTNER_INTERNAL_MEMO = '内部メモ: 取引先の社内事情（匿名候補に出してはならない）';
+const PARTNER_CAREER_SUMMARY = '経歴サマリ: 取引先の人材の要約（匿名候補に出してはならない）';
+/** ✅ 2026-12-02: 他の値と衝突しない綴り（短い値は別の文字列に偶然含まれうるため長めにする）。 */
+const PARTNER_INITIALS = 'Q.X.Z.W';
 const PARTNER_COMPANY_NAME = 'Partner A1';
 /**
  * 🔴 T-09-12: 経験内容（`engineer_careers`）。**細かい経歴の並びは同一人物を案件をまたいで追跡させる代表例**
@@ -139,6 +142,9 @@ beforeAll(async () => {
       preferenceNote: PARTNER_PREFERENCE_NOTE,
       publicMemo: PARTNER_PUBLIC_MEMO,
       internalMemo: PARTNER_INTERNAL_MEMO,
+      careerSummary: PARTNER_CAREER_SUMMARY,
+      initials: PARTNER_INITIALS,
+      gender: 'FEMALE',
       remoteMode: 'PARTIAL_REMOTE',
       updatedAt: UPDATED_AT,
     },
@@ -288,6 +294,9 @@ const FORBIDDEN_VALUES: readonly { readonly label: string; readonly value: strin
   { label: 'engineers.preference_note（営業メモ）', value: PARTNER_PREFERENCE_NOTE },
   { label: 'engineers.public_memo（公開メモ）', value: PARTNER_PUBLIC_MEMO },
   { label: 'engineers.internal_memo（内部メモ）', value: PARTNER_INTERNAL_MEMO },
+  { label: 'engineers.career_summary（経歴サマリ）', value: PARTNER_CAREER_SUMMARY },
+  { label: 'engineers.initials（イニシャル）', value: PARTNER_INITIALS },
+  { label: 'engineers.gender（性別）', value: 'FEMALE' },
   { label: 'engineers.birth_date', value: '1990-04-01' },
   { label: 'engineers.id（社内 ID。案件をまたいだ突合の材料）', value: ENGINEER_A_PARTNER },
   { label: 'engineers.owner_partner_company_id（共有元）', value: PARTNER_A1 },
@@ -317,6 +326,9 @@ const FORBIDDEN_KEYS: readonly string[] = [
   'preferenceNote',
   'publicMemo', // ✅ 2026-12-02
   'internalMemo', // ✅ 2026-12-02
+  'careerSummary', // ✅ 2026-12-02
+  'initials', // ✅ 2026-12-02
+  'gender', // ✅ 2026-12-02
   'ownerPartnerCompanyId',
   'partnerCompanyId',
   'engineerId',

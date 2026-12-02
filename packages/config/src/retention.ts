@@ -85,6 +85,10 @@ export const PURGE_SPEC = {
         // ✅ 2026-12-02: 公開メモ・内部メモ（自由記述。希望条件と同じく個人に関わる内容が書かれうる）。
         'public_memo',
         'internal_memo',
+        // ✅ 2026-12-02: 経歴サマリ（自由記述）・イニシャル・性別（個人に関わる値）。
+        'career_summary',
+        'initials',
+        'gender',
         // 現所属会社名（PII 扱い。`CLAUDE.md` §3.2 / §3.3 PII 層）。
         'affiliation_label',
         // ⚠️ 氏名。`CLAUDE.md` §3.5 / `BR-29` の列挙（連絡先・スキルシート原本）に無いが、個人情報そのもの。

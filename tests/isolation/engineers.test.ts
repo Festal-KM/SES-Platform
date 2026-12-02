@@ -991,7 +991,9 @@ describe('🔴 一覧の応答（docs/05 §6.4 #15 / §4.8）', () => {
     ]);
     // ✅ 2026-12-02: 人材サマリだけの値（メモ・経験年数つきスキル）は #15 に載せない。
     const raw = JSON.stringify(body);
-    for (const key of ['publicMemo', 'internalMemo', 'skillYears', 'panels']) expect(raw).not.toContain(key);
+    for (const key of ['publicMemo', 'internalMemo', 'careerSummary', 'initials', 'gender', 'birthDate', 'skillYears', 'panels', 'copySummary']) {
+      expect(raw).not.toContain(key);
+    }
   });
 
   it('🔴 更新日は日単位に丸めて返す（`docs/04` `U-06`。時刻を返さない）', async () => {

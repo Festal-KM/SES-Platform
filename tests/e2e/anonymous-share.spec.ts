@@ -182,6 +182,11 @@ const ANONYMOUS_FORBIDDEN_KEYS = [
   'birthDate',
   'city',
   'preferenceNote',
+  'publicMemo', // ✅ 2026-12-02
+  'internalMemo', // ✅ 2026-12-02
+  'careerSummary', // ✅ 2026-12-02
+  'initials', // ✅ 2026-12-02
+  'gender', // ✅ 2026-12-02
   'ownerPartnerCompanyId',
   'partnerCompanyId',
   'engineerId',
