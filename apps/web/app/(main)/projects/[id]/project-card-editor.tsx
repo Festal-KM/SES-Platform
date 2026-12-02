@@ -440,7 +440,8 @@ export function ProjectCardEditor({
                       type="number"
                       min={0}
                       max={99}
-                      step="0.1"
+                      step={1}
+                      inputMode="numeric"
                       aria-label={t("projects.cards.requirement.years")}
                       value={row.requiredYears}
                       onChange={(event) => {

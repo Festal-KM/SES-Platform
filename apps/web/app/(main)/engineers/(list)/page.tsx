@@ -26,9 +26,13 @@ import {
   engineerListHref,
   engineerListPrimaryAction,
   engineerListRows,
+  engineerPanelTab,
   engineerPopulationLabel,
   hasEngineerListFilters,
   ENGINEER_LIST_PATH,
+  ENGINEER_PANEL_TAB_DEFAULT,
+  ENGINEER_PANEL_TAB_PARAM,
+  type EngineerPanelTab,
 } from '../../../../lib/engineers/list-rows';
 import { engineerListQuerySchema } from '../../../../lib/engineers/schemas';
 import { listSkills } from '../../../../lib/skills/service';
@@ -81,11 +85,17 @@ export default async function EngineerLedgerPage({
   const rows = engineerListRows(view.items);
   const selected = typeof rawParams['selected'] === 'string' ? rawParams['selected'] : undefined;
   const selectedRow = rows.find((row) => row.id === selected) ?? rows[0] ?? null;
-  const selectHrefOf = (id: string) => {
+  // ✅ 2026-12-02: 人材サマリのタブ（`?panelTab=`。表示の状態であり API には渡さない）。
+  const panelTab = engineerPanelTab(rawParams[ENGINEER_PANEL_TAB_PARAM]);
+  // 🔴 行を開く URL も、タブを開く URL も、検索条件・ページ・開いている行・タブを保つ
+  //    （行を次々に開いてコピペ用サマリを取るときに、毎回タブを押し直さない）。
+  const panelHref = (id: string, tab: EngineerPanelTab) => {
     const url = new URL(engineerListHref(query, query.cursor ?? null), 'http://localhost');
     url.searchParams.set('selected', id);
+    if (tab !== ENGINEER_PANEL_TAB_DEFAULT) url.searchParams.set(ENGINEER_PANEL_TAB_PARAM, tab);
     return `${url.pathname}${url.search}`;
   };
+  const selectHrefOf = (id: string) => panelHref(id, panelTab);
   // 🔴 `VIEWER` は `S-007` に到達できない（docs/04 §S-007 権限差分）。押しても戻されるだけの
   //    導線を描かない。⚠️ 拒否の本体は `#16` のガードと `S-007` のリダイレクトである。
   const canRegister = ctx.role !== 'VIEWER';
@@ -117,10 +127,13 @@ export default async function EngineerLedgerPage({
         rows={rows}
         selectedRow={isPartner ? undefined : selectedRow}
         selectHrefOf={isPartner ? undefined : selectHrefOf}
+        panelTab={isPartner ? undefined : panelTab}
+        panelTabHrefOf={isPartner || selectedRow === null ? undefined : (tab) => panelHref(selectedRow.id, tab)}
         filters={{
           q: query.q ?? '',
           keywordGroups: query.keywordGroups ?? '',
           skills: query.skills ?? [],
+          skillYears: query.skillYears ?? [],
           skillMode: query.skillMode,
           yearsMin: query.yearsMin === undefined ? '' : String(query.yearsMin),
           priceMin: query.priceMin === undefined ? '' : String(query.priceMin),

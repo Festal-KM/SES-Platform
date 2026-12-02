@@ -115,6 +115,7 @@ import { FormMultiSelect } from '../../_components/multi-select';
 import type {
   EngineerActiveFilterView,
   EngineerListRowView,
+  EngineerPanelTab,
 } from '../../../lib/engineers/list-rows';
 
 /** 検索条件の選択肢 1 件（`value` は API の query に載る値そのもの）。 */
@@ -128,6 +129,8 @@ export type EngineerListFilterValues = {
   readonly q: string;
   readonly keywordGroups?: string;
   readonly skills: readonly string[];
+  /** ✅ 2026-12-02: スキルごとの経験年数（`<skillId>:<年数>`。自社人材管理だけ）。 */
+  readonly skillYears?: readonly string[];
   readonly skillMode: string;
   readonly yearsMin: string;
   readonly priceMin: string;
@@ -177,6 +180,8 @@ export type EngineerLedgerScreenMessages = {
   readonly columnUnitPrice: string;
   readonly columnAvailableFrom: string;
   readonly columnLocation: string;
+  readonly columnResidence: string;
+  readonly columnWorkStyle: string;
   readonly columnAvailability: string;
   readonly columnUpdatedOn: string;
   readonly emptyTitle: string;
@@ -232,6 +237,10 @@ function engineerColumns(
       nameCell: {
         name: (row) => row.displayName,
         href: (row) => selectHrefOf ? selectHrefOf(row.id) : `/engineers/${row.id}`,
+        // 🔴 自社人材管理（右に人材サマリを常設する画面）では、案件一覧と同じく**行のどこを
+        //    押しても右のサマリが開く**（`stretch`）。詳細へは人材サマリの「詳細を開く」から行く。
+        //    取引先の一覧（サマリ無し）は従来どおり氏名が `S-006` への導線である。
+        ...(selectHrefOf ? { stretch: true as const } : {}),
       },
     },
     // 🔴 取引先には所属区分の列を出さない（全件が自社であるため意味がない）。**DOM から取り除く**。
@@ -282,7 +291,7 @@ function engineerColumns(
       id: 'unitPrice',
       header: messages.columnUnitPrice,
       priority: 'sm',
-      // 🔴 単価は円単位・3 桁区切り（`650,000〜750,000 円`。§10.3「大きい数値」）。値は `list-rows` が組む。
+      // 🔴 単価は円単位・3 桁区切り（✅ 2026-12-02: レンジではなく 1 つの値 `650,000 円`）。値は `list-rows` が組む。
       minWidth: '10rem',
       cell: (row) => row.unitPrice,
     },
@@ -293,12 +302,20 @@ function engineerColumns(
       minWidth: '8rem',
       cell: (row) => row.availableFrom,
     },
+    // ✅ 2026-12-02（宮田の指示）: 「勤務地・リモート」の 1 列を「在住」と「希望勤務形態」の 2 列に分けた。
     {
-      id: 'location',
-      header: messages.columnLocation,
+      id: 'residence',
+      header: messages.columnResidence,
+      priority: 'lg',
+      minWidth: '5rem',
+      cell: (row) => row.residence,
+    },
+    {
+      id: 'workStyle',
+      header: messages.columnWorkStyle,
       priority: 'lg',
       minWidth: '9rem',
-      cell: (row) => row.location,
+      cell: (row) => row.workStyle,
     },
     {
       id: 'availability',
@@ -317,6 +334,9 @@ function engineerColumns(
       id: 'updatedOn',
       header: messages.columnUpdatedOn,
       priority: 'lg',
+      // ✅ 2026-12-02: 在住・希望勤務形態を分けて 9 列になったため、§7.1「既定 8 列。9 列目以降は
+      //    列表示切替に格納する」に従い `hideable` を付ける（案件一覧と同じく、既定では表示されたまま）。
+      hideable: true,
       minWidth: '7rem',
       cell: (row) => row.updatedOn,
     },
@@ -350,6 +370,8 @@ export function EngineerLedgerScreen({
   messages,
   selectedRow,
   selectHrefOf,
+  panelTab,
+  panelTabHrefOf,
 }: {
   readonly rows: readonly EngineerListRowView[];
   readonly filters: EngineerListFilterValues;
@@ -378,6 +400,10 @@ export function EngineerLedgerScreen({
   readonly messages: EngineerLedgerScreenMessages;
   readonly selectedRow?: EngineerListRowView | null;
   readonly selectHrefOf?: (id: string) => string;
+  /** 人材サマリで開いているタブ（`?panelTab=`）。 */
+  readonly panelTab?: EngineerPanelTab;
+  /** 人材サマリのタブを開く URL。 */
+  readonly panelTabHrefOf?: (tab: EngineerPanelTab) => string;
 }) {
   return (
     <div className={searchScope ? cn(PAGE_BODY_ASIDE_ROW_CLASSES_BY_FROM.lg, 'gap-4 lg:items-start') : undefined} data-testid="engineer-ledger-screen">
@@ -446,12 +472,13 @@ export function EngineerLedgerScreen({
                       </Select>
                     </Field> }
                     <div className={cn(searchScope ? 'grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2' : 'contents')}>
-                    <Field as="div" className={cn(searchScope && "sm:col-span-2")} label={messages.searchSkills}>
+                    {/* ✅ 2026-12-02（宮田の指示）: 自社人材管理は見出しを部品が持つ（右に「経験年数を指定する」）。 */}
+                    <Field as="div" className={cn(searchScope && "sm:col-span-2")} label={searchScope ? undefined : messages.searchSkills}>
                       {/* 🔴 辞書からの選択のみ（自由入力は別名候補の起票であり `S-007` の責務。
                           `F-010 AC-1`「採用されるまで検索の正規化に使われない」）。 */}
                       {/* ✅ 2026-11-01（人間の指示）: 複数選択は共通部品に統一（`<select multiple>` をやめた）。
                           送信は hidden input（`name="skills"`）で、query の形は変わらない。 */}
-                      {searchScope ? <EngineerSkillsFilter options={skillOptions} initial={filters.skills} label={messages.searchSkills} /> : <FormMultiSelect
+                      {searchScope ? <EngineerSkillsFilter options={skillOptions} initial={filters.skills} initialYears={filters.skillYears ?? []} label={messages.searchSkills} /> : <FormMultiSelect
                         name="skills"
                         options={skillOptions}
                         defaultValues={filters.skills}
@@ -463,9 +490,8 @@ export function EngineerLedgerScreen({
                           説明文が入力欄のアクセシブル名に畳み込まれる（`@ses/ui` の `field.tsx` 冒頭）。 */}
                       {!searchScope ? <span className="text-xs text-fg-muted">{messages.searchSkillsHint}</span> : null}
                     </Field>
-                    {searchScope ? <Field as="div" labelClassName="text-xs text-fg-muted" label={messages.searchSkillMode}>
-                      <EngineerFilterSelect name="skillMode" initial={filters.skills.length === 0 && filters.skillMode === 'AND' ? 'OR' : filters.skillMode} label={messages.searchSkillMode} options={skillModeOptions} testId="engineer-list-filter-skill-mode" />
-                    </Field> : <Field label={messages.searchSkillMode}>
+                    {/* ✅ 2026-12-02（宮田の指示）: 自社人材管理では「スキルの組み合わせ」を出さない（既定の AND）。 */}
+                    {searchScope ? null : <Field label={messages.searchSkillMode}>
                       <Select
                         name="skillMode"
                         defaultValue={searchScope && filters.skills.length === 0 && filters.skillMode === 'AND' ? 'OR' : filters.skillMode}
@@ -478,16 +504,17 @@ export function EngineerLedgerScreen({
                         ))}
                       </Select>
                     </Field> }
-                    <Field label={messages.searchYearsMin}>
+                    {/* ✅ 2026-12-02（宮田の指示）: 自社人材管理では経験年数はスキル欄のポップオーバーだけで指定する。 */}
+                    {searchScope ? null : <Field label={messages.searchYearsMin}>
                       <Input
                         type="number"
                         name="yearsMin"
                         min={0}
-                        step={0.5}
+                        step={1}
                         defaultValue={filters.yearsMin}
                         data-testid="engineer-list-filter-years-min"
                       />
-                    </Field>
+                    </Field>}
                     </div>
                     {searchScope ? <Field as="div" labelClassName="text-xs text-fg-muted" label={t('engineers.searchPanel.workStyle')}>
                       <EngineerFilterSelect name="remote" initial={filters.remote} label={t('engineers.searchPanel.workStyle')} options={remoteOptions.map((option) => ({ ...option, label: option.value === 'ONSITE_ONLY' ? t('engineers.searchPanel.onsite') : option.value === 'PARTIAL_REMOTE' ? t('engineers.searchPanel.partialRemote') : option.value === 'FULL_REMOTE' ? t('engineers.searchPanel.fullRemote') : option.label }))} testId="engineer-list-filter-remote" />
@@ -547,7 +574,7 @@ export function EngineerLedgerScreen({
                         ))}
                       </Select>
                     </Field> }
-                    <Field label={messages.searchAvailableBy}>
+                    <Field labelClassName={searchScope ? "text-xs text-fg-muted" : undefined} label={messages.searchAvailableBy}>
                       <Input
                         type="date"
                         name="availableBy"
@@ -558,7 +585,7 @@ export function EngineerLedgerScreen({
                     </div>
                     <EngineerDetailSection enabled={Boolean(searchScope)} initialQ={filters.q} initialGroups={filters.keywordGroups ?? ''}>
                     <div className={cn(searchScope ? 'grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4' : 'contents')}>
-                    {searchScope ? <Field label={messages.searchPrefecture}>
+                    {searchScope ? <Field labelClassName="text-xs text-fg-muted" label={messages.searchPrefecture}>
                       <Select
                         name="prefecture"
                         defaultValue={filters.prefecture}
@@ -571,7 +598,7 @@ export function EngineerLedgerScreen({
                         ))}
                       </Select>
                     </Field> : null}
-                    {searchScope ? <Field as="div" className="sm:col-span-2" label={t('projects.search.utilization')}>
+                    {searchScope ? <Field as="div" className="sm:col-span-2" labelClassName="text-xs text-fg-muted" label={t('projects.search.utilization')}>
                       <EngineerUtilizationFilter initial={filters.utilizationBand ?? ''} />
                     </Field> : null}
                     {!searchScope ? <Field className="sm:col-span-2 xl:col-span-4 lg:col-span-3" label={messages.searchQ}>
@@ -734,7 +761,7 @@ export function EngineerLedgerScreen({
       {searchScope ? <div className="px-4 py-3 text-xs text-fg-muted">{messages.populationLabel}</div> : null}
       </EngineerResultsCard>
       </div>
-      {searchScope ? <aside className={cn(PAGE_BODY_ASIDE_WIDTH_CLASSES, DETAIL_PANE_VIEWPORT_CLASSES, 'bg-bg-subtle')}><EngineerSummaryPanel row={selectedRow ?? null} /></aside> : null}
+      {searchScope ? <aside className={cn(PAGE_BODY_ASIDE_WIDTH_CLASSES, DETAIL_PANE_VIEWPORT_CLASSES, 'bg-bg-subtle')}><EngineerSummaryPanel row={selectedRow ?? null} tab={panelTab} tabHrefOf={panelTabHrefOf} /></aside> : null}
     </div>
   );
 }

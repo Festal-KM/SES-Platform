@@ -970,6 +970,8 @@ async function seedTenant(db: PrismaClient, now: Date, plan: PerfTenantPlan): Pr
       unitPriceMax: engineer.unitPriceMax,
       prefecture: engineer.prefecture,
       remoteMode: engineer.remoteMode,
+      // ✅ 2026-12-02: 自社人材は「自社プロパー / 自社フリーランス」のどちらか（取引先の人材は持たない）。
+      employmentType: engineer.ownerPartnerIndex === null ? (engineer.seq % 4 === 0 ? 'FREELANCE' : 'PROPER') : null,
       preferenceNote: engineer.preferenceNote,
       createdAt: engineer.createdAt,
       updatedAt: engineer.updatedAt,

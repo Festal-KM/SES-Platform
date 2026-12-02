@@ -1,4 +1,5 @@
 // カードが所有する項目だけを差分更新する。金額はAPIと同じ円、稼働率は整数％。
+import { floorExperienceYears } from "@ses/domain";
 export const PROJECT_CARD_FIELDS = {
   basic: ["name", "status", "category", "sourceKind"],
   // ✅ 2026-11-02: 業務概要（概要タブ）と要件（要件・技術タブ）を別のセクションに分けた。content は要件だけを持つ。
@@ -89,7 +90,9 @@ export function projectCardPatch(
     if (requirements.length > 100) throw new Error("requirements");
     patch.requirements = requirements.map((row) => {
       const years =
-        row.requiredYears.trim() === "" ? null : Number(row.requiredYears);
+        row.requiredYears.trim() === ""
+          ? null
+          : floorExperienceYears(Number(row.requiredYears)); // ✅ 2026-12-02: 1 年単位・切り捨て
       if (
         (!row.skillId && !row.freeText.trim()) ||
         (years !== null && (!Number.isFinite(years) || years < 0 || years > 99))

@@ -179,7 +179,11 @@ function toTenths(field: string, value: number): number {
   if (value < 0) {
     throw new RangeError(`${field} は 0 以上である必要があります（受け取った値: ${value}）。`);
   }
-  return Math.round(value * 10);
+  // ✅ 2026-12-02（宮田の指示）: 経験年数は 1 年単位・端数切り捨て。端数の残る既存行（`2.5`）も
+  //    画面と同じく切り捨ててから比べる（画面では「2 年」同士なのに不一致、を起こさない）。
+  // 🔴 `floorExperienceYears`（`../engineer-skill-years.ts`）と同じ規則。gate の外を import しない
+  //    （`tests/static/gate-consistency-purity.test.ts`）ため、ここに 1 行で書く。
+  return Math.floor(value) * 10;
 }
 
 function toTenthsOrNull(field: string, value: number | null): number | null {

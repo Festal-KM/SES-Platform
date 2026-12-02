@@ -92,7 +92,9 @@ describe('engineerBasicRows', () => {
     const rows = engineerBasicRows(view(), t('engineers.ownership.host'));
     const byKey = new Map(rows.map((row) => [row.key, row.value]));
     expect(byKey.get('prefecture')).toBe(t('prefecture.13'));
-    expect(byKey.get('remoteMode')).toBe(t('engineers.remoteMode.PARTIAL_REMOTE'));
+    // ✅ 2026-12-02: 希望勤務形態の語（回数が無ければ「一部出社可能」）。
+    expect(byKey.get('remoteMode')).toBe(t('engineers.workStyle.PARTIAL_REMOTE'));
+    expect(engineerBasicRows(view({ officeDaysPerWeek: 3 }), t('engineers.ownership.host')).find((row) => row.key === 'remoteMode')?.value).toBe('週3回まで出社可能');
     expect(byKey.get('preferenceNote')).toBe('長期案件を希望');
   });
 
@@ -115,6 +117,7 @@ describe('engineerBasicRows', () => {
       'availableFrom',
       'unitPrice',
       'prefecture',
+      'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
       'remoteMode',
       'preferenceNote',
     ]);
@@ -135,7 +138,7 @@ describe('engineerDetailSkillRows', () => {
       level: t('engineers.skills.level.4'),
     });
     // レベル未設定は「未設定」（`—` とは書き分ける。登録されていないことが分かる語にする）。
-    expect(rows[1]?.years).toBe(`2.5 ${t('engineers.detail.years.unit')}`);
+    expect(rows[1]?.years).toBe(`2 ${t('engineers.detail.years.unit')}`);
     expect(rows[1]?.level).toBe(t('engineers.skills.level.unset'));
   });
 

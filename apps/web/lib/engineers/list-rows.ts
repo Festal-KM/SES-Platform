@@ -7,14 +7,15 @@
 //    ここは **I/O を持たない純粋関数だけ**で、`@ses/db` にも Prisma にも触れない。
 // 🔴 文言は `packages/i18n` が唯一の出所（`CLAUDE.md` §3.5）。本ファイルは**日本語の語を書かない**。
 import type { EngineerAvailability } from '@ses/db';
+import { parseEngineerSkillYears } from '@ses/domain';
 import { PAGE_SIZE_DEFAULT } from '@ses/config';
 import { t } from '@ses/i18n';
 // 🔴 T-06-02: 3 桁区切りは機能に属さない共通語彙（`lib/format/number.ts`）。
 import { formatThousands } from '../format/number';
 import { PREFECTURE_MESSAGE_KEYS } from '../format/prefectures';
 import type { PagePrimaryAction } from '../shell/page-trail';
-import { formatUnitPriceRange } from './detail';
-import { ENGINEER_AVAILABILITY_MESSAGE_KEYS, REMOTE_MODE_MESSAGE_KEYS } from './labels';
+import { formatUnitPrice } from './detail';
+import { ENGINEER_AVAILABILITY_MESSAGE_KEYS, REMOTE_MODE_MESSAGE_KEYS, engineerOwnershipDisplay, engineerWorkStyleLabel } from './labels';
 import type { OwnEngineerView } from './list';
 import { ENGINEER_SKILL_MODE_DEFAULT, type EngineerListQuery } from './schemas';
 
@@ -77,8 +78,12 @@ export type EngineerListRowView = {
   readonly skillCount: number;
   readonly unitPrice: string;
   readonly availableFrom: string;
-  /** 勤務地・リモート可否（`docs/04` §S-005 の 1 列）。 */
+  /** 勤務地・リモート可否（旧 1 列。`S-016` などの互換のために残す）。 */
   readonly location: string;
+  /** ✅ 2026-12-02: 在住（都道府県）。一覧では希望勤務形態と別の列。 */
+  readonly residence: string;
+  /** ✅ 2026-12-02: 希望勤務形態（常駐可 / 週○回まで出社可能 / フルリモート希望）。 */
+  readonly workStyle: string;
   readonly availability: string;
   /**
    * ✅ **2026-10-15: 稼働状況の状態名**（`StatusBadge` に渡す。語は上の `availability`）。
@@ -113,14 +118,17 @@ export function engineerListRow(view: OwnEngineerView): EngineerListRowView {
   return {
     id: view.id,
     displayName: view.displayName,
-    ownership:
-      view.ownership === 'HOST' ? t('engineers.ownership.host') : t('engineers.ownership.partner'),
+    // ✅ 2026-12-02: 自社人材は「自社プロパー」「自社フリーランス」のいずれか（宮田の指示）。
+    ownership: engineerOwnershipDisplay(view.ownership, view.employmentType),
     skills: view.primarySkills.map((skill) => skill.name),
     // 🔴 `+N` の N は**画面が器の幅から決める**（`_shared/skill-badges.tsx`）。ここは総数だけを渡す。
     skillCount: view.primarySkills.length + view.moreSkillCount,
-    unitPrice: formatUnitPriceRange(view.unitPriceMin, view.unitPriceMax),
+    // ✅ 2026-12-02: 単価はレンジではなく 1 つの値。
+    unitPrice: formatUnitPrice(view.unitPriceMin, view.unitPriceMax),
     availableFrom: view.availableFrom ?? none(),
     location: formatLocation(view.prefecture, view.remoteMode),
+    residence: view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : none(),
+    workStyle: engineerWorkStyleLabel(view.remoteMode, view.officeDaysPerWeek) ?? none(),
     availability: t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[view.availability]),
     availabilityState: view.availability,
     updatedOn: view.updatedOn,
@@ -196,6 +204,7 @@ export function engineerListDescription(isPartner: boolean): string {
 export function engineerListHref(query: EngineerListQuery, cursor: string | null): string {
   const params = new URLSearchParams();
   for (const skillId of query.skills ?? []) params.append('skills', skillId);
+  for (const item of query.skillYears ?? []) params.append('skillYears', item);
   if (query.skillMode !== ENGINEER_SKILL_MODE_DEFAULT) params.set('skillMode', query.skillMode);
   if (query.yearsMin !== undefined) params.set('yearsMin', String(query.yearsMin));
   if (query.priceMin !== undefined) params.set('priceMin', String(query.priceMin));
@@ -283,11 +292,18 @@ export function activeEngineerFilters(
     push('utilizationBand', `${t('projects.search.utilization')}: ${t(`projects.search.band.${query.utilizationBand}`)}`, without(query, { utilizationBand: undefined }));
   }
 
+  // ✅ 2026-12-02: スキルごとの経験年数は、そのスキルの条件の語に添える（別の条件として並べない）。
+  //    🔴 スキルを外すと、そのスキルの年数も一緒に外れる。
+  const skillYears = parseEngineerSkillYears(query.skillYears, query.skills ?? []);
   for (const skillId of query.skills ?? []) {
+    const years = skillYears.get(skillId);
     push(
       `skill-${skillId}`,
-      `${t('engineers.list.search.skills')}: ${skillNames.get(skillId) ?? skillId}`,
-      without(query, { skills: (query.skills ?? []).filter((id) => id !== skillId) }),
+      `${t('engineers.list.search.skills')}: ${skillNames.get(skillId) ?? skillId}${years === undefined ? '' : ` ${t('engineers.searchPanel.skillYearsChip').replace('{years}', String(years))}`}`,
+      without(query, {
+        skills: (query.skills ?? []).filter((id) => id !== skillId),
+        skillYears: (query.skillYears ?? []).filter((item) => !item.startsWith(`${skillId}:`)),
+      }),
     );
   }
   if (query.yearsMin !== undefined) {
@@ -369,4 +385,22 @@ export function activeEngineerFilters(
     );
   }
   return filters;
+}
+
+// ============================================================================
+// ✅ 2026-12-02: 人材サマリのタブ（宮田の指示「自社案件管理と同じように『基本情報』と
+//    『コピペ用サマリ』のタブを作って」）。案件サマリと同じく `?panelTab=` が持つ。
+// ============================================================================
+/** 🔴 表示の状態であり API には渡さない（`engineerListQuerySchema` はこのキーを持たない）。 */
+export const ENGINEER_PANEL_TAB_PARAM = 'panelTab';
+/** 🔴 値集合がクエリの許可リストである（ここに無い値は既定に落ちる）。 */
+export const ENGINEER_PANEL_TABS = ['BASIC', 'COPY'] as const;
+export type EngineerPanelTab = (typeof ENGINEER_PANEL_TABS)[number];
+/** 既定は `基本情報`（既定は URL に載せない）。 */
+export const ENGINEER_PANEL_TAB_DEFAULT: EngineerPanelTab = 'BASIC';
+
+/** `?panelTab=` → タブ。🔴 未知の値は既定に落とす（`redirect` しない）。 */
+export function engineerPanelTab(raw: string | readonly string[] | undefined): EngineerPanelTab {
+  const requested = Array.isArray(raw) ? raw[0] : (raw as string | undefined);
+  return ENGINEER_PANEL_TABS.find((tab) => tab === requested) ?? ENGINEER_PANEL_TAB_DEFAULT;
 }

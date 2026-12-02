@@ -6,12 +6,15 @@ import {
   Card,
   NAV_TAB_CLASSES,
   NAV_TAB_CURRENT_CLASSES,
-  PANEL_KEY_WIDTH_CLASS,
-  PANEL_KV_ROW_HEIGHT_CLASS,
   SECONDARY_BUTTON_LINK_CLASSES,
   StatusBadge,
   cn,
 } from '@ses/ui';
+import {
+  SUMMARY_PANEL_KV_KEY_CLASSES,
+  SUMMARY_PANEL_KV_ROW_CLASSES,
+  SUMMARY_PANEL_KV_VALUE_CLASSES,
+} from '../_shared/summary-panel-classes';
 import { projectCopySummary } from '../../../lib/projects/copy-summary';
 import { ProjectCopySummary } from './project-copy-summary';
 import { ProjectStatusControl, type ProjectStatusControlMessages } from './project-status-control';
@@ -61,13 +64,10 @@ export type ProjectSummaryPanelMessages = {
 
 
 
-/** Key-Value の 1 行（30px）。🔴 キーの列は 124px 固定（値の左端が縦に通る）。 */
-const KV_ROW_CLASSES = cn(
-  'flex shrink-0 items-start gap-2 border-t border-border-row py-1.5',
-  PANEL_KV_ROW_HEIGHT_CLASS,
-);
-const KV_KEY_CLASSES = cn('shrink-0 text-cell text-fg-muted', PANEL_KEY_WIDTH_CLASS);
-const KV_VALUE_CLASSES = 'm-0 min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere text-body text-fg';
+/** Key-Value の 1 行（30px）。🔴 人材サマリと同じ 1 定義（`_shared/summary-panel-classes.ts`）。 */
+const KV_ROW_CLASSES = SUMMARY_PANEL_KV_ROW_CLASSES;
+const KV_KEY_CLASSES = SUMMARY_PANEL_KV_KEY_CLASSES;
+const KV_VALUE_CLASSES = SUMMARY_PANEL_KV_VALUE_CLASSES;
 
 // ============================================================================
 // ✅✅ 2026-10-16: タイル内のタブ（人間の明示指示「タイル内にタブを設置して、

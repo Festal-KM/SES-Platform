@@ -773,7 +773,7 @@ export function CandidateScreen({
                   </Select>
                 </Field>
                 <Field label={messages.searchYearsMin}>
-                  <Input type="number" name="yearsMin" min={0} step={0.5} defaultValue={filters.yearsMin} data-testid="candidate-list-filter-years-min" />
+                  <Input type="number" name="yearsMin" min={0} step={1} inputMode="numeric" defaultValue={filters.yearsMin} data-testid="candidate-list-filter-years-min" />
                 </Field>
                 <Field label={messages.searchPriceMin}>
                   <Input type="number" name="priceMin" min={0} step={10000} defaultValue={filters.priceMin} data-testid="candidate-list-filter-price-min" />

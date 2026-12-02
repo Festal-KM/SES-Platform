@@ -32,8 +32,11 @@ import {
   ENGINEER_SKILL_MODE_DEFAULT,
   ENGINEER_SKILL_MODES,
   REMOTE_MODES,
+  ENGINEER_EMPLOYMENT_TYPES,
+  OFFICE_DAYS_PER_WEEK_MIN,
+  OFFICE_DAYS_PER_WEEK_MAX,
 } from '@ses/db';
-import { PREFECTURE_CODES, YEAR_MONTH_PATTERN, PROJECT_UTILIZATION_BANDS, parseProjectKeywordGroups } from '@ses/domain';
+import { PREFECTURE_CODES, YEAR_MONTH_PATTERN, PROJECT_UTILIZATION_BANDS, floorExperienceYears, parseProjectKeywordGroups } from '@ses/domain';
 import { assertNoIsolationKeys, type AssertNoIsolationKeys } from '../api/isolation-keys';
 import { idCursorPageQuerySchema } from '../api/pagination';
 import { checkboxFilter, optionalFilter, optionalListFilter } from '../api/query-filters';
@@ -64,7 +67,8 @@ const CONTACT_PHONE_PATTERN = /^[0-9+\-()\s]+$/;
  */
 export const engineerSkillInputSchema = z.object({
   skillId: z.uuid(),
-  yearsOfExperience: z.number().min(0).max(YEARS_MAX),
+  /** ✅ 2026-12-02: 1 年単位（端数は切り捨て。`floorExperienceYears`）。 */
+  yearsOfExperience: z.number().min(0).max(YEARS_MAX).transform(floorExperienceYears),
   /** 1..5。`null` = 未設定（`docs/04` §S-007 のレベル列は任意）。 */
   level: z.number().int().min(1).max(5).nullable(),
 });
@@ -117,6 +121,10 @@ const engineerFields = {
   residencePrefecture: z.enum(PREFECTURE_CODES).nullable(),
   prefecture: z.enum(PREFECTURE_CODES).nullable(),
   remoteMode: z.enum(REMOTE_MODES).nullable(),
+  /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
+  employmentType: z.enum(ENGINEER_EMPLOYMENT_TYPES).nullable(),
+  /** ✅ 2026-12-02: 「週○回まで出社可能」の回数（週あたりの出社上限）（`remoteMode = PARTIAL_REMOTE` のときだけ保存する。`service.ts`）。 */
+  officeDaysPerWeek: z.number().int().min(OFFICE_DAYS_PER_WEEK_MIN).max(OFFICE_DAYS_PER_WEEK_MAX).nullable(),
   /** 🔴 `BR-52`: 希望条件の自由記述。**営業判断に不要な情報の置き場所にしない**（画面で明示する）。 */
   preferenceNote: z.string().trim().max(PREFERENCE_NOTE_MAX_LENGTH).nullable(),
   contactEmail: z
@@ -159,6 +167,8 @@ export const createEngineerBodySchema = z.object({
   residencePrefecture: engineerFields.residencePrefecture.optional(),
   prefecture: engineerFields.prefecture.default(null),
   remoteMode: engineerFields.remoteMode.default(null),
+  employmentType: engineerFields.employmentType.optional(),
+  officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.default(null),
   contactEmail: engineerFields.contactEmail.default(null),
   contactPhone: engineerFields.contactPhone.default(null),
@@ -189,6 +199,8 @@ export const updateEngineerBodySchema = z.object({
   residencePrefecture: engineerFields.residencePrefecture.optional(),
   prefecture: engineerFields.prefecture.optional(),
   remoteMode: engineerFields.remoteMode.optional(),
+  employmentType: engineerFields.employmentType.optional(),
+  officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.optional(),
   contactEmail: engineerFields.contactEmail.optional(),
   contactPhone: engineerFields.contactPhone.optional(),
@@ -266,7 +278,7 @@ export const engineerSearchCriteriaFields = {
    *    集約の定義もこれに揃える）。`skills` を指定した場合は**そのスキルの経験年数**を見る
    *    （評価の詳細は `@ses/db` の `search/engineers.ts`）。
    */
-  yearsMin: optionalFilter(z.coerce.number().min(0).max(YEARS_MAX)),
+  yearsMin: optionalFilter(z.coerce.number().min(0).max(YEARS_MAX).transform(floorExperienceYears)),
   /** 単価レンジ（月額・円）。🔴 台帳のレンジとの**重なり**で判定する（`search.ts`）。 */
   priceMin: optionalFilter(z.coerce.number().int().min(0).max(UNIT_PRICE_MAX)),
   priceMax: optionalFilter(z.coerce.number().int().min(0).max(UNIT_PRICE_MAX)),
@@ -289,8 +301,26 @@ export const engineerKeywordGroupsFilter = optionalFilter(z.string().max(4000).r
     try { return parseProjectKeywordGroups(JSON.parse(value)) !== null; } catch { return false; }
   }).transform((value) => JSON.stringify(parseProjectKeywordGroups(JSON.parse(value))?.filter((group) => group.terms.length))));
 
+/**
+ * ✅ 2026-12-02: スキルごとの経験年数の下限（`<skillId>:<年数>`。`S-005` の「経験年数を指定する」）。
+ * 🔴 `S-005` の一覧だけが受け取る（`S-016` の候補検索〔匿名候補を含む〕の条件は変えない）。
+ * 🔴 `skills` に含まれないスキルの値は `@ses/db` の述語が捨てる。
+ */
+export const engineerSkillYearsFilter = optionalListFilter(
+  z.array(
+    z.string().max(64).refine((value) => {
+      const split = value.lastIndexOf(':');
+      if (split <= 0) return false;
+      const years = value.slice(split + 1);
+      return z.uuid().safeParse(value.slice(0, split)).success
+        && /^\d{1,2}(\.\d)?$/.test(years) && Number(years) <= YEARS_MAX;
+    }),
+  ).min(1).max(SKILL_FILTER_MAX),
+);
+
 export const engineerListQuerySchema = idCursorPageQuerySchema.extend({
   ...engineerSearchCriteriaFields,
+  skillYears: engineerSkillYearsFilter,
   keywordGroups: engineerKeywordGroupsFilter,
   residencePrefecture: optionalFilter(z.enum(PREFECTURE_CODES)),
   utilizationBand: optionalFilter(z.enum(PROJECT_UTILIZATION_BANDS)),

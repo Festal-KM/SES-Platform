@@ -411,8 +411,8 @@ export const TESTID_BASELINE_EXACT: readonly string[] = [
   'engineer-snapshot-diff-title',
   'engineer-snapshot-diff-unavailable',
   'engineer-submit',
-  'engineer-unit-price-max',
-  'engineer-unit-price-min',
+  // ✅ 2026-12-02: `engineer-unit-price-min` / `-max` は単価を 1 欄（`engineer-unit-price`）にしたため
+  //    凍結を解いた（宮田の指示「単価はレンジじゃなくて一つの値」。E2E / render テストに参照は無かった）。
   'environment-banner',
   'global-error',
   'global-error-digest',

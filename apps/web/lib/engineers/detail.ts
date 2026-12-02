@@ -7,11 +7,12 @@
 //    ここは **I/O を持たない純粋関数だけ**で、`@ses/db` にも Prisma にも触れない。
 // 🔴 文言は `packages/i18n` が唯一の出所（`CLAUDE.md` §3.5）。本ファイルは**日本語の語を書かない**。
 //    数値の桁区切りと範囲記号（`〜`）だけが書式であり、単位・接尾辞はすべて `t()` から引く。
+import { floorExperienceYears } from '@ses/domain';
 import { t, type MessageKey } from '@ses/i18n';
 // 🔴 3 桁区切りと単価レンジの**書式**は機能に属さない共通語彙（`lib/format/number.ts`。T-06-02 で
 //    案件詳細〔`S-011`〕も同じ書式を使うようになったため移した）。**語（単位・接尾辞）だけは
 //    画面ごとに違う**ので、ここで `packages/i18n` から引いて渡す。
-import { formatUnitPriceRange as formatRange } from '../format/number';
+import { formatThousands, formatUnitPriceRange as formatRange } from '../format/number';
 import { PREFECTURE_MESSAGE_KEYS } from '../format/prefectures';
 import type { PagePrimaryAction } from '../shell/page-trail';
 import type { CareerRowView } from './careers';
@@ -20,7 +21,8 @@ import {
   ENGINEER_AVAILABILITY_MESSAGE_KEYS,
   ENGINEER_CAREER_SOURCE_MESSAGE_KEYS,
   ENGINEER_SKILL_LEVEL_MESSAGE_KEYS,
-  REMOTE_MODE_MESSAGE_KEYS,
+  engineerOwnershipDisplay,
+  engineerWorkStyleLabel,
 } from './labels';
 
 /** 定義リストの 1 行（`docs/04` §11「1 件の属性の羅列は定義リスト」）。 */
@@ -96,9 +98,20 @@ export function formatUnitPriceRange(min: number | null, max: number | null): st
   });
 }
 
+/**
+ * ✅ 2026-12-02（宮田の指示）: 人材の単価は**レンジではなく 1 つの値**（`650,000 円`）。
+ * 入力は 1 欄で、保存時に下限・上限の両方へ同じ値を入れる（検索の重なり判定と匿名候補の丸めは
+ * そのまま働く）。既存のレンジの行は上限（無ければ下限）を出す。
+ */
+export function formatUnitPrice(min: number | null, max: number | null): string {
+  const value = max ?? min;
+  return value === null ? none() : `${formatThousands(value)} ${t('engineers.unitPrice.unit')}`;
+}
+
 /** 経験年数（`Decimal(4,1)`。`8` → `8 年` / `2.5` → `2.5 年`）。 */
 export function formatYears(years: number): string {
-  return `${years} ${t('engineers.detail.years.unit')}`;
+  // ✅ 2026-12-02: 1 年単位・端数切り捨て（端数の残る既存行も編集画面と同じ値で見せる）。
+  return `${floorExperienceYears(years)} ${t('engineers.detail.years.unit')}`;
 }
 
 function skillLevelLabel(level: number | null): string {
@@ -165,7 +178,7 @@ export function engineerHeadlineRows(view: EngineerDetailView): readonly Enginee
     {
       key: 'unitPrice',
       label: t('engineers.unitPrice.label'),
-      value: formatUnitPriceRange(view.unitPriceMin, view.unitPriceMax),
+      value: formatUnitPrice(view.unitPriceMin, view.unitPriceMax),
     },
   ];
 }
@@ -188,7 +201,12 @@ export function engineerBasicRows(
   ownershipLabel: string,
 ): readonly EngineerDetailRow[] {
   return [
-    { key: 'ownership', label: t('engineers.ownership.label'), value: ownershipLabel },
+    {
+      key: 'ownership',
+      label: t('engineers.ownership.label'),
+      // ✅ 2026-12-02: 自社人材は「自社プロパー」「自社フリーランス」で出す（取引先側の表示は ctx 由来のまま）。
+      value: view.ownership === 'HOST' && view.employmentType ? engineerOwnershipDisplay('HOST', view.employmentType) : ownershipLabel,
+    },
     ...engineerHeadlineRows(view),
     {
       key: 'prefecture',
@@ -196,9 +214,14 @@ export function engineerBasicRows(
       value: view.prefecture === null ? none() : t(PREFECTURE_MESSAGE_KEYS[view.prefecture]),
     },
     {
+      key: 'residencePrefecture',
+      label: t('engineers.list.column.residence'),
+      value: view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : none(),
+    },
+    {
       key: 'remoteMode',
-      label: t('engineers.remoteMode.label'),
-      value: view.remoteMode === null ? none() : t(REMOTE_MODE_MESSAGE_KEYS[view.remoteMode]),
+      label: t('engineers.workStyle.label'),
+      value: engineerWorkStyleLabel(view.remoteMode, view.officeDaysPerWeek) ?? none(),
     },
     {
       key: 'preferenceNote',

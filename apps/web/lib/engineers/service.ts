@@ -21,9 +21,11 @@ import {
   type AuthenticatedTenantCtx,
   type EngineerAvailability,
   type RemoteMode,
+  type EngineerEmploymentType,
 } from '@ses/db';
 import type { PrefectureCode } from '@ses/domain';
 import { NotFoundError, ValidationError } from '../api/errors';
+import { employmentTypeForCreate, employmentTypeForUpdate, officeDaysToStore } from './work-style-rules';
 // 🔴 T-06-01: `decimalToNumber` / `toIsoDay` はこのファイルにあったが、案件側
 //    （`lib/projects/service.ts`）も同じ変換を要するため `lib/format/db-values.ts` へ移した。
 //    「エンジニアのサービスから案件のサービスが import する」形にすると、機能モジュール間に
@@ -112,6 +114,10 @@ export type EngineerBaseView = {
   readonly unitPriceMax: number | null;
   readonly prefecture: PrefectureCode | null;
   readonly remoteMode: RemoteMode | null;
+  /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
+  readonly employmentType?: EngineerEmploymentType | null;
+  /** ✅ 2026-12-02: 「週○回まで出社可能」の回数。 */
+  readonly officeDaysPerWeek?: number | null;
   readonly preferenceNote: string | null;
   readonly skills: readonly EngineerSkillView[];
   /**
@@ -300,6 +306,10 @@ export async function createEngineer(
         unitPriceMax: input.unitPriceMax,
         prefecture: input.prefecture,
         remoteMode: input.remoteMode,
+        // 🔴 自社人材は必ず 2 値のどちらか / 取引先は持たない（`work-style-rules.ts`）。
+        employmentType: employmentTypeForCreate(ctx.partnerCompanyId, input.employmentType),
+        // 🔴 回数は「週○回まで出社可能」のときだけ意味を持つ（それ以外では保存しない）。
+        officeDaysPerWeek: officeDaysToStore(input.remoteMode, input.officeDaysPerWeek),
         preferenceNote: input.preferenceNote,
         contactEmail: input.contactEmail,
         contactPhone: input.contactPhone,
@@ -340,9 +350,16 @@ export async function updateEngineer(
   return withTenant(ctx, async (db) => {
     const current = await db.engineer.findFirst({
       where: { id },
-      select: { id: true, unitPriceMin: true, unitPriceMax: true },
+      select: { id: true, unitPriceMin: true, unitPriceMax: true, remoteMode: true, officeDaysPerWeek: true },
     });
     if (current === null) throw new NotFoundError();
+    const employmentType = employmentTypeForUpdate(ctx.partnerCompanyId, patch.employmentType);
+    // 🔴 回数は**更新後の勤務形態**で判定する（回数だけの PATCH でも、勤務形態が「週○回まで出社可能」でなければ保存しない）。
+    const officeDaysTouched = patch.remoteMode !== undefined || patch.officeDaysPerWeek !== undefined;
+    const officeDaysPerWeek = officeDaysToStore(
+      patch.remoteMode === undefined ? current.remoteMode : patch.remoteMode,
+      patch.officeDaysPerWeek === undefined ? current.officeDaysPerWeek : patch.officeDaysPerWeek,
+    );
 
     // 🔴 単価レンジは**更新後の値**で判定する（片方だけ更新できるため、既存値と合成する）。
     assertUnitPriceRange(
@@ -365,6 +382,9 @@ export async function updateEngineer(
       ...(patch.unitPriceMax === undefined ? {} : { unitPriceMax: patch.unitPriceMax }),
       ...(patch.prefecture === undefined ? {} : { prefecture: patch.prefecture }),
       ...(patch.remoteMode === undefined ? {} : { remoteMode: patch.remoteMode }),
+      ...(employmentType === undefined ? {} : { employmentType }),
+      // 🔴 回数は「週○回まで出社可能」のときだけ保存する（勤務形態を変えたら日数を消す）。
+      ...(officeDaysTouched ? { officeDaysPerWeek } : {}),
       ...(patch.preferenceNote === undefined ? {} : { preferenceNote: patch.preferenceNote }),
       ...(patch.contactEmail === undefined ? {} : { contactEmail: patch.contactEmail }),
       ...(patch.contactPhone === undefined ? {} : { contactPhone: patch.contactPhone }),
@@ -410,6 +430,8 @@ const ENGINEER_BASE_SELECT = {
   unitPriceMax: true,
   prefecture: true,
   remoteMode: true,
+  employmentType: true,
+  officeDaysPerWeek: true,
   preferenceNote: true,
 } as const;
 
@@ -430,6 +452,8 @@ type EngineerBaseRow = {
   readonly unitPriceMax: { toString(): string } | null;
   readonly prefecture: string | null;
   readonly remoteMode: string | null;
+  readonly employmentType: string | null;
+  readonly officeDaysPerWeek: number | null;
   readonly preferenceNote: string | null;
 };
 
@@ -450,6 +474,8 @@ function toEngineerBaseView(
     unitPriceMax: decimalToNumber(row.unitPriceMax),
     prefecture: row.prefecture as PrefectureCode | null,
     remoteMode: row.remoteMode as RemoteMode | null,
+    employmentType: row.employmentType as EngineerEmploymentType | null,
+    officeDaysPerWeek: row.officeDaysPerWeek,
     preferenceNote: row.preferenceNote,
     skills,
     careers,

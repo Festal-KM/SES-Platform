@@ -1,6 +1,6 @@
 'use client';
 import { t } from '@ses/i18n';
-import { PROJECT_DEVELOPMENT_PHASES, PROJECT_DEVELOPMENT_METHODS } from '@ses/domain';
+import { PROJECT_DEVELOPMENT_PHASES, PROJECT_DEVELOPMENT_METHODS, floorExperienceYears } from '@ses/domain';
 import { IntakeStart } from '../../../_components/intake-start';
 
 // apps/web/app/(main)/projects/_form/project-form.tsx
@@ -290,7 +290,8 @@ export function toRequestBody(values: ProjectFormValues) {
       kind: requirement.kind,
       skillId: emptyToNull(requirement.skillId),
       freeText: emptyToNull(requirement.freeText),
-      requiredYears: numberOrNull(requirement.requiredYears),
+      // ✅ 2026-12-02: 経験年数は 1 年単位（端数は切り捨て）。
+      requiredYears: ((years) => (years === null ? null : floorExperienceYears(years)))(numberOrNull(requirement.requiredYears)),
     })),
   };
 }
@@ -626,9 +627,9 @@ export function ProjectForm({
               <Field width="auto" label={messages.requirementYearsLabel}>
                 <Input
                   type="number"
-                  inputMode="decimal"
+                  inputMode="numeric"
                   min={0}
-                  step={0.5}
+                  step={1}
                   value={draft.requiredYears}
                   onChange={(event) => setDraft(kind, { requiredYears: event.target.value })}
                   disabled={phase === 'submitting'}

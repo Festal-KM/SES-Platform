@@ -41,7 +41,10 @@ describe('candidateCursorSchema（並びのキー）', () => {
 
 describe('projectCandidateListQuerySchema（#30）', () => {
   it('匿名候補に稼働率を開示せず、他の検索条件は自社人材と共有する', () => {
-    const own = Object.keys(engineerListQuerySchema.shape).filter((key) => key !== 'utilizationBand' && key !== 'residencePrefecture' && key !== 'keywordGroups').sort();
+    // 🔴 `skillYears`（スキルごとの経験年数。2026-12-02）は `S-005` の画面だけが受け取る ——
+    //    `S-016` の候補検索・匿名候補の条件は変えない（`docs/05` §6.4「#15 の実装の決着（2026-12-02）」）。
+    const own = Object.keys(engineerListQuerySchema.shape).filter((key) => key !== 'utilizationBand' && key !== 'residencePrefecture' && key !== 'keywordGroups' && key !== 'skillYears').sort();
+    expect(projectCandidateListQuerySchema.shape).not.toHaveProperty('skillYears');
     expect(projectCandidateListQuerySchema.shape).not.toHaveProperty('utilizationBand');
     expect(projectCandidateListQuerySchema.shape).not.toHaveProperty('residencePrefecture');
     expect(projectCandidateListQuerySchema.shape).not.toHaveProperty('keywordGroups');

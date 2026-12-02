@@ -976,12 +976,15 @@ describe('🔴 一覧の応答（docs/05 §6.4 #15 / §4.8）', () => {
       'availability',
       'availableFrom',
       'displayName',
+      'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
       'id',
       'moreSkillCount',
+      'officeDaysPerWeek', // ✅ 2026-12-02: 週○回まで出社可能の回数
       'ownership',
       'prefecture',
       'primarySkills',
       'remoteMode',
+      'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
       'unitPriceMax',
       'unitPriceMin',
       'updatedOn',
@@ -1407,12 +1410,15 @@ describe('🔴 F-009: エンジニアの複合検索と決定的順序（T-06-04
         'availability',
         'availableFrom',
         'displayName',
+        'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
         'id',
         'moreSkillCount',
+        'officeDaysPerWeek', // ✅ 2026-12-02: 週○回まで出社可能の回数
         'ownership',
         'prefecture',
         'primarySkills',
         'remoteMode',
+        'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
         'unitPriceMax',
         'unitPriceMin',
         'updatedOn',

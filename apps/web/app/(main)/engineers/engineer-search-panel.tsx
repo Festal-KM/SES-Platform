@@ -1,9 +1,10 @@
 'use client';
 
-import { cloneElement, createContext, isValidElement, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { t } from '@ses/i18n';
-import { Button, DIALOG_PANEL_NARROW_CLASSES, Field, FILTER_BODY_CLASSES, Icon, IconButton, Input, SegmentedControl, cn } from '@ses/ui';
+import { Button, DIALOG_PANEL_NARROW_CLASSES, Field, FieldLabel, FILTER_BODY_CLASSES, FOCUS_RING_CLASSES, Icon, IconButton, Input, POPOVER_FOOTER_CLASSES, POPOVER_PANEL_CLASSES, SECONDARY_LINK_CLASSES, SegmentedControl, cn } from '@ses/ui';
+import { formatEngineerSkillYears, normalizeEngineerSkillYears, parseEngineerSkillYears } from '@ses/domain';
 import { Dialog, Tooltip } from '@ses/ui/client';
 import { SearchPanelTabs } from '../_shared/search-panel-tabs';
 import { ActiveFilterBar } from '../projects/_search/active-filter-bar';
@@ -11,7 +12,7 @@ import { SavedSearchList } from '../projects/_search/saved-search-list';
 import { FilterSelect } from '../projects/_search/filter-select';
 import { KeywordGroups } from '../projects/_search/keyword-groups';
 import { EMPTY_PROJECT_SEARCH_DRAFT, projectDraftKeywordGroups, type ProjectSearchDraft } from '../projects/_search/filters';
-import { FormMultiSelect } from '../../_components/multi-select';
+import { MultiSelect, skillMultiSelectMessages } from '../../_components/multi-select';
 import type { EngineerActiveFilterView } from '../../../lib/engineers/list-rows';
 
 type SavedSearch = { readonly id: string; readonly name: string; readonly query: string; readonly updatedAt: string; readonly lastUsedAt?: string };
@@ -42,9 +43,87 @@ export function EngineerKeywordGroups({ initialQ, initialGroups, children }: { r
   </>;
 }
 
-export function EngineerSkillsFilter({ options, initial, label }: { readonly options: readonly Option[]; readonly initial: readonly string[]; readonly label: string }) {
+/**
+ * スキル（複数）と、選んだスキルごとの経験年数（✅ 2026-12-02 宮田の指示）。
+ * 🔴 「スキルの組み合わせ」は出さない（既定の AND で検索する）。
+ * 🔴 年数は見出しの右の「経験年数を指定する」から開くポップオーバーで指定し、
+ *    `skillYears=<skillId>:<年数>` の hidden input で送る（選択中のスキルの分だけ）。
+ *    ポップオーバーは複数選択と同じ共通クラス（`POPOVER_*`）で組み、`role="dialog"` を自作しない。
+ */
+export function EngineerSkillsFilter({ options, initial, initialYears, label }: {
+  readonly options: readonly Option[]; readonly initial: readonly string[]; readonly initialYears: readonly string[]; readonly label: string;
+}) {
   const changed = useContext(SearchDraftChanged);
-  return <FormMultiSelect name="skills" options={options} defaultValues={initial} label={label} testIdPrefix="engineer-list-filter-" testId="engineer-list-filter-skills" onChange={changed} />;
+  const [values, setValues] = useState<readonly string[]>(initial);
+  const [years, setYears] = useState<Readonly<Record<string, string>>>(() => {
+    const parsed = parseEngineerSkillYears(initialYears, initial);
+    return Object.fromEntries([...parsed].map(([id, value]) => [id, String(value)]));
+  });
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const linkRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const selected = options.filter((option) => values.includes(option.value));
+  const specified = selected.filter((option) => normalizeEngineerSkillYears(years[option.value] ?? '') !== null);
+
+  useEffect(() => { if (selected.length === 0) setOpen(false); }, [selected.length]);
+  // 開いたら最初の入力欄に焦点（閉じたらリンクへ戻す）。
+  useEffect(() => { if (open) panelRef.current?.querySelector('input')?.focus({ preventScroll: true }); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: Event) => {
+      if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation(); setOpen(false); linkRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown, true); };
+  }, [open]);
+
+  const setYear = (skillId: string, value: string) => { setYears((current) => ({ ...current, [skillId]: value })); changed(); };
+  return <div ref={rootRef} className="relative flex flex-col gap-3" data-testid="engineer-list-filter-skills-field">
+    <div className="flex items-center justify-between gap-2">
+      <FieldLabel className="text-xs text-fg-muted">{label}</FieldLabel>
+      {selected.length > 0 ? <button ref={linkRef} type="button" className={cn(SECONDARY_LINK_CLASSES, FOCUS_RING_CLASSES, 'text-xs leading-snug text-brand underline')}
+        aria-expanded={open} aria-controls={panelId} data-testid="engineer-list-filter-skill-years-open"
+        onClick={() => setOpen((current) => !current)}>
+        {specified.length > 0 ? t('engineers.searchPanel.skillYearsOpenCount').replace('{count}', String(specified.length)) : t('engineers.searchPanel.skillYearsOpen')}
+      </button> : null}
+    </div>
+    <MultiSelect options={options} values={values} onChange={(next) => { setValues(next); changed(); }} messages={skillMultiSelectMessages(label)} testIdPrefix="engineer-list-filter-" testId="engineer-list-filter-skills" />
+    {values.map((value) => <input key={value} type="hidden" name="skills" value={value} />)}
+    {selected.flatMap((option) => {
+      // 🔴 API 境界が拒む値（99 超・小数 2 桁以上）を送らない（拒まれると条件がすべて消える）。
+      const number = normalizeEngineerSkillYears(years[option.value] ?? '');
+      return number === null ? [] : [<input key={option.value} type="hidden" name="skillYears" value={formatEngineerSkillYears(option.value, number)} />];
+    })}
+    {open && selected.length > 0 ? <div ref={panelRef} id={panelId} className={cn(POPOVER_PANEL_CLASSES, 'left-auto right-0')} data-testid="engineer-list-filter-skill-years">
+      <p className="m-0 px-2 pt-1 text-body font-semibold text-fg">{t('engineers.searchPanel.skillYearsTitle')}</p>
+      <p className="m-0 px-2 text-xs text-fg-muted">{t('engineers.searchPanel.skillYearsHint')}</p>
+      <ul className="m-0 flex max-h-72 list-none flex-col gap-1 overflow-y-auto p-0 px-2">
+        {selected.map((option) => <li key={option.value} className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-body text-fg" title={option.label}>{option.label}</span>
+          <Input type="number" min={0} max={99} step={1} inputMode="numeric" className="w-20" value={years[option.value] ?? ''}
+            aria-label={t('engineers.searchPanel.skillYearsInputLabel').replace('{skill}', option.label)}
+            data-testid={`engineer-list-filter-skill-years-${option.value}`}
+            onChange={(event) => setYear(option.value, event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); setOpen(false); } }} />
+          <span className="shrink-0 text-xs text-fg-muted">{t('engineers.searchPanel.skillYearsUnit')}</span>
+        </li>)}
+      </ul>
+      <div className={POPOVER_FOOTER_CLASSES}>
+        <button type="button" className={cn(SECONDARY_LINK_CLASSES, FOCUS_RING_CLASSES)} data-testid="engineer-list-filter-skill-years-clear"
+          onClick={() => { setYears({}); changed(); }}>{t('engineers.searchPanel.skillYearsClear')}</button>
+        <Button type="button" size="sm" variant="secondary" data-testid="engineer-list-filter-skill-years-close"
+          onClick={() => { setOpen(false); linkRef.current?.focus({ preventScroll: true }); }}>{t('engineers.searchPanel.skillYearsClose')}</Button>
+      </div>
+    </div> : null}
+  </div>;
 }
 
 type Option = { readonly value: string; readonly label: string };
@@ -62,7 +141,9 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
 }) {
   const router = useRouter();
   const [tab, setTab] = useState('SEARCH');
-  const [expanded, setExpanded] = useState(true);
+  // ✅ 2026-12-02（宮田の指示）: 画面を開いたときは閉じた状態から始める（条件は下のチップで見える）。
+  //    検索・行の選択など同じ画面内の遷移では開閉の状態を保つ（部品が作り直されないため）。
+  const [expanded, setExpanded] = useState(false);
   const [items, setItems] = useState<readonly SavedSearch[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogKind, setDialogKind] = useState<'SAVE' | 'RENAME' | 'OVERWRITE' | 'REMOVE'>('SAVE');
@@ -131,7 +212,7 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
     setSavedQuery(form ? currentQuery(form) : ''); setName(item.name); setTargetId(item.id); setDialogKind(kind); setDialogOpen(true);
   };
   const chipsOf = (item: SavedSearch) => {
-    const labels: Record<string, string> = { skills: t('engineers.list.search.skills'), availability: t('engineers.list.search.availability'), remote: t('engineers.searchPanel.workStyle'), prefecture: t('engineers.list.search.prefecture'), residencePrefecture: t('engineers.searchPanel.residence'), skillMode: t('engineers.list.search.skillMode'), yearsMin: t('engineers.list.search.yearsMin'), priceMin: t('engineers.list.search.priceMin'), priceMax: t('engineers.list.search.priceMax'), availableBy: t('engineers.list.search.availableBy'), q: t('engineers.list.search.q'), keywordGroups: t('projects.search.groups'), utilizationBand: t('projects.search.utilization'), onlyInTime: t('engineers.list.search.onlyInTime'), onlyCommutable: t('engineers.list.search.onlyCommutable') };
+    const labels: Record<string, string> = { skills: t('engineers.list.search.skills'), skillYears: t('engineers.list.search.yearsMin'), availability: t('engineers.list.search.availability'), remote: t('engineers.searchPanel.workStyle'), prefecture: t('engineers.list.search.prefecture'), residencePrefecture: t('engineers.searchPanel.residence'), skillMode: t('engineers.list.search.skillMode'), yearsMin: t('engineers.list.search.yearsMin'), priceMin: t('engineers.list.search.priceMin'), priceMax: t('engineers.list.search.priceMax'), availableBy: t('engineers.list.search.availableBy'), q: t('engineers.list.search.q'), keywordGroups: t('projects.search.groups'), utilizationBand: t('projects.search.utilization'), onlyInTime: t('engineers.list.search.onlyInTime'), onlyCommutable: t('engineers.list.search.onlyCommutable') };
     const choices: Record<string, readonly Option[]> = { skills: options.skills, availability: options.availability, remote: options.remote, prefecture: options.prefecture, residencePrefecture: options.prefecture, skillMode: options.skillMode };
     const parameters = new URLSearchParams(item.query);
     return [...parameters].flatMap(([key, value], index) => {
@@ -141,6 +222,12 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
       let display = key === 'skills' && !option ? t('engineers.searchPanel.unknownSkill') : option?.label ?? value;
       if (key === 'keywordGroups') {
         try { const groups = JSON.parse(value) as Array<{ terms?: string[] }>; display = groups.flatMap((group) => group.terms ?? []).join(' / '); } catch { return []; }
+      }
+      if (key === 'skillYears') {
+        const split = value.lastIndexOf(':');
+        const skill = options.skills.find((entry) => entry.value === value.slice(0, split));
+        if (!skill || !parameters.getAll('skills').includes(skill.value)) return [];
+        return [{ key: `${key}:${index}`, label: `${t('engineers.list.search.skills')}: ${skill.label} ${t('engineers.searchPanel.skillYearsChip').replace('{years}', value.slice(split + 1))}` }];
       }
       if (key === 'onlyInTime' || key === 'onlyCommutable') return [{ key: `${key}:${index}`, label: labels[key] }];
       return [{ key: `${key}:${index}`, label: `${labels[key]}: ${display}` }];

@@ -15,6 +15,7 @@ import {
   engineerSkillInputSchema,
   updateEngineerBodySchema,
   type CreateEngineerBody,
+  engineerSkillYearsFilter,
 } from './schemas';
 
 const SCHEMAS = {
@@ -116,9 +117,11 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'contactEmail',
         'contactPhone',
         'displayName',
+        'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
         'newSkillLabels',
         'preferenceNote',
         'prefecture',
+        'officeDaysPerWeek', // ✅ 2026-12-02: 週○回まで出社可能の回数
         'remoteMode',
         'residencePrefecture',
         'skills',
@@ -341,7 +344,7 @@ describe('engineerListQuerySchema（#15 の検索条件）', () => {
       priceMin: '600000',
       priceMax: '800000',
     });
-    expect(parsed.yearsMin).toBe(5.5);
+    expect(parsed.yearsMin).toBe(5); // ✅ 2026-12-02: 経験年数は 1 年単位（端数は切り捨て）。
     expect(parsed.priceMin).toBe(600_000);
     expect(parsed.priceMax).toBe(800_000);
   });
@@ -439,5 +442,29 @@ describe('人材の稼働率', () => {
     expect(createEngineerBodySchema.safeParse({ displayName: 'a', utilizationRate: 0.5 }).success).toBe(false);
     expect(engineerListQuerySchema.parse({ utilizationBand: 'UNDER_HALF' }).utilizationBand).toBe('UNDER_HALF');
     expect(engineerListQuerySchema.safeParse({ utilizationBand: 'UNKNOWN' }).success).toBe(false);
+  });
+});
+
+describe('engineerSkillYearsFilter（スキルごとの経験年数。2026-12-02）', () => {
+  const SKILL = '01930000-0000-7000-8000-0000000000a1';
+  it('単数・配列のどちらも受け、`<UUID>:<年数>`（小数 1 桁まで）を通す', () => {
+    expect(engineerSkillYearsFilter.parse(`${SKILL}:3`)).toEqual([`${SKILL}:3`]);
+    expect(engineerSkillYearsFilter.parse([`${SKILL}:2.5`])).toEqual([`${SKILL}:2.5`]);
+    expect(engineerSkillYearsFilter.parse(undefined)).toBeUndefined();
+  });
+
+  it.each(['Java:3', `${SKILL}:100`, `${SKILL}:2.25`, `${SKILL}:-1`, ':3', `${SKILL}:`])('%s を拒む', (value) => {
+    expect(engineerSkillYearsFilter.safeParse([value]).success).toBe(false);
+  });
+
+  it('21 件以上は拒む', () => {
+    expect(engineerSkillYearsFilter.safeParse(Array.from({ length: 21 }, () => `${SKILL}:1`)).success).toBe(false);
+  });
+});
+
+describe('経験年数は 1 年単位（端数は切り捨て。2026-12-02）', () => {
+  it('スキルの経験年数を切り捨てて受け取る', () => {
+    expect(engineerSkillInputSchema.parse({ skillId: '01930000-0000-7000-8000-0000000000a1', yearsOfExperience: 2.9, level: null }).yearsOfExperience).toBe(2);
+    expect(engineerSkillInputSchema.parse({ skillId: '01930000-0000-7000-8000-0000000000a1', yearsOfExperience: 0.5, level: null }).yearsOfExperience).toBe(0);
   });
 });

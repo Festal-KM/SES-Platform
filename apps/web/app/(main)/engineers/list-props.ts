@@ -107,6 +107,8 @@ export function engineerLedgerScreenMessages(params: {
     columnUnitPrice: t('engineers.list.column.unitPrice'),
     columnAvailableFrom: t('engineers.list.column.availableFrom'),
     columnLocation: t('engineers.list.column.location'),
+    columnResidence: t('engineers.list.column.residence'),
+    columnWorkStyle: t('engineers.list.column.workStyle'),
     columnAvailability: t('engineers.list.column.availability'),
     columnUpdatedOn: t('engineers.list.column.updatedOn'),
     // 🔴 2 通りある（絞込 0 / 初回空）。docs/04 §10.1 `S-005`。**文言も導線も別物**である。

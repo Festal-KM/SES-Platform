@@ -1,4 +1,5 @@
 import { requireHost, withTenant, type AuthenticatedTenantCtx } from "@ses/db";
+import { floorExperienceYears } from "@ses/domain";
 import { t } from "@ses/i18n";
 import { NotFoundError } from "../api/errors";
 import { decimalToNumber, toDateOnlyString } from "../format/db-values";
@@ -68,7 +69,7 @@ export async function readHostProjectCards(
         skillId: item.skillId ?? "",
         freeText: item.freeText ?? "",
         requiredYears:
-          item.requiredYears === null ? "" : String(item.requiredYears),
+          item.requiredYears === null ? "" : String(floorExperienceYears(item.requiredYears)),
       }),
     );
     const values: ProjectCardValues = {};

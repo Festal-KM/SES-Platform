@@ -12,9 +12,17 @@
 //
 // 🔴 `@testing-library/react` を使わず `react-dom/server` の `renderToStaticMarkup` を使う
 //    （新規依存を増やさない）。
+import { t } from '@ses/i18n';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// 自社人材管理の検索パネル（クライアントの島）は `useRouter` を使う。静的描画では差し替える。
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  usePathname: () => '/engineers',
+  useSearchParams: () => new URLSearchParams(),
+}));
 import type {
   EngineerActiveFilterView,
   EngineerListRowView,
@@ -39,6 +47,8 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     unitPrice: '600,000〜750,000 円',
     availableFrom: '2026-11-01',
     location: '東京都・一部リモート可',
+    residence: '東京都',
+    workStyle: '週3回まで出社可能',
     availability: '稼働中',
     // ✅ 2026-10-15: 稼働状況は `StatusBadge` で描く（語と状態名の 2 つを渡す）。
     availabilityState: 'STANDBY',
@@ -80,6 +90,8 @@ const messages: EngineerLedgerScreenMessages = {
   columnUnitPrice: '単価レンジ',
   columnAvailableFrom: '稼働可能時期',
   columnLocation: '勤務地・リモート',
+  columnResidence: '在住',
+  columnWorkStyle: '希望勤務形態',
   columnAvailability: '稼働状況',
   columnUpdatedOn: '更新日',
   emptyTitle: 'まだ人材が登録されていません。',
@@ -463,27 +475,30 @@ describe('🔴 T-22-06: 列の契約（移行前と同一。増減 0）', () => 
     });
   }
 
-  it('ホスト = 8 列。並びと境界が移行前と一致する', () => {
+  // ✅ 2026-12-02（宮田の指示）: 「勤務地・リモート」を「在住」「希望勤務形態」に分けた（ホスト 9 列 / 取引先 8 列）。
+  it('ホスト = 9 列。並びと境界が docs/04 §S-005 と一致する', () => {
     expect(headerColumns(render())).toEqual([
       { id: 'name', breakpoint: 'always' },
       { id: 'ownership', breakpoint: 'lg' },
       { id: 'skills', breakpoint: 'always' },
       { id: 'unitPrice', breakpoint: 'sm' },
       { id: 'availableFrom', breakpoint: 'always' },
-      { id: 'location', breakpoint: 'lg' },
+      { id: 'residence', breakpoint: 'lg' },
+      { id: 'workStyle', breakpoint: 'lg' },
       { id: 'availability', breakpoint: 'sm' },
       { id: 'updatedOn', breakpoint: 'lg' },
     ]);
   });
 
-  it('🔴 取引先 = 7 列（所属区分の列そのものが無い。CSS で隠すのではない）', () => {
+  it('🔴 取引先 = 8 列（所属区分の列そのものが無い。CSS で隠すのではない）', () => {
     const columns = headerColumns(render({ showOwnershipColumn: false }));
     expect(columns.map((column) => column.id)).toEqual([
       'name',
       'skills',
       'unitPrice',
       'availableFrom',
-      'location',
+      'residence',
+      'workStyle',
       'availability',
       'updatedOn',
     ]);
@@ -601,5 +616,63 @@ describe('🔴 SP-22 段④: 絞り込みカードと件数バー', () => {
 
     expect(html).not.toContain('エクスポート');
     expect(html).not.toContain('/api/data-exports');
+  });
+});
+
+describe('自社人材管理: 行を押すと右の人材サマリが開く（案件一覧と同じ）', () => {
+  const selectHrefOf = (id: string) => `/engineers?selected=${id}`;
+
+  it('右に人材サマリを常設し、氏名のリンクは行いっぱいの当たり判定で右パネルを開く', () => {
+    const html = render({
+      searchScope: { tenantId: 'tenant-a', userId: 'user-a' },
+      selectHrefOf,
+      selectedRow: row({ id: ENGINEER_B, displayName: '架空 花子' }),
+    });
+    expect(html).toContain('data-testid="engineer-list-panel"');
+    expect(html).toContain('data-testid="engineer-list-panel-name">架空 花子</h2>');
+    const link = /<a ([^>]*)>架空 太郎<[/]a>/.exec(html);
+    expect(link?.[1]).toContain(`href="/engineers?selected=${ENGINEER_A}"`);
+    // 🔴 行いっぱいの当たり判定（`NAME_CELL_ROW_LINK_CLASSES` の `after:inset-0`）。
+    expect(link?.[1]).toContain('after:inset-0');
+    expect(html).toMatch(new RegExp(`data-selected="true"[^>]*>(?:(?!</tr>).)*架空 花子`));
+  });
+
+  it('取引先の一覧（サマリ無し）は従来どおり氏名が詳細への導線で、行いっぱいにしない', () => {
+    const html = render();
+    expect(html).not.toContain('data-testid="engineer-list-panel"');
+    const link = /<a ([^>]*)>架空 太郎<[/]a>/.exec(html);
+    expect(link?.[1]).toContain(`href="/engineers/${ENGINEER_A}"`);
+    expect(link?.[1]).not.toContain('after:inset-0');
+  });
+});
+
+describe('自社人材管理: スキル欄（2026-12-02 の指示）', () => {
+  const host = { tenantId: 'tenant-a', userId: 'user-a' };
+
+  it('「スキルの組み合わせ」を出さず、スキル選択中は見出しの右に「経験年数を指定する」を出す', () => {
+    const html = render({
+      searchScope: host,
+      filters: { ...filters, skills: [SKILL_JAVA], skillYears: [`${SKILL_JAVA}:3`] },
+    });
+    expect(html).not.toContain('engineer-list-filter-skill-mode');
+    // 経験年数はポップオーバーだけで指定する（単独の欄を出さない）。
+    expect(html).not.toContain('engineer-list-filter-years-min');
+    expect(html).toContain('data-testid="engineer-list-filter-skills"');
+    expect(html).toContain('data-testid="engineer-list-filter-skill-years-open"');
+    expect(html).toContain(t('engineers.searchPanel.skillYearsOpenCount').replace('{count}', '1'));
+    // 年数は hidden input で GET に載る（選択中のスキルの分だけ）。
+    expect(html).toContain(`name="skillYears" value="${SKILL_JAVA}:3"`);
+    // ポップオーバーは押すまで描かない。
+    expect(html).not.toContain('data-testid="engineer-list-filter-skill-years"');
+  });
+
+  it('スキルを選んでいなければ「経験年数を指定する」を出さない', () => {
+    const html = render({ searchScope: host });
+    expect(html).not.toContain('engineer-list-filter-skill-years-open');
+  });
+
+  it('取引先の人材一覧は従来どおり「スキルの組み合わせ」と「経験年数」の欄を持つ', () => {
+    expect(render()).toContain('engineer-list-filter-skill-mode');
+    expect(render()).toContain('engineer-list-filter-years-min');
   });
 });

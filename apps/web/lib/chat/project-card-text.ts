@@ -4,6 +4,7 @@
 // 🔴 `@ses/db` / `@ses/i18n` を値 import しない（会話の島が使う。`tests/static/client-db-boundary.test.ts`）。
 //    語は `chat-props.ts` が `t()` で解決した束（`ChatProjectCardLabels`）を受け取る。
 // 🔴 単価・エンド企業名を扱わない（カードの型にそもそも無い。`views.ts` の `ChatVisibleProjectCard`）。
+import { floorExperienceYears } from '@ses/domain';
 import type { ChatProjectRequirementView, ChatVisibleProjectCard } from './views';
 
 /** カードの語（`chat-props.ts` が解決して渡す）。 */
@@ -27,7 +28,7 @@ export type ChatProjectCardLabels = {
 export function chatRequirementText(requirement: ChatProjectRequirementView, labels: ChatProjectCardLabels): string {
   const label = requirement.skillName ?? requirement.freeText ?? labels.none;
   if (requirement.requiredYears === null) return label;
-  return `${label} ${String(requirement.requiredYears)} ${labels.yearsOrMore}`;
+  return `${label} ${String(floorExperienceYears(requirement.requiredYears))} ${labels.yearsOrMore}`;
 }
 
 /** 勤務地 / リモート（「東京都・一部リモート」）。どちらも無ければ `—`。 */

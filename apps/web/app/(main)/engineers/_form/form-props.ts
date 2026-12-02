@@ -8,13 +8,13 @@
 // 🔴 文言は `packages/i18n` の 1 か所から引く（`CLAUDE.md` §3.5）。2 ページに書き写さない
 //    —— 書き写すと、新規と編集で文言がずれる。
 import { ENGINEER_AVAILABILITIES, REMOTE_MODES } from '@ses/db';
-import { PREFECTURE_CODES } from '@ses/domain';
+import { PREFECTURE_CODES, floorExperienceYears } from '@ses/domain';
 import { t } from '@ses/i18n';
 import {
   ENGINEER_AVAILABILITY_MESSAGE_KEYS,
   ENGINEER_SKILL_LEVELS,
   ENGINEER_SKILL_LEVEL_MESSAGE_KEYS,
-  REMOTE_MODE_MESSAGE_KEYS,
+  engineerWorkStyleLabel,
 } from '../../../../lib/engineers/labels';
 // 🔴 T-06-01: 都道府県の写像は機能に属さない共通語彙として `lib/format/prefectures.ts` にある。
 import { PREFECTURE_MESSAGE_KEYS } from '../../../../lib/format/prefectures';
@@ -38,9 +38,14 @@ export const availabilityOptions: readonly SelectOption[] = ENGINEER_AVAILABILIT
   (value) => ({ value, label: t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[value]) }),
 );
 
-export const remoteModeOptions: readonly SelectOption[] = REMOTE_MODES.map((value) => ({
+/**
+ * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○日リモート希望 ＞ フルリモート希望」の順。
+ * 値は `remote_mode` のまま（日数は別の欄）。
+ */
+export const remoteModeOptions: readonly SelectOption[] = (['ONSITE_ONLY', 'PARTIAL_REMOTE', 'FULL_REMOTE'] as const satisfies readonly (typeof REMOTE_MODES)[number][]).map((value) => ({
   value,
-  label: t(REMOTE_MODE_MESSAGE_KEYS[value]),
+  // ✅ 2026-12-02（宮田の指示）: 選択肢は「週○回まで出社可能」（回数は隣の欄で入れる）。
+  label: value === 'PARTIAL_REMOTE' ? t('engineers.searchPanel.partialRemote') : (engineerWorkStyleLabel(value, null) ?? value),
 }));
 
 export const prefectureOptions: readonly SelectOption[] = PREFECTURE_CODES.map((value) => ({
@@ -61,10 +66,11 @@ export const EMPTY_ENGINEER_FORM_VALUES: EngineerFormValues = {
   availableFrom: '',
   utilizationRate: '',
   residencePrefecture: '',
-  unitPriceMin: '',
-  unitPriceMax: '',
+  employmentType: '',
+  unitPrice: '',
   prefecture: '',
   remoteMode: '',
+  officeDaysPerWeek: '',
   preferenceNote: '',
   contactEmail: '',
   contactPhone: '',
@@ -82,17 +88,19 @@ export function toEngineerFormValues(view: EngineerEditView): EngineerFormValues
     availableFrom: view.availableFrom ?? '',
     utilizationRate: view.utilizationRate == null ? '' : String(view.utilizationRate),
     residencePrefecture: view.residencePrefecture ?? '',
-    unitPriceMin: view.unitPriceMin === null ? '' : String(view.unitPriceMin),
-    unitPriceMax: view.unitPriceMax === null ? '' : String(view.unitPriceMax),
+    employmentType: view.employmentType ?? '',
+    // ✅ 2026-12-02: 単価は 1 つの値（既存のレンジは上限、無ければ下限）。
+    unitPrice: String(view.unitPriceMax ?? view.unitPriceMin ?? ''),
     prefecture: view.prefecture ?? '',
     remoteMode: view.remoteMode ?? '',
+    officeDaysPerWeek: view.officeDaysPerWeek == null ? '' : String(view.officeDaysPerWeek),
     preferenceNote: view.preferenceNote ?? '',
     contactEmail: view.contactEmail ?? '',
     contactPhone: view.contactPhone ?? '',
     skills: view.skills.map((skill) => ({
       skillId: skill.skillId,
       name: skill.name,
-      yearsOfExperience: String(skill.yearsOfExperience),
+      yearsOfExperience: String(floorExperienceYears(skill.yearsOfExperience)),
       level: skill.level === null ? '' : String(skill.level),
     })),
     // 🔴 起票済みの新語候補はここに載せない（採否は `S-009` の仕事であり、

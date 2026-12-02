@@ -64,7 +64,7 @@ describe('カードの語', () => {
 describe('「条件を引用」', () => {
   it('必須・尚可を Markdown の引用で返す（🔴 案件名を入れない）', () => {
     const quote = chatProjectConditionsQuote(CARD, LABELS);
-    expect(quote).toBe('> 必須: TypeScript 3 年以上、React での開発\n> 尚可: AWS 1.5 年以上');
+    expect(quote).toBe('> 必須: TypeScript 3 年以上、React での開発\n> 尚可: AWS 1 年以上'); // 2026-12-02: 1 年単位・切り捨て
     expect(quote).not.toContain(CARD.name);
   });
 
