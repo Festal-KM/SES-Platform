@@ -491,7 +491,8 @@ export function EngineerLedgerScreen({
                         ))}
                       </Select>
                     </Field> }
-                    <Field label={messages.searchYearsMin}>
+                    {/* ✅ 2026-12-02（宮田の指示）: 自社人材管理では経験年数はスキル欄のポップオーバーだけで指定する。 */}
+                    {searchScope ? null : <Field label={messages.searchYearsMin}>
                       <Input
                         type="number"
                         name="yearsMin"
@@ -500,7 +501,7 @@ export function EngineerLedgerScreen({
                         defaultValue={filters.yearsMin}
                         data-testid="engineer-list-filter-years-min"
                       />
-                    </Field>
+                    </Field>}
                     </div>
                     {searchScope ? <Field as="div" labelClassName="text-xs text-fg-muted" label={t('engineers.searchPanel.workStyle')}>
                       <EngineerFilterSelect name="remote" initial={filters.remote} label={t('engineers.searchPanel.workStyle')} options={remoteOptions.map((option) => ({ ...option, label: option.value === 'ONSITE_ONLY' ? t('engineers.searchPanel.onsite') : option.value === 'PARTIAL_REMOTE' ? t('engineers.searchPanel.partialRemote') : option.value === 'FULL_REMOTE' ? t('engineers.searchPanel.fullRemote') : option.label }))} testId="engineer-list-filter-remote" />

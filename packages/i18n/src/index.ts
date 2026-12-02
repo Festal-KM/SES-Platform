@@ -2670,7 +2670,7 @@ const ja = {
   'engineers.searchPanel.skillYearsOpen': '経験年数を指定する',
   'engineers.searchPanel.skillYearsOpenCount': '経験年数を指定する（{count} 件）',
   'engineers.searchPanel.skillYearsTitle': 'スキルごとの経験年数',
-  'engineers.searchPanel.skillYearsHint': '指定したスキルは、その年数以上の人に絞り込みます。空欄のスキルは「経験年数（この年数以上）」の条件に従います。',
+  'engineers.searchPanel.skillYearsHint': '指定したスキルは、その年数以上の人に絞り込みます。空欄のスキルは年数を問いません。',
   'engineers.searchPanel.skillYearsInputLabel': '{skill} の経験年数（この年数以上）',
   'engineers.searchPanel.skillYearsUnit': '年以上',
   'engineers.searchPanel.skillYearsClear': '年数をすべてクリア',

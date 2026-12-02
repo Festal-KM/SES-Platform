@@ -648,6 +648,8 @@ describe('自社人材管理: スキル欄（2026-12-02 の指示）', () => {
       filters: { ...filters, skills: [SKILL_JAVA], skillYears: [`${SKILL_JAVA}:3`] },
     });
     expect(html).not.toContain('engineer-list-filter-skill-mode');
+    // 経験年数はポップオーバーだけで指定する（単独の欄を出さない）。
+    expect(html).not.toContain('engineer-list-filter-years-min');
     expect(html).toContain('data-testid="engineer-list-filter-skills"');
     expect(html).toContain('data-testid="engineer-list-filter-skill-years-open"');
     expect(html).toContain(t('engineers.searchPanel.skillYearsOpenCount').replace('{count}', '1'));
@@ -662,7 +664,8 @@ describe('自社人材管理: スキル欄（2026-12-02 の指示）', () => {
     expect(html).not.toContain('engineer-list-filter-skill-years-open');
   });
 
-  it('取引先の人材一覧は従来どおり「スキルの組み合わせ」を持つ', () => {
+  it('取引先の人材一覧は従来どおり「スキルの組み合わせ」と「経験年数」の欄を持つ', () => {
     expect(render()).toContain('engineer-list-filter-skill-mode');
+    expect(render()).toContain('engineer-list-filter-years-min');
   });
 });
