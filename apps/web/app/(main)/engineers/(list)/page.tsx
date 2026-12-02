@@ -133,6 +133,7 @@ export default async function EngineerLedgerPage({
           q: query.q ?? '',
           keywordGroups: query.keywordGroups ?? '',
           skills: query.skills ?? [],
+          skillYears: query.skillYears ?? [],
           skillMode: query.skillMode,
           yearsMin: query.yearsMin === undefined ? '' : String(query.yearsMin),
           priceMin: query.priceMin === undefined ? '' : String(query.priceMin),

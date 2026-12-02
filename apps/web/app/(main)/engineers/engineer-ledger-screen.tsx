@@ -129,6 +129,8 @@ export type EngineerListFilterValues = {
   readonly q: string;
   readonly keywordGroups?: string;
   readonly skills: readonly string[];
+  /** ✅ 2026-12-02: スキルごとの経験年数（`<skillId>:<年数>`。自社人材管理だけ）。 */
+  readonly skillYears?: readonly string[];
   readonly skillMode: string;
   readonly yearsMin: string;
   readonly priceMin: string;
@@ -457,12 +459,13 @@ export function EngineerLedgerScreen({
                       </Select>
                     </Field> }
                     <div className={cn(searchScope ? 'grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2' : 'contents')}>
-                    <Field as="div" className={cn(searchScope && "sm:col-span-2")} label={messages.searchSkills}>
+                    {/* ✅ 2026-12-02（宮田の指示）: 自社人材管理は見出しを部品が持つ（右に「経験年数を指定する」）。 */}
+                    <Field as="div" className={cn(searchScope && "sm:col-span-2")} label={searchScope ? undefined : messages.searchSkills}>
                       {/* 🔴 辞書からの選択のみ（自由入力は別名候補の起票であり `S-007` の責務。
                           `F-010 AC-1`「採用されるまで検索の正規化に使われない」）。 */}
                       {/* ✅ 2026-11-01（人間の指示）: 複数選択は共通部品に統一（`<select multiple>` をやめた）。
                           送信は hidden input（`name="skills"`）で、query の形は変わらない。 */}
-                      {searchScope ? <EngineerSkillsFilter options={skillOptions} initial={filters.skills} label={messages.searchSkills} /> : <FormMultiSelect
+                      {searchScope ? <EngineerSkillsFilter options={skillOptions} initial={filters.skills} initialYears={filters.skillYears ?? []} label={messages.searchSkills} /> : <FormMultiSelect
                         name="skills"
                         options={skillOptions}
                         defaultValues={filters.skills}
@@ -474,9 +477,8 @@ export function EngineerLedgerScreen({
                           説明文が入力欄のアクセシブル名に畳み込まれる（`@ses/ui` の `field.tsx` 冒頭）。 */}
                       {!searchScope ? <span className="text-xs text-fg-muted">{messages.searchSkillsHint}</span> : null}
                     </Field>
-                    {searchScope ? <Field as="div" labelClassName="text-xs text-fg-muted" label={messages.searchSkillMode}>
-                      <EngineerFilterSelect name="skillMode" initial={filters.skills.length === 0 && filters.skillMode === 'AND' ? 'OR' : filters.skillMode} label={messages.searchSkillMode} options={skillModeOptions} testId="engineer-list-filter-skill-mode" />
-                    </Field> : <Field label={messages.searchSkillMode}>
+                    {/* ✅ 2026-12-02（宮田の指示）: 自社人材管理では「スキルの組み合わせ」を出さない（既定の AND）。 */}
+                    {searchScope ? null : <Field label={messages.searchSkillMode}>
                       <Select
                         name="skillMode"
                         defaultValue={searchScope && filters.skills.length === 0 && filters.skillMode === 'AND' ? 'OR' : filters.skillMode}

@@ -12,6 +12,7 @@
 //
 // 🔴 `@testing-library/react` を使わず `react-dom/server` の `renderToStaticMarkup` を使う
 //    （新規依存を増やさない）。
+import { t } from '@ses/i18n';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -635,5 +636,33 @@ describe('自社人材管理: 行を押すと右の人材サマリが開く（�
     const link = /<a ([^>]*)>架空 太郎<[/]a>/.exec(html);
     expect(link?.[1]).toContain(`href="/engineers/${ENGINEER_A}"`);
     expect(link?.[1]).not.toContain('after:inset-0');
+  });
+});
+
+describe('自社人材管理: スキル欄（2026-12-02 の指示）', () => {
+  const host = { tenantId: 'tenant-a', userId: 'user-a' };
+
+  it('「スキルの組み合わせ」を出さず、スキル選択中は見出しの右に「経験年数を指定する」を出す', () => {
+    const html = render({
+      searchScope: host,
+      filters: { ...filters, skills: [SKILL_JAVA], skillYears: [`${SKILL_JAVA}:3`] },
+    });
+    expect(html).not.toContain('engineer-list-filter-skill-mode');
+    expect(html).toContain('data-testid="engineer-list-filter-skills"');
+    expect(html).toContain('data-testid="engineer-list-filter-skill-years-open"');
+    expect(html).toContain(t('engineers.searchPanel.skillYearsOpenCount').replace('{count}', '1'));
+    // 年数は hidden input で GET に載る（選択中のスキルの分だけ）。
+    expect(html).toContain(`name="skillYears" value="${SKILL_JAVA}:3"`);
+    // ポップオーバーは押すまで描かない。
+    expect(html).not.toContain('data-testid="engineer-list-filter-skill-years"');
+  });
+
+  it('スキルを選んでいなければ「経験年数を指定する」を出さない', () => {
+    const html = render({ searchScope: host });
+    expect(html).not.toContain('engineer-list-filter-skill-years-open');
+  });
+
+  it('取引先の人材一覧は従来どおり「スキルの組み合わせ」を持つ', () => {
+    expect(render()).toContain('engineer-list-filter-skill-mode');
   });
 });

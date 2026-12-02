@@ -38,6 +38,7 @@
 import { parseProjectKeywordGroups, type PrefectureCode } from '@ses/domain';
 import { toDateOnly } from '../date-only.js';
 import type { EngineerAvailability, RemoteMode } from '../schema-value-sets.js';
+import { parseEngineerSkillYears } from '@ses/domain';
 import { freeWordOr, type FreeWordFilter } from './free-word.js';
 import { unitPriceOverlapConditions } from './unit-price-range.js';
 import type { SearchPlan, SoftCondition } from './plan.js';
@@ -99,6 +100,12 @@ export type EngineerSearchCriteria = {
   readonly skillMode: EngineerSkillMode;
   /** 経験年数の下限（集約の定義は `engineerSkillConditions` の JSDoc）。 */
   readonly yearsMin?: number;
+  /**
+   * ✅ 2026-12-02: **スキルごとの経験年数の下限**（`<skillId>:<年数>` の並び。`S-005` の検索パネルの
+   * 「経験年数を指定する」。宮田の指示）。🔴 `skills` に含まれるスキルにだけ効き、指定の無い
+   * スキルは `yearsMin` に従う。値の検証は API 境界（`apps/web/lib/engineers/schemas.ts`）が行う。
+   */
+  readonly skillYears?: readonly string[];
   readonly keywordGroups?: string;
   readonly priceMin?: number;
   readonly priceMax?: number;
@@ -219,13 +226,33 @@ export function engineerSkillConditions(
 
   if (skills.length === 0) {
     // 経験年数だけの指定は「いずれかのスキルがその年数以上」＝ 集約（最大値）の下限。
+    // 🔴 スキルごとの年数は対象のスキルが無いので効かない（`skills` に含まれるスキルにだけ効く）。
     return criteria.yearsMin === undefined ? [] : [{ engineerSkills: { some: { ...years } } }];
   }
+  // ✅ 2026-12-02: スキルごとの年数（指定の無いスキルは `yearsMin`）。
+  const perSkill = engineerSkillYears(criteria.skillYears, skills);
+  const yearsFor = (skillId: string) => {
+    const min = perSkill.get(skillId) ?? criteria.yearsMin;
+    return min === undefined ? {} : { yearsOfExperience: { gte: min } as const };
+  };
   if (criteria.skillMode === 'OR') {
-    return [{ engineerSkills: { some: { skillId: { in: [...skills] }, ...years } } }];
+    // スキルごとの年数が無ければ従来どおり 1 本の副問い合わせ（索引の効き方を変えない）。
+    if (perSkill.size === 0) {
+      return [{ engineerSkills: { some: { skillId: { in: [...skills] }, ...years } } }];
+    }
+    // 🔴 「いずれかのスキルを、そのスキルの年数以上」= スキルごとの述語の OR。
+    return [{ OR: skills.map((skillId) => ({ engineerSkills: { some: { skillId, ...yearsFor(skillId) } } })) }];
   }
   // AND: スキルごとに「そのスキルを持つ（かつ年数を満たす）」を重ねる。
-  return skills.map((skillId) => ({ engineerSkills: { some: { skillId, ...years } } }));
+  return skills.map((skillId) => ({ engineerSkills: { some: { skillId, ...yearsFor(skillId) } } }));
+}
+
+/** `<skillId>:<年数>` の並び → スキルごとの年数（実体は `@ses/domain`。画面の条件表示と同じ 1 本）。 */
+export function engineerSkillYears(
+  raw: readonly string[] | undefined,
+  skills: readonly string[],
+): ReadonlyMap<string, number> {
+  return parseEngineerSkillYears(raw, skills);
 }
 
 /**

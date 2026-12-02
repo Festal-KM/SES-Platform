@@ -105,6 +105,42 @@ describe('スキルと経験年数（`F-009` の入力 / 集約の定義）', ()
     ]);
   });
 
+  it('✅ スキルごとの年数（AND）: 指定したスキルはその年数、指定の無いスキルは yearsMin', () => {
+    expect(
+      engineerSkillConditions(
+        criteria({ skills: [SKILL_JAVA, SKILL_AWS], yearsMin: 1, skillYears: [`${SKILL_JAVA}:3`] }),
+      ),
+    ).toEqual([
+      { engineerSkills: { some: { skillId: SKILL_JAVA, yearsOfExperience: { gte: 3 } } } },
+      { engineerSkills: { some: { skillId: SKILL_AWS, yearsOfExperience: { gte: 1 } } } },
+    ]);
+  });
+
+  it('✅ スキルごとの年数（OR）: スキルごとの述語の OR にする', () => {
+    expect(
+      engineerSkillConditions(
+        criteria({ skills: [SKILL_JAVA, SKILL_AWS], skillMode: 'OR', skillYears: [`${SKILL_JAVA}:3`] }),
+      ),
+    ).toEqual([
+      {
+        OR: [
+          { engineerSkills: { some: { skillId: SKILL_JAVA, yearsOfExperience: { gte: 3 } } } },
+          { engineerSkills: { some: { skillId: SKILL_AWS } } },
+        ],
+      },
+    ]);
+  });
+
+  it('🔴 スキルごとの年数は、選ばれていないスキル・崩れた値には効かない', () => {
+    expect(
+      engineerSkillConditions(
+        criteria({ skills: [SKILL_JAVA], skillYears: [`${SKILL_AWS}:9`, 'broken', `${SKILL_JAVA}:-1`] }),
+      ),
+    ).toEqual([{ engineerSkills: { some: { skillId: SKILL_JAVA } } }]);
+    // スキル未指定なら効かない（年数だけの指定と混ぜない）。
+    expect(engineerSkillConditions(criteria({ skillYears: [`${SKILL_JAVA}:3`] }))).toEqual([]);
+  });
+
   it('既定の組み合わせは AND である（`docs/02` `F-009` / `docs/04` §S-005 の並び）', () => {
     expect(ENGINEER_SKILL_MODE_DEFAULT).toBe('AND');
   });

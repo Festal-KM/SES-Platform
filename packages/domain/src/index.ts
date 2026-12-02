@@ -134,3 +134,4 @@ export * from './retention/index.js';
 export * from './export/index.js';
 
 export * from './project-search.js';
+export * from './engineer-skill-years.js';

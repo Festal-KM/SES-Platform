@@ -289,8 +289,26 @@ export const engineerKeywordGroupsFilter = optionalFilter(z.string().max(4000).r
     try { return parseProjectKeywordGroups(JSON.parse(value)) !== null; } catch { return false; }
   }).transform((value) => JSON.stringify(parseProjectKeywordGroups(JSON.parse(value))?.filter((group) => group.terms.length))));
 
+/**
+ * ✅ 2026-12-02: スキルごとの経験年数の下限（`<skillId>:<年数>`。`S-005` の「経験年数を指定する」）。
+ * 🔴 `S-005` の一覧だけが受け取る（`S-016` の候補検索〔匿名候補を含む〕の条件は変えない）。
+ * 🔴 `skills` に含まれないスキルの値は `@ses/db` の述語が捨てる。
+ */
+export const engineerSkillYearsFilter = optionalListFilter(
+  z.array(
+    z.string().max(64).refine((value) => {
+      const split = value.lastIndexOf(':');
+      if (split <= 0) return false;
+      const years = value.slice(split + 1);
+      return z.uuid().safeParse(value.slice(0, split)).success
+        && /^\d{1,2}(\.\d)?$/.test(years) && Number(years) <= YEARS_MAX;
+    }),
+  ).min(1).max(SKILL_FILTER_MAX),
+);
+
 export const engineerListQuerySchema = idCursorPageQuerySchema.extend({
   ...engineerSearchCriteriaFields,
+  skillYears: engineerSkillYearsFilter,
   keywordGroups: engineerKeywordGroupsFilter,
   residencePrefecture: optionalFilter(z.enum(PREFECTURE_CODES)),
   utilizationBand: optionalFilter(z.enum(PROJECT_UTILIZATION_BANDS)),

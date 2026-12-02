@@ -7,6 +7,7 @@
 //    ここは **I/O を持たない純粋関数だけ**で、`@ses/db` にも Prisma にも触れない。
 // 🔴 文言は `packages/i18n` が唯一の出所（`CLAUDE.md` §3.5）。本ファイルは**日本語の語を書かない**。
 import type { EngineerAvailability } from '@ses/db';
+import { parseEngineerSkillYears } from '@ses/domain';
 import { PAGE_SIZE_DEFAULT } from '@ses/config';
 import { t } from '@ses/i18n';
 // 🔴 T-06-02: 3 桁区切りは機能に属さない共通語彙（`lib/format/number.ts`）。
@@ -196,6 +197,7 @@ export function engineerListDescription(isPartner: boolean): string {
 export function engineerListHref(query: EngineerListQuery, cursor: string | null): string {
   const params = new URLSearchParams();
   for (const skillId of query.skills ?? []) params.append('skills', skillId);
+  for (const item of query.skillYears ?? []) params.append('skillYears', item);
   if (query.skillMode !== ENGINEER_SKILL_MODE_DEFAULT) params.set('skillMode', query.skillMode);
   if (query.yearsMin !== undefined) params.set('yearsMin', String(query.yearsMin));
   if (query.priceMin !== undefined) params.set('priceMin', String(query.priceMin));
@@ -283,11 +285,18 @@ export function activeEngineerFilters(
     push('utilizationBand', `${t('projects.search.utilization')}: ${t(`projects.search.band.${query.utilizationBand}`)}`, without(query, { utilizationBand: undefined }));
   }
 
+  // ✅ 2026-12-02: スキルごとの経験年数は、そのスキルの条件の語に添える（別の条件として並べない）。
+  //    🔴 スキルを外すと、そのスキルの年数も一緒に外れる。
+  const skillYears = parseEngineerSkillYears(query.skillYears, query.skills ?? []);
   for (const skillId of query.skills ?? []) {
+    const years = skillYears.get(skillId);
     push(
       `skill-${skillId}`,
-      `${t('engineers.list.search.skills')}: ${skillNames.get(skillId) ?? skillId}`,
-      without(query, { skills: (query.skills ?? []).filter((id) => id !== skillId) }),
+      `${t('engineers.list.search.skills')}: ${skillNames.get(skillId) ?? skillId}${years === undefined ? '' : ` ${t('engineers.searchPanel.skillYearsChip').replace('{years}', String(years))}`}`,
+      without(query, {
+        skills: (query.skills ?? []).filter((id) => id !== skillId),
+        skillYears: (query.skillYears ?? []).filter((item) => !item.startsWith(`${skillId}:`)),
+      }),
     );
   }
   if (query.yearsMin !== undefined) {
