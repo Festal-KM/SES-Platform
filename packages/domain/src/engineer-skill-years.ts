@@ -2,6 +2,23 @@
 // URL の値は `<skillId>:<年数>` の並びで持ち、DB の述語（`@ses/db`）と画面の条件表示
 // （`apps/web`）が同じこの 1 本で読む。🔴 純粋関数（I/O を持たない）。
 
+/** 年数の上限（API 境界の検証と同じ値）。 */
+export const ENGINEER_SKILL_YEARS_MAX = 99;
+
+/**
+ * 画面で入力された年数 → URL に載せてよい値（小数 1 桁に丸める）。載せられない値は `null`。
+ * 🔴 API 境界（`^\d{1,2}(\.\d)?$` かつ 99 以下）が拒む値を作らない —— 拒まれると一覧は
+ *    条件をすべて捨てて先頭へ戻る（`page.tsx`）。
+ */
+export function normalizeEngineerSkillYears(raw: string): number | null {
+  const text = raw.trim();
+  if (text === '') return null;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0) return null;
+  const rounded = Math.round(value * 10) / 10;
+  return rounded > ENGINEER_SKILL_YEARS_MAX ? null : rounded;
+}
+
 /** `<skillId>:<年数>` を 1 つ組み立てる。 */
 export function formatEngineerSkillYears(skillId: string, years: number): string {
   return `${skillId}:${String(years)}`;

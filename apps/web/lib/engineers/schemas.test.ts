@@ -15,6 +15,7 @@ import {
   engineerSkillInputSchema,
   updateEngineerBodySchema,
   type CreateEngineerBody,
+  engineerSkillYearsFilter,
 } from './schemas';
 
 const SCHEMAS = {
@@ -439,5 +440,22 @@ describe('人材の稼働率', () => {
     expect(createEngineerBodySchema.safeParse({ displayName: 'a', utilizationRate: 0.5 }).success).toBe(false);
     expect(engineerListQuerySchema.parse({ utilizationBand: 'UNDER_HALF' }).utilizationBand).toBe('UNDER_HALF');
     expect(engineerListQuerySchema.safeParse({ utilizationBand: 'UNKNOWN' }).success).toBe(false);
+  });
+});
+
+describe('engineerSkillYearsFilter（スキルごとの経験年数。2026-12-02）', () => {
+  const SKILL = '01930000-0000-7000-8000-0000000000a1';
+  it('単数・配列のどちらも受け、`<UUID>:<年数>`（小数 1 桁まで）を通す', () => {
+    expect(engineerSkillYearsFilter.parse(`${SKILL}:3`)).toEqual([`${SKILL}:3`]);
+    expect(engineerSkillYearsFilter.parse([`${SKILL}:2.5`])).toEqual([`${SKILL}:2.5`]);
+    expect(engineerSkillYearsFilter.parse(undefined)).toBeUndefined();
+  });
+
+  it.each(['Java:3', `${SKILL}:100`, `${SKILL}:2.25`, `${SKILL}:-1`, ':3', `${SKILL}:`])('%s を拒む', (value) => {
+    expect(engineerSkillYearsFilter.safeParse([value]).success).toBe(false);
+  });
+
+  it('21 件以上は拒む', () => {
+    expect(engineerSkillYearsFilter.safeParse(Array.from({ length: 21 }, () => `${SKILL}:1`)).success).toBe(false);
   });
 });

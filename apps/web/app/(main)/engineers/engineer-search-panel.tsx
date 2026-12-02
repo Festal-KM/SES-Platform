@@ -1,10 +1,10 @@
 'use client';
 
-import { cloneElement, createContext, isValidElement, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { t } from '@ses/i18n';
 import { Button, DIALOG_PANEL_NARROW_CLASSES, Field, FieldLabel, FILTER_BODY_CLASSES, FOCUS_RING_CLASSES, Icon, IconButton, Input, POPOVER_FOOTER_CLASSES, POPOVER_PANEL_CLASSES, SECONDARY_LINK_CLASSES, SegmentedControl, cn } from '@ses/ui';
-import { formatEngineerSkillYears, parseEngineerSkillYears } from '@ses/domain';
+import { formatEngineerSkillYears, normalizeEngineerSkillYears, parseEngineerSkillYears } from '@ses/domain';
 import { Dialog, Tooltip } from '@ses/ui/client';
 import { SearchPanelTabs } from '../_shared/search-panel-tabs';
 import { ActiveFilterBar } from '../projects/_search/active-filter-bar';
@@ -62,10 +62,14 @@ export function EngineerSkillsFilter({ options, initial, initialYears, label }: 
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const linkRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
   const selected = options.filter((option) => values.includes(option.value));
-  const specified = selected.filter((option) => (years[option.value] ?? '') !== '');
+  const specified = selected.filter((option) => normalizeEngineerSkillYears(years[option.value] ?? '') !== null);
 
   useEffect(() => { if (selected.length === 0) setOpen(false); }, [selected.length]);
+  // 開いたら最初の入力欄に焦点（閉じたらリンクへ戻す）。
+  useEffect(() => { if (open) panelRef.current?.querySelector('input')?.focus({ preventScroll: true }); }, [open]);
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: Event) => {
@@ -86,7 +90,7 @@ export function EngineerSkillsFilter({ options, initial, initialYears, label }: 
     <div className="flex items-center justify-between gap-2">
       <FieldLabel>{label}</FieldLabel>
       {selected.length > 0 ? <button ref={linkRef} type="button" className={cn(SECONDARY_LINK_CLASSES, FOCUS_RING_CLASSES, 'text-xs text-brand underline')}
-        aria-expanded={open} data-testid="engineer-list-filter-skill-years-open"
+        aria-expanded={open} aria-controls={panelId} data-testid="engineer-list-filter-skill-years-open"
         onClick={() => setOpen((current) => !current)}>
         {specified.length > 0 ? t('engineers.searchPanel.skillYearsOpenCount').replace('{count}', String(specified.length)) : t('engineers.searchPanel.skillYearsOpen')}
       </button> : null}
@@ -94,17 +98,17 @@ export function EngineerSkillsFilter({ options, initial, initialYears, label }: 
     <MultiSelect options={options} values={values} onChange={(next) => { setValues(next); changed(); }} messages={skillMultiSelectMessages(label)} testIdPrefix="engineer-list-filter-" testId="engineer-list-filter-skills" />
     {values.map((value) => <input key={value} type="hidden" name="skills" value={value} />)}
     {selected.flatMap((option) => {
-      const value = (years[option.value] ?? '').trim();
-      const number = Number(value);
-      return value === '' || !Number.isFinite(number) || number < 0 ? [] : [<input key={option.value} type="hidden" name="skillYears" value={formatEngineerSkillYears(option.value, number)} />];
+      // 🔴 API 境界が拒む値（99 超・小数 2 桁以上）を送らない（拒まれると条件がすべて消える）。
+      const number = normalizeEngineerSkillYears(years[option.value] ?? '');
+      return number === null ? [] : [<input key={option.value} type="hidden" name="skillYears" value={formatEngineerSkillYears(option.value, number)} />];
     })}
-    {open && selected.length > 0 ? <div className={cn(POPOVER_PANEL_CLASSES, 'left-auto right-0')} data-testid="engineer-list-filter-skill-years">
+    {open && selected.length > 0 ? <div ref={panelRef} id={panelId} className={cn(POPOVER_PANEL_CLASSES, 'left-auto right-0')} data-testid="engineer-list-filter-skill-years">
       <p className="m-0 px-2 pt-1 text-body font-semibold text-fg">{t('engineers.searchPanel.skillYearsTitle')}</p>
       <p className="m-0 px-2 text-xs text-fg-muted">{t('engineers.searchPanel.skillYearsHint')}</p>
       <ul className="m-0 flex max-h-72 list-none flex-col gap-1 overflow-y-auto p-0 px-2">
         {selected.map((option) => <li key={option.value} className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-body text-fg" title={option.label}>{option.label}</span>
-          <Input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="w-20" value={years[option.value] ?? ''}
+          <Input type="number" min={0} max={99} step={0.1} inputMode="decimal" className="w-20" value={years[option.value] ?? ''}
             aria-label={t('engineers.searchPanel.skillYearsInputLabel').replace('{skill}', option.label)}
             data-testid={`engineer-list-filter-skill-years-${option.value}`}
             onChange={(event) => setYear(option.value, event.target.value)}

@@ -35,10 +35,9 @@
 // 🔴 ソフト条件が 1 つも無いとき（＝ 稼働可能時期も勤務地も指定していない、または両方の
 //    チェックボックスがオン）は**適合の差が生じない**ので、`buckets` は 1 要素になり、
 //    並びは `updated_at` 降順 → `id` 降順だけになる（T-05-09 の既定順序と完全に同じ）。
-import { parseProjectKeywordGroups, type PrefectureCode } from '@ses/domain';
+import { parseEngineerSkillYears, parseProjectKeywordGroups, type PrefectureCode } from '@ses/domain';
 import { toDateOnly } from '../date-only.js';
 import type { EngineerAvailability, RemoteMode } from '../schema-value-sets.js';
-import { parseEngineerSkillYears } from '@ses/domain';
 import { freeWordOr, type FreeWordFilter } from './free-word.js';
 import { unitPriceOverlapConditions } from './unit-price-range.js';
 import type { SearchPlan, SoftCondition } from './plan.js';
