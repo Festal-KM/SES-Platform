@@ -44,7 +44,8 @@ export const availabilityOptions: readonly SelectOption[] = ENGINEER_AVAILABILIT
  */
 export const remoteModeOptions: readonly SelectOption[] = (['ONSITE_ONLY', 'PARTIAL_REMOTE', 'FULL_REMOTE'] as const satisfies readonly (typeof REMOTE_MODES)[number][]).map((value) => ({
   value,
-  label: engineerWorkStyleLabel(value, null) ?? value,
+  // ✅ 2026-12-02（宮田の指示）: 選択肢は「週○回まで出社可能」（回数は隣の欄で入れる）。
+  label: value === 'PARTIAL_REMOTE' ? t('engineers.searchPanel.partialRemote') : (engineerWorkStyleLabel(value, null) ?? value),
 }));
 
 export const prefectureOptions: readonly SelectOption[] = PREFECTURE_CODES.map((value) => ({
@@ -69,7 +70,7 @@ export const EMPTY_ENGINEER_FORM_VALUES: EngineerFormValues = {
   unitPrice: '',
   prefecture: '',
   remoteMode: '',
-  remoteDaysPerWeek: '',
+  officeDaysPerWeek: '',
   preferenceNote: '',
   contactEmail: '',
   contactPhone: '',
@@ -92,7 +93,7 @@ export function toEngineerFormValues(view: EngineerEditView): EngineerFormValues
     unitPrice: String(view.unitPriceMax ?? view.unitPriceMin ?? ''),
     prefecture: view.prefecture ?? '',
     remoteMode: view.remoteMode ?? '',
-    remoteDaysPerWeek: view.remoteDaysPerWeek == null ? '' : String(view.remoteDaysPerWeek),
+    officeDaysPerWeek: view.officeDaysPerWeek == null ? '' : String(view.officeDaysPerWeek),
     preferenceNote: view.preferenceNote ?? '',
     contactEmail: view.contactEmail ?? '',
     contactPhone: view.contactPhone ?? '',

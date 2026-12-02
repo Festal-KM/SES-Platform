@@ -1,11 +1,11 @@
 -- ✅ 2026-12-02（宮田の指示）: 自社人材管理の一覧の「所属区分」（自社プロパー / 自社フリーランス）と、
--- 希望勤務形態「週○日リモート希望」の日数を持つ。どちらも列の追加のみ（RLS のポリシーは行単位であり変わらない）。
+-- 希望勤務形態「週○回まで出社可能」の回数を持つ。どちらも列の追加のみ（RLS のポリシーは行単位であり変わらない）。
 ALTER TABLE "engineers" ADD COLUMN "employment_type" TEXT;
 ALTER TABLE "engineers" ADD CONSTRAINT "engineers_employment_type_check"
   CHECK ("employment_type" IN ('PROPER', 'FREELANCE'));
-ALTER TABLE "engineers" ADD COLUMN "remote_days_per_week" INTEGER;
-ALTER TABLE "engineers" ADD CONSTRAINT "engineers_remote_days_per_week_check"
-  CHECK ("remote_days_per_week" BETWEEN 1 AND 5);
+ALTER TABLE "engineers" ADD COLUMN "office_days_per_week" INTEGER;
+ALTER TABLE "engineers" ADD CONSTRAINT "engineers_office_days_per_week_check"
+  CHECK ("office_days_per_week" BETWEEN 1 AND 5);
 -- 既存の自社人材は「自社プロパー」とする（取引先の人材は未設定のまま）。
 -- 🔴 `app_migrator` は NOBYPASSRLS かつ `engineers` は FORCE ROW LEVEL SECURITY のため、素の UPDATE は
 --    0 行で「成功」する（HANDOFF の 2026-10-16 の事故。`20261016010000_project_status_two_values` と同じ手順）。

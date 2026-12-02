@@ -15,7 +15,7 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     availableFrom: '2026-11-01',
     location: '東京都・一部リモート可',
     residence: '東京都',
-    workStyle: '週3日リモート希望',
+    workStyle: '週3回まで出社可能',
     availability: '待機中',
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',
@@ -33,7 +33,7 @@ describe('人材のコピペ用サマリ', () => {
       `${open}${t('engineers.copy.unitPrice')}${close}600,000〜750,000 円`,
       `${open}${t('engineers.copy.availableFrom')}${close}2026-11-01`,
       `${open}${t('engineers.copy.residence')}${close}東京都`,
-      `${open}${t('engineers.copy.workStyle')}${close}週3日リモート希望`,
+      `${open}${t('engineers.copy.workStyle')}${close}週3回まで出社可能`,
     ].join('\n'));
   });
 

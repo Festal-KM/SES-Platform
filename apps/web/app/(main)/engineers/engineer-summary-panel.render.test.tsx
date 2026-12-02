@@ -20,7 +20,7 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     availableFrom: '2026-11-01',
     location: '東京都・一部リモート可',
     residence: '東京都',
-    workStyle: '週3日リモート希望',
+    workStyle: '週3回まで出社可能',
     availability: '待機中',
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',

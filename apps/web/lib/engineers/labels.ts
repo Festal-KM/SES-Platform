@@ -59,18 +59,18 @@ export function engineerOwnershipDisplay(
 }
 
 /**
- * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○日リモート希望 ＞ フルリモート希望」。
- * 値は `remote_mode`（`ONSITE_ONLY` / `PARTIAL_REMOTE` / `FULL_REMOTE`）と日数から組む。未設定は `null`。
+ * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○回まで出社可能 ＞ フルリモート希望」。
+ * 値は `remote_mode`（`ONSITE_ONLY` / `PARTIAL_REMOTE` / `FULL_REMOTE`）と出社可能な回数から組む。未設定は `null`。
  */
 export function engineerWorkStyleLabel(
   remoteMode: RemoteMode | null,
-  remoteDaysPerWeek: number | null | undefined,
+  officeDaysPerWeek: number | null | undefined,
 ): string | null {
   if (remoteMode === null) return null;
   if (remoteMode === 'ONSITE_ONLY') return t('engineers.workStyle.ONSITE_ONLY');
   if (remoteMode === 'FULL_REMOTE') return t('engineers.workStyle.FULL_REMOTE');
-  return remoteDaysPerWeek
-    ? t('engineers.workStyle.PARTIAL_REMOTE_DAYS').replace('{days}', String(remoteDaysPerWeek))
+  return officeDaysPerWeek
+    ? t('engineers.workStyle.PARTIAL_REMOTE_DAYS').replace('{days}', String(officeDaysPerWeek))
     : t('engineers.workStyle.PARTIAL_REMOTE');
 }
 

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../api/errors';
-import { employmentTypeForCreate, employmentTypeForUpdate, remoteDaysToStore } from './work-style-rules';
+import { employmentTypeForCreate, employmentTypeForUpdate, officeDaysToStore } from './work-style-rules';
 
 const PARTNER = '01930000-0000-7000-8000-0000000000p1';
 
-describe('remoteDaysToStore（週○日リモート希望の日数）', () => {
-  it('週○日リモート希望のときだけ日数を保存する', () => {
-    expect(remoteDaysToStore('PARTIAL_REMOTE', 3)).toBe(3);
-    expect(remoteDaysToStore('PARTIAL_REMOTE', undefined)).toBeNull();
+describe('officeDaysToStore（週○回まで出社可能の回数）', () => {
+  it('週○回まで出社可能のときだけ回数を保存する', () => {
+    expect(officeDaysToStore('PARTIAL_REMOTE', 3)).toBe(3);
+    expect(officeDaysToStore('PARTIAL_REMOTE', undefined)).toBeNull();
   });
-  it.each(['ONSITE_ONLY', 'FULL_REMOTE', null])('🔴 %s では日数を送っても保存しない', (mode) => {
-    expect(remoteDaysToStore(mode, 3)).toBeNull();
+  it.each(['ONSITE_ONLY', 'FULL_REMOTE', null])('🔴 %s では回数を送っても保存しない', (mode) => {
+    expect(officeDaysToStore(mode, 3)).toBeNull();
   });
 });
 

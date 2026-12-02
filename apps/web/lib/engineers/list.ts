@@ -93,7 +93,7 @@ export type OwnEngineerView = {
   /** ✅ 2026-12-02: 一覧の「所属区分」「在住」「希望勤務形態」の列の値。 */
   readonly employmentType?: EngineerEmploymentType | null;
   readonly residencePrefecture?: PrefectureCode | null;
-  readonly remoteDaysPerWeek?: number | null;
+  readonly officeDaysPerWeek?: number | null;
   /**
    * 🔴 **JST の暦日に丸めた更新日**（`docs/04` `U-06` / §S-005 の並び順の説明）。
    *    生の `updated_at`（時刻つき）を返さないのは、①画面が使わない精度であり
@@ -134,7 +134,7 @@ export const ENGINEER_LIST_SELECT = {
   remoteMode: true,
   employmentType: true,
   residencePrefecture: true,
-  remoteDaysPerWeek: true,
+  officeDaysPerWeek: true,
   updatedAt: true,
 } as const;
 
@@ -150,7 +150,7 @@ export type EngineerListRow = {
   readonly remoteMode: string | null;
   readonly employmentType?: string | null;
   readonly residencePrefecture?: string | null;
-  readonly remoteDaysPerWeek?: number | null;
+  readonly officeDaysPerWeek?: number | null;
   readonly updatedAt: Date;
 };
 
@@ -231,7 +231,7 @@ export function toOwnEngineerView(
     remoteMode: row.remoteMode as RemoteMode | null,
     employmentType: (row.employmentType ?? null) as EngineerEmploymentType | null,
     residencePrefecture: (row.residencePrefecture ?? null) as PrefectureCode | null,
-    remoteDaysPerWeek: row.remoteDaysPerWeek ?? null,
+    officeDaysPerWeek: row.officeDaysPerWeek ?? null,
     // 🔴 `updated_at` は `timestamptz`。**JST の暦日**に丸める（`toIsoDay` を使わない）。
     updatedOn: toJstIsoDay(row.updatedAt),
   };

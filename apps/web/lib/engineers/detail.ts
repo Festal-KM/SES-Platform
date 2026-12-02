@@ -221,7 +221,7 @@ export function engineerBasicRows(
     {
       key: 'remoteMode',
       label: t('engineers.workStyle.label'),
-      value: engineerWorkStyleLabel(view.remoteMode, view.remoteDaysPerWeek) ?? none(),
+      value: engineerWorkStyleLabel(view.remoteMode, view.officeDaysPerWeek) ?? none(),
     },
     {
       key: 'preferenceNote',

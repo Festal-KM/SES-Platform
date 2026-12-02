@@ -121,7 +121,7 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'newSkillLabels',
         'preferenceNote',
         'prefecture',
-        'remoteDaysPerWeek', // ✅ 2026-12-02: 週○日リモート希望の日数
+        'officeDaysPerWeek', // ✅ 2026-12-02: 週○回まで出社可能の回数
         'remoteMode',
         'residencePrefecture',
         'skills',

@@ -42,9 +42,9 @@ export const ENGINEER_EMPLOYMENT_TYPES = ['PROPER', 'FREELANCE'] as const;
 
 export type EngineerEmploymentType = (typeof ENGINEER_EMPLOYMENT_TYPES)[number];
 
-/** ✅ 2026-12-02: 「週○日リモート希望」の日数の範囲（`engineers.remote_days_per_week` の CHECK と同じ）。 */
-export const REMOTE_DAYS_PER_WEEK_MIN = 1;
-export const REMOTE_DAYS_PER_WEEK_MAX = 5;
+/** ✅ 2026-12-02: 「週○回まで出社可能」の回数の範囲（`engineers.office_days_per_week` の CHECK と同じ）。 */
+export const OFFICE_DAYS_PER_WEEK_MIN = 1;
+export const OFFICE_DAYS_PER_WEEK_MAX = 5;
 
 /**
  * docs/05 §3.4 `ScanStatus`（TEXT + CHECK）。`skill_sheets.scan_status` / `file_scan_results.status`

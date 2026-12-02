@@ -33,8 +33,8 @@ import {
   ENGINEER_SKILL_MODES,
   REMOTE_MODES,
   ENGINEER_EMPLOYMENT_TYPES,
-  REMOTE_DAYS_PER_WEEK_MIN,
-  REMOTE_DAYS_PER_WEEK_MAX,
+  OFFICE_DAYS_PER_WEEK_MIN,
+  OFFICE_DAYS_PER_WEEK_MAX,
 } from '@ses/db';
 import { PREFECTURE_CODES, YEAR_MONTH_PATTERN, PROJECT_UTILIZATION_BANDS, floorExperienceYears, parseProjectKeywordGroups } from '@ses/domain';
 import { assertNoIsolationKeys, type AssertNoIsolationKeys } from '../api/isolation-keys';
@@ -123,8 +123,8 @@ const engineerFields = {
   remoteMode: z.enum(REMOTE_MODES).nullable(),
   /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
   employmentType: z.enum(ENGINEER_EMPLOYMENT_TYPES).nullable(),
-  /** ✅ 2026-12-02: 「週○日リモート希望」の日数（`remoteMode = PARTIAL_REMOTE` のときだけ保存する。`service.ts`）。 */
-  remoteDaysPerWeek: z.number().int().min(REMOTE_DAYS_PER_WEEK_MIN).max(REMOTE_DAYS_PER_WEEK_MAX).nullable(),
+  /** ✅ 2026-12-02: 「週○回まで出社可能」の回数（週あたりの出社上限）（`remoteMode = PARTIAL_REMOTE` のときだけ保存する。`service.ts`）。 */
+  officeDaysPerWeek: z.number().int().min(OFFICE_DAYS_PER_WEEK_MIN).max(OFFICE_DAYS_PER_WEEK_MAX).nullable(),
   /** 🔴 `BR-52`: 希望条件の自由記述。**営業判断に不要な情報の置き場所にしない**（画面で明示する）。 */
   preferenceNote: z.string().trim().max(PREFERENCE_NOTE_MAX_LENGTH).nullable(),
   contactEmail: z
@@ -168,7 +168,7 @@ export const createEngineerBodySchema = z.object({
   prefecture: engineerFields.prefecture.default(null),
   remoteMode: engineerFields.remoteMode.default(null),
   employmentType: engineerFields.employmentType.optional(),
-  remoteDaysPerWeek: engineerFields.remoteDaysPerWeek.optional(),
+  officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.default(null),
   contactEmail: engineerFields.contactEmail.default(null),
   contactPhone: engineerFields.contactPhone.default(null),
@@ -200,7 +200,7 @@ export const updateEngineerBodySchema = z.object({
   prefecture: engineerFields.prefecture.optional(),
   remoteMode: engineerFields.remoteMode.optional(),
   employmentType: engineerFields.employmentType.optional(),
-  remoteDaysPerWeek: engineerFields.remoteDaysPerWeek.optional(),
+  officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.optional(),
   contactEmail: engineerFields.contactEmail.optional(),
   contactPhone: engineerFields.contactPhone.optional(),

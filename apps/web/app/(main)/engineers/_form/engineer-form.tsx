@@ -149,8 +149,8 @@ export type EngineerFormValues = {
   readonly unitPrice: string;
   readonly prefecture: string;
   readonly remoteMode: string;
-  /** ✅ 2026-12-02: 「週○日リモート希望」の日数（`remoteMode = PARTIAL_REMOTE` のときだけ送る）。 */
-  readonly remoteDaysPerWeek?: string;
+  /** ✅ 2026-12-02: 「週○回まで出社可能」の回数（`remoteMode = PARTIAL_REMOTE` のときだけ送る）。 */
+  readonly officeDaysPerWeek?: string;
   readonly preferenceNote: string;
   readonly contactEmail: string;
   readonly contactPhone: string;
@@ -376,7 +376,7 @@ function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
     unitPriceMax: numberOrNull(values.unitPrice),
     prefecture: emptyToNull(values.prefecture),
     remoteMode: emptyToNull(values.remoteMode),
-    remoteDaysPerWeek: values.remoteMode === 'PARTIAL_REMOTE' ? numberOrNull(values.remoteDaysPerWeek ?? '') : null,
+    officeDaysPerWeek: values.remoteMode === 'PARTIAL_REMOTE' ? numberOrNull(values.officeDaysPerWeek ?? '') : null,
     preferenceNote: emptyToNull(values.preferenceNote),
     contactEmail: emptyToNull(values.contactEmail),
     contactPhone: emptyToNull(values.contactPhone),
@@ -1418,10 +1418,10 @@ export function EngineerForm({
             ))}
           </Select>
         </Field>
-        {values.remoteMode === 'PARTIAL_REMOTE' ? <Field className="mb-4" label={t('engineers.remoteDays.label')}>
-          <Input name="remoteDaysPerWeek" type="number" inputMode="numeric" min={1} max={5} step={1}
-            value={values.remoteDaysPerWeek ?? ''} onChange={(event) => update({ remoteDaysPerWeek: event.target.value })}
-            disabled={phase === 'submitting'} data-testid="engineer-remote-days" />
+        {values.remoteMode === 'PARTIAL_REMOTE' ? <Field className="mb-4" label={t('engineers.officeDays.label')}>
+          <Input name="officeDaysPerWeek" type="number" inputMode="numeric" min={1} max={5} step={1}
+            value={values.officeDaysPerWeek ?? ''} onChange={(event) => update({ officeDaysPerWeek: event.target.value })}
+            disabled={phase === 'submitting'} data-testid="engineer-office-days" />
         </Field> : null}
         <Field className="mb-4" label={messages.preferenceNoteLabel}>
           {/* ⚠️ `Textarea` は `field-sizing-content` を持つため、`rows` は**初期値ではなく

@@ -138,12 +138,12 @@ describe('engineerListRow（1 行分の表示値）', () => {
     );
   });
 
-  it('✅ 自社人材の所属区分は「自社プロパー」「自社フリーランス」、希望勤務形態は日数を添える', () => {
+  it('✅ 自社人材の所属区分は「自社プロパー」「自社フリーランス」、希望勤務形態は出社可能な回数を添える', () => {
     expect(engineerListRow(view({ ownership: 'HOST', employmentType: 'PROPER' })).ownership).toBe('自社プロパー');
     expect(engineerListRow(view({ ownership: 'HOST', employmentType: 'FREELANCE' })).ownership).toBe('自社フリーランス');
     expect(engineerListRow(view({ ownership: 'PARTNER', employmentType: 'PROPER' })).ownership).toBe(t('engineers.ownership.partner'));
     expect(engineerListRow(view({ remoteMode: 'ONSITE_ONLY' })).workStyle).toBe('常駐可');
-    expect(engineerListRow(view({ remoteMode: 'PARTIAL_REMOTE', remoteDaysPerWeek: 3 })).workStyle).toBe('週3日リモート希望');
+    expect(engineerListRow(view({ remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: 3 })).workStyle).toBe('週3回まで出社可能');
     expect(engineerListRow(view({ remoteMode: 'FULL_REMOTE' })).workStyle).toBe('フルリモート希望');
     expect(engineerListRow(view({ residencePrefecture: '13' })).residence).toBe(t('prefecture.13'));
     expect(engineerListRow(view({ unitPriceMin: 650000, unitPriceMax: 650000 })).unitPrice).toBe(`650,000 ${t('engineers.unitPrice.unit')}`);

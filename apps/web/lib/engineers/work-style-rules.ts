@@ -1,11 +1,11 @@
 // apps/web/lib/engineers/work-style-rules.ts
-// ✅ 2026-12-02（宮田の指示）: 所属区分（自社プロパー / 自社フリーランス）と「週○日リモート希望」の日数の
+// ✅ 2026-12-02（宮田の指示）: 所属区分（自社プロパー / 自社フリーランス）と「週○回まで出社可能」の回数の
 // 保存規則。🔴 画面だけで守らず、サービス（API）がここを通す（コードレビューの指摘）。純粋関数のみ。
 import type { EngineerEmploymentType } from '@ses/db';
 import { ValidationError } from '../api/errors';
 
-/** 🔴 日数は勤務形態が「週○日リモート希望」（`PARTIAL_REMOTE`）のときだけ保存する。それ以外は `null`。 */
-export function remoteDaysToStore(remoteMode: string | null, days: number | null | undefined): number | null {
+/** 🔴 回数は勤務形態が「週○回まで出社可能」（`PARTIAL_REMOTE`）のときだけ保存する。それ以外は `null`。 */
+export function officeDaysToStore(remoteMode: string | null, days: number | null | undefined): number | null {
   return remoteMode === 'PARTIAL_REMOTE' ? (days ?? null) : null;
 }
 

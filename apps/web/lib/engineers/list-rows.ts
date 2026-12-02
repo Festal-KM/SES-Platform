@@ -82,7 +82,7 @@ export type EngineerListRowView = {
   readonly location: string;
   /** ✅ 2026-12-02: 在住（都道府県）。一覧では希望勤務形態と別の列。 */
   readonly residence: string;
-  /** ✅ 2026-12-02: 希望勤務形態（常駐可 / 週○日リモート希望 / フルリモート希望）。 */
+  /** ✅ 2026-12-02: 希望勤務形態（常駐可 / 週○回まで出社可能 / フルリモート希望）。 */
   readonly workStyle: string;
   readonly availability: string;
   /**
@@ -128,7 +128,7 @@ export function engineerListRow(view: OwnEngineerView): EngineerListRowView {
     availableFrom: view.availableFrom ?? none(),
     location: formatLocation(view.prefecture, view.remoteMode),
     residence: view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : none(),
-    workStyle: engineerWorkStyleLabel(view.remoteMode, view.remoteDaysPerWeek) ?? none(),
+    workStyle: engineerWorkStyleLabel(view.remoteMode, view.officeDaysPerWeek) ?? none(),
     availability: t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[view.availability]),
     availabilityState: view.availability,
     updatedOn: view.updatedOn,

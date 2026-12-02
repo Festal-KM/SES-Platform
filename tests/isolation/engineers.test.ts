@@ -982,7 +982,7 @@ describe('🔴 一覧の応答（docs/05 §6.4 #15 / §4.8）', () => {
       'ownership',
       'prefecture',
       'primarySkills',
-      'remoteDaysPerWeek', // ✅ 2026-12-02: 週○日リモート希望の日数
+      'officeDaysPerWeek', // ✅ 2026-12-02: 週○日リモート希望の日数
       'remoteMode',
       'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
       'unitPriceMax',
@@ -1416,7 +1416,7 @@ describe('🔴 F-009: エンジニアの複合検索と決定的順序（T-06-04
         'ownership',
         'prefecture',
         'primarySkills',
-        'remoteDaysPerWeek', // ✅ 2026-12-02: 週○日リモート希望の日数
+        'officeDaysPerWeek', // ✅ 2026-12-02: 週○日リモート希望の日数
         'remoteMode',
         'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
         'unitPriceMax',
