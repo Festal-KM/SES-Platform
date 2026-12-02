@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatEngineerSkillYears, normalizeEngineerSkillYears, parseEngineerSkillYears } from './engineer-skill-years.js';
+import { floorExperienceYears, formatEngineerSkillYears, normalizeEngineerSkillYears, parseEngineerSkillYears } from './engineer-skill-years.js';
 
 const A = '01930000-0000-7000-8000-00000000000a';
 const B = '01930000-0000-7000-8000-00000000000b';
 
 describe('スキルごとの経験年数', () => {
   it('組み立てた値を読み戻せる', () => {
-    expect([...parseEngineerSkillYears([formatEngineerSkillYears(A, 2.5)], [A])]).toEqual([[A, 2.5]]);
+    expect([...parseEngineerSkillYears([formatEngineerSkillYears(A, 2)], [A])]).toEqual([[A, 2]]);
+    // 古い URL の端数は切り捨てて読む。
+    expect(parseEngineerSkillYears([`${A}:2.5`], [A]).get(A)).toBe(2);
   });
 
   it('🔴 選ばれていないスキル・崩れた値・負の値・空の年数は捨てる', () => {
@@ -19,10 +21,17 @@ describe('スキルごとの経験年数', () => {
 });
 
 describe('画面の入力値の正規化', () => {
-  it('小数 1 桁に丸め、空欄・負・99 超・数でない値は載せない', () => {
-    expect(normalizeEngineerSkillYears('2.25')).toBe(2.3);
+  it('1 年単位に切り捨て、空欄・負・99 超・数でない値は載せない', () => {
+    expect(normalizeEngineerSkillYears('2.9')).toBe(2);
+    expect(normalizeEngineerSkillYears('0.5')).toBe(0);
     expect(normalizeEngineerSkillYears(' 3 ')).toBe(3);
     expect(normalizeEngineerSkillYears('99')).toBe(99);
     for (const raw of ['', '-1', '100', 'abc']) expect(normalizeEngineerSkillYears(raw)).toBeNull();
+  });
+});
+
+describe('経験年数の丸め（1 年単位・切り捨て）', () => {
+  it.each([[0.5, 0], [1, 1], [2.5, 2], [2.99, 2], [10, 10]])('%s 年 → %s 年', (input, expected) => {
+    expect(floorExperienceYears(input)).toBe(expected);
   });
 });

@@ -233,3 +233,11 @@ describe('🔴 カテゴリは複数選択・OR で、古い URL も読める', 
     expect(projectListQuerySchema.safeParse({ category: 'UNKNOWN' }).success).toBe(false);
   });
 });
+
+describe('要件の経験年数は 1 年単位（端数は切り捨て。2026-12-02）', () => {
+  it('切り捨てて受け取り、未指定（null）はそのまま', () => {
+    const base = { kind: 'MUST', skillId: null, freeText: '設計' } as const;
+    expect(projectRequirementInputSchema.parse({ ...base, requiredYears: 3.7 }).requiredYears).toBe(3);
+    expect(projectRequirementInputSchema.parse({ ...base, requiredYears: null }).requiredYears).toBeNull();
+  });
+});

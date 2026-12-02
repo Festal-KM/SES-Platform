@@ -36,7 +36,7 @@ import {
   REMOTE_MODES,
   REQUIREMENT_KINDS,
 } from '@ses/db';
-import { PROJECT_DEVELOPMENT_PHASES, PROJECT_DEVELOPMENT_METHODS, PROJECT_UTILIZATION_BANDS, parseProjectKeywordGroups } from '@ses/domain';
+import { PROJECT_DEVELOPMENT_PHASES, PROJECT_DEVELOPMENT_METHODS, PROJECT_UTILIZATION_BANDS, parseProjectKeywordGroups, floorExperienceYears } from '@ses/domain';
 import { PREFECTURE_CODES } from '@ses/domain';
 import { assertNoIsolationKeys, type AssertNoIsolationKeys } from '../api/isolation-keys';
 import { idCursorPageQuerySchema } from '../api/pagination';
@@ -96,7 +96,8 @@ export const projectRequirementInputSchema = z.object({
   kind: z.enum(REQUIREMENT_KINDS),
   skillId: z.uuid().nullable(),
   freeText: z.string().trim().min(1).max(REQUIREMENT_FREE_TEXT_MAX_LENGTH).nullable(),
-  requiredYears: z.number().min(0).max(YEARS_MAX).nullable(),
+  /** ✅ 2026-12-02: 1 年単位（端数は切り捨て。`floorExperienceYears`）。 */
+  requiredYears: z.number().min(0).max(YEARS_MAX).transform(floorExperienceYears).nullable(),
 });
 
 export type ProjectRequirementInput = z.infer<typeof projectRequirementInputSchema>;

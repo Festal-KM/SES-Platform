@@ -83,7 +83,8 @@ describe("カードの差分保存", () => {
           kind: "NICE",
           skillId: "java",
           freeText: "設計経験",
-          requiredYears: 2.5,
+          // ✅ 2026-12-02: 経験年数は 1 年単位（端数は切り捨て）。
+          requiredYears: 2,
         },
       ],
     });

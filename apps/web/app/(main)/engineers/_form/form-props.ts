@@ -8,7 +8,7 @@
 // 🔴 文言は `packages/i18n` の 1 か所から引く（`CLAUDE.md` §3.5）。2 ページに書き写さない
 //    —— 書き写すと、新規と編集で文言がずれる。
 import { ENGINEER_AVAILABILITIES, REMOTE_MODES } from '@ses/db';
-import { PREFECTURE_CODES } from '@ses/domain';
+import { PREFECTURE_CODES, floorExperienceYears } from '@ses/domain';
 import { t } from '@ses/i18n';
 import {
   ENGINEER_AVAILABILITY_MESSAGE_KEYS,
@@ -92,7 +92,7 @@ export function toEngineerFormValues(view: EngineerEditView): EngineerFormValues
     skills: view.skills.map((skill) => ({
       skillId: skill.skillId,
       name: skill.name,
-      yearsOfExperience: String(skill.yearsOfExperience),
+      yearsOfExperience: String(floorExperienceYears(skill.yearsOfExperience)),
       level: skill.level === null ? '' : String(skill.level),
     })),
     // 🔴 起票済みの新語候補はここに載せない（採否は `S-009` の仕事であり、

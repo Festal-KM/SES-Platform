@@ -14,7 +14,7 @@ import {
   REMOTE_MODES,
   REQUIREMENT_KINDS,
 } from '@ses/db';
-import { PREFECTURE_CODES } from '@ses/domain';
+import { PREFECTURE_CODES, floorExperienceYears } from '@ses/domain';
 import { t } from '@ses/i18n';
 // 🔴 都道府県は機能に属さない共通語彙（`lib/format/prefectures.ts`）。
 //    エンジニアの labels から import しない（機能モジュール間の依存を作らない）。
@@ -162,7 +162,7 @@ export function toProjectFormValues(view: ProjectEditView): ProjectFormValues {
       skillId: requirement.skillId ?? '',
       skillName: requirement.skillName ?? '',
       freeText: requirement.freeText ?? '',
-      requiredYears: requirement.requiredYears === null ? '' : String(requirement.requiredYears),
+      requiredYears: requirement.requiredYears === null ? '' : String(floorExperienceYears(requirement.requiredYears)),
     })),
   };
 }

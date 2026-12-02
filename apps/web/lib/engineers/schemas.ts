@@ -33,7 +33,7 @@ import {
   ENGINEER_SKILL_MODES,
   REMOTE_MODES,
 } from '@ses/db';
-import { PREFECTURE_CODES, YEAR_MONTH_PATTERN, PROJECT_UTILIZATION_BANDS, parseProjectKeywordGroups } from '@ses/domain';
+import { PREFECTURE_CODES, YEAR_MONTH_PATTERN, PROJECT_UTILIZATION_BANDS, floorExperienceYears, parseProjectKeywordGroups } from '@ses/domain';
 import { assertNoIsolationKeys, type AssertNoIsolationKeys } from '../api/isolation-keys';
 import { idCursorPageQuerySchema } from '../api/pagination';
 import { checkboxFilter, optionalFilter, optionalListFilter } from '../api/query-filters';
@@ -64,7 +64,8 @@ const CONTACT_PHONE_PATTERN = /^[0-9+\-()\s]+$/;
  */
 export const engineerSkillInputSchema = z.object({
   skillId: z.uuid(),
-  yearsOfExperience: z.number().min(0).max(YEARS_MAX),
+  /** ✅ 2026-12-02: 1 年単位（端数は切り捨て。`floorExperienceYears`）。 */
+  yearsOfExperience: z.number().min(0).max(YEARS_MAX).transform(floorExperienceYears),
   /** 1..5。`null` = 未設定（`docs/04` §S-007 のレベル列は任意）。 */
   level: z.number().int().min(1).max(5).nullable(),
 });
@@ -266,7 +267,7 @@ export const engineerSearchCriteriaFields = {
    *    集約の定義もこれに揃える）。`skills` を指定した場合は**そのスキルの経験年数**を見る
    *    （評価の詳細は `@ses/db` の `search/engineers.ts`）。
    */
-  yearsMin: optionalFilter(z.coerce.number().min(0).max(YEARS_MAX)),
+  yearsMin: optionalFilter(z.coerce.number().min(0).max(YEARS_MAX).transform(floorExperienceYears)),
   /** 単価レンジ（月額・円）。🔴 台帳のレンジとの**重なり**で判定する（`search.ts`）。 */
   priceMin: optionalFilter(z.coerce.number().int().min(0).max(UNIT_PRICE_MAX)),
   priceMax: optionalFilter(z.coerce.number().int().min(0).max(UNIT_PRICE_MAX)),

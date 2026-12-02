@@ -497,7 +497,7 @@ export function EngineerLedgerScreen({
                         type="number"
                         name="yearsMin"
                         min={0}
-                        step={0.5}
+                        step={1}
                         defaultValue={filters.yearsMin}
                         data-testid="engineer-list-filter-years-min"
                       />
@@ -561,7 +561,7 @@ export function EngineerLedgerScreen({
                         ))}
                       </Select>
                     </Field> }
-                    <Field label={messages.searchAvailableBy}>
+                    <Field labelClassName={searchScope ? "text-xs text-fg-muted" : undefined} label={messages.searchAvailableBy}>
                       <Input
                         type="date"
                         name="availableBy"
@@ -572,7 +572,7 @@ export function EngineerLedgerScreen({
                     </div>
                     <EngineerDetailSection enabled={Boolean(searchScope)} initialQ={filters.q} initialGroups={filters.keywordGroups ?? ''}>
                     <div className={cn(searchScope ? 'grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4' : 'contents')}>
-                    {searchScope ? <Field label={messages.searchPrefecture}>
+                    {searchScope ? <Field labelClassName="text-xs text-fg-muted" label={messages.searchPrefecture}>
                       <Select
                         name="prefecture"
                         defaultValue={filters.prefecture}
@@ -585,7 +585,7 @@ export function EngineerLedgerScreen({
                         ))}
                       </Select>
                     </Field> : null}
-                    {searchScope ? <Field as="div" className="sm:col-span-2" label={t('projects.search.utilization')}>
+                    {searchScope ? <Field as="div" className="sm:col-span-2" labelClassName="text-xs text-fg-muted" label={t('projects.search.utilization')}>
                       <EngineerUtilizationFilter initial={filters.utilizationBand ?? ''} />
                     </Field> : null}
                     {!searchScope ? <Field className="sm:col-span-2 xl:col-span-4 lg:col-span-3" label={messages.searchQ}>

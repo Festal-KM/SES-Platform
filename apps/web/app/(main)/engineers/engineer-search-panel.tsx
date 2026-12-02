@@ -86,10 +86,10 @@ export function EngineerSkillsFilter({ options, initial, initialYears, label }: 
   }, [open]);
 
   const setYear = (skillId: string, value: string) => { setYears((current) => ({ ...current, [skillId]: value })); changed(); };
-  return <div ref={rootRef} className="relative flex flex-col gap-1" data-testid="engineer-list-filter-skills-field">
+  return <div ref={rootRef} className="relative flex flex-col gap-3" data-testid="engineer-list-filter-skills-field">
     <div className="flex items-center justify-between gap-2">
-      <FieldLabel>{label}</FieldLabel>
-      {selected.length > 0 ? <button ref={linkRef} type="button" className={cn(SECONDARY_LINK_CLASSES, FOCUS_RING_CLASSES, 'text-xs text-brand underline')}
+      <FieldLabel className="text-xs text-fg-muted">{label}</FieldLabel>
+      {selected.length > 0 ? <button ref={linkRef} type="button" className={cn(SECONDARY_LINK_CLASSES, FOCUS_RING_CLASSES, 'text-xs leading-snug text-brand underline')}
         aria-expanded={open} aria-controls={panelId} data-testid="engineer-list-filter-skill-years-open"
         onClick={() => setOpen((current) => !current)}>
         {specified.length > 0 ? t('engineers.searchPanel.skillYearsOpenCount').replace('{count}', String(specified.length)) : t('engineers.searchPanel.skillYearsOpen')}
@@ -108,7 +108,7 @@ export function EngineerSkillsFilter({ options, initial, initialYears, label }: 
       <ul className="m-0 flex max-h-72 list-none flex-col gap-1 overflow-y-auto p-0 px-2">
         {selected.map((option) => <li key={option.value} className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-body text-fg" title={option.label}>{option.label}</span>
-          <Input type="number" min={0} max={99} step={0.1} inputMode="decimal" className="w-20" value={years[option.value] ?? ''}
+          <Input type="number" min={0} max={99} step={1} inputMode="numeric" className="w-20" value={years[option.value] ?? ''}
             aria-label={t('engineers.searchPanel.skillYearsInputLabel').replace('{skill}', option.label)}
             data-testid={`engineer-list-filter-skill-years-${option.value}`}
             onChange={(event) => setYear(option.value, event.target.value)}
@@ -141,7 +141,9 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
 }) {
   const router = useRouter();
   const [tab, setTab] = useState('SEARCH');
-  const [expanded, setExpanded] = useState(true);
+  // ✅ 2026-12-02（宮田の指示）: 画面を開いたときは閉じた状態から始める（条件は下のチップで見える）。
+  //    検索・行の選択など同じ画面内の遷移では開閉の状態を保つ（部品が作り直されないため）。
+  const [expanded, setExpanded] = useState(false);
   const [items, setItems] = useState<readonly SavedSearch[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogKind, setDialogKind] = useState<'SAVE' | 'RENAME' | 'OVERWRITE' | 'REMOVE'>('SAVE');

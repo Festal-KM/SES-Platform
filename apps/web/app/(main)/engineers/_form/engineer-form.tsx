@@ -83,7 +83,7 @@ import {
   Textarea,
   cn,
 } from '@ses/ui';
-import { YEAR_MONTH_PATTERN } from '@ses/domain';
+import { YEAR_MONTH_PATTERN, floorExperienceYears } from '@ses/domain';
 // 🔴 ステッパーの状態は純関数（`lib/engineers/registration-steps.ts`）。画面は結果を描くだけである。
 import {
   canImportDocuments,
@@ -373,7 +373,8 @@ function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
     contactPhone: emptyToNull(values.contactPhone),
     skills: values.skills.map((skill) => ({
       skillId: skill.skillId,
-      yearsOfExperience: numberOrNull(skill.yearsOfExperience) ?? 0,
+      // ✅ 2026-12-02: 経験年数は 1 年単位（端数は切り捨て）。
+      yearsOfExperience: floorExperienceYears(numberOrNull(skill.yearsOfExperience) ?? 0),
       level: skill.level === '' ? null : Number(skill.level),
     })),
     newSkillLabels: [...values.newSkillLabels],
@@ -979,9 +980,9 @@ export function EngineerForm({
           <Field width="auto" label={messages.skillColumnYears}>
             <Input
               type="number"
-              inputMode="decimal"
+              inputMode="numeric"
               min={0}
-              step={0.5}
+              step={1}
               value={skillDraftYears}
               onChange={(event) => setSkillDraftYears(event.target.value)}
               disabled={phase === 'submitting'}
@@ -1027,9 +1028,9 @@ export function EngineerForm({
                   <TableCell>
                     <Input
                       type="number"
-                      inputMode="decimal"
+                      inputMode="numeric"
                       min={0}
-                      step={0.5}
+                      step={1}
                       value={skill.yearsOfExperience}
                       onChange={(event) =>
                         updateSkill(skill.skillId, { yearsOfExperience: event.target.value })

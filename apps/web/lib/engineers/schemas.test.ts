@@ -342,7 +342,7 @@ describe('engineerListQuerySchema（#15 の検索条件）', () => {
       priceMin: '600000',
       priceMax: '800000',
     });
-    expect(parsed.yearsMin).toBe(5.5);
+    expect(parsed.yearsMin).toBe(5); // ✅ 2026-12-02: 経験年数は 1 年単位（端数は切り捨て）。
     expect(parsed.priceMin).toBe(600_000);
     expect(parsed.priceMax).toBe(800_000);
   });
@@ -457,5 +457,12 @@ describe('engineerSkillYearsFilter（スキルごとの経験年数。2026-12-02
 
   it('21 件以上は拒む', () => {
     expect(engineerSkillYearsFilter.safeParse(Array.from({ length: 21 }, () => `${SKILL}:1`)).success).toBe(false);
+  });
+});
+
+describe('経験年数は 1 年単位（端数は切り捨て。2026-12-02）', () => {
+  it('スキルの経験年数を切り捨てて受け取る', () => {
+    expect(engineerSkillInputSchema.parse({ skillId: '01930000-0000-7000-8000-0000000000a1', yearsOfExperience: 2.9, level: null }).yearsOfExperience).toBe(2);
+    expect(engineerSkillInputSchema.parse({ skillId: '01930000-0000-7000-8000-0000000000a1', yearsOfExperience: 0.5, level: null }).yearsOfExperience).toBe(0);
   });
 });
