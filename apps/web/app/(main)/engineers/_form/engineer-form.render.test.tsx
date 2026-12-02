@@ -597,10 +597,20 @@ describe('🔴 枠を変えても項目は 1 つも増えていない / 減っ�
     'prefecture',
     'remoteMode',
     'preferenceNote',
+    'publicMemo', // ✅ 2026-12-02
+    'internalMemo', // ✅ 2026-12-02
     'contactEmail',
     'contactPhone',
   ])('`name="%s"` の入力欄が在る', (name) => {
     expect(render()).toContain(`name="${name}"`);
+  });
+
+  it('✅ 2026-12-02: 公開メモ・内部メモは説明（社外に出る / 出ない）と新しい testid を持つ', () => {
+    const html = render();
+    expect(html).toContain('data-testid="engineer-public-memo"');
+    expect(html).toContain('data-testid="engineer-internal-memo"');
+    expect(html).toContain('提案先など社外に伝えてよい内容を書きます。');
+    expect(html).toContain('社内だけのメモです。社外に出る画面・文面には載りません。');
   });
 
   it('🔴 ワイヤーフレームの ステータス / 担当者 / 区分 / 並行状況 を作らない（DB に列が無い）', () => {

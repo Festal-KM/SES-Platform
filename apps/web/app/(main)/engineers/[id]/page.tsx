@@ -303,7 +303,7 @@ export default async function EngineerDetailPage({
               {basicRows.map((row) => (
                 <div key={row.key} className="flex gap-3 border-b border-border py-2 last:border-b-0">
                   <dt className="w-32 shrink-0 text-fg-muted">{row.label}</dt>
-                  <dd className="m-0 min-w-0 text-fg" data-testid={`engineer-detail-basic-${row.key}`}>
+                  <dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-fg" data-testid={`engineer-detail-basic-${row.key}`}>
                     {row.value}
                   </dd>
                 </div>

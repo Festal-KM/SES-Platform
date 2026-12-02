@@ -473,6 +473,8 @@ const GATE_PROBE_DENIED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'availability',
     'available_from',
     'preference_note',
+    'public_memo', // ✅ 2026-12-02
+    'internal_memo', // ✅ 2026-12-02
     'retention_expires_at',
     'pii_purged_at',
   ],

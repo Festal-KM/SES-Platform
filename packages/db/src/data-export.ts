@@ -322,6 +322,8 @@ export async function readClosingReturnDataset(ctx: SystemTenantCtx): Promise<Cl
         city: r.city,
         remoteMode: r.remoteMode,
         preferenceNote: r.preferenceNote,
+        publicMemo: r.publicMemo,
+        internalMemo: r.internalMemo,
         contactEmail: r.contactEmail,
         contactPhone: r.contactPhone,
         birthDate: isoDate(r.birthDate),

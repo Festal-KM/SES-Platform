@@ -30,6 +30,8 @@ describe('engineerShareSearchWhere（S-015 の検索条件 → 述語）', () =>
     // `#15` が見る希望条件も、画面が出さない PII も対象にしない。
     for (const column of [
       'preferenceNote',
+      'publicMemo',
+      'internalMemo',
       'contactEmail',
       'contactPhone',
       'birthDate',

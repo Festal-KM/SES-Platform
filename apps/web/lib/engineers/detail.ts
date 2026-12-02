@@ -228,5 +228,8 @@ export function engineerBasicRows(
       label: t('engineers.preferenceNote.label'),
       value: view.preferenceNote === null || view.preferenceNote === '' ? none() : view.preferenceNote,
     },
+    // ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。改行は画面が保つ（`whitespace-pre-wrap`）。
+    { key: 'publicMemo', label: t('engineers.publicMemo.label'), value: view.publicMemo ? view.publicMemo : none() },
+    { key: 'internalMemo', label: t('engineers.internalMemo.label'), value: view.internalMemo ? view.internalMemo : none() },
   ];
 }

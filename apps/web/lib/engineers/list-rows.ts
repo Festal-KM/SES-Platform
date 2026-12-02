@@ -7,7 +7,7 @@
 //    ここは **I/O を持たない純粋関数だけ**で、`@ses/db` にも Prisma にも触れない。
 // 🔴 文言は `packages/i18n` が唯一の出所（`CLAUDE.md` §3.5）。本ファイルは**日本語の語を書かない**。
 import type { EngineerAvailability } from '@ses/db';
-import { parseEngineerSkillYears } from '@ses/domain';
+import { floorExperienceYears, parseEngineerSkillYears } from '@ses/domain';
 import { PAGE_SIZE_DEFAULT } from '@ses/config';
 import { t } from '@ses/i18n';
 // 🔴 T-06-02: 3 桁区切りは機能に属さない共通語彙（`lib/format/number.ts`）。
@@ -16,7 +16,7 @@ import { PREFECTURE_MESSAGE_KEYS } from '../format/prefectures';
 import type { PagePrimaryAction } from '../shell/page-trail';
 import { formatUnitPrice } from './detail';
 import { ENGINEER_AVAILABILITY_MESSAGE_KEYS, REMOTE_MODE_MESSAGE_KEYS, engineerOwnershipDisplay, engineerWorkStyleLabel } from './labels';
-import type { OwnEngineerView } from './list';
+import type { EngineerPanelView, OwnEngineerView } from './list';
 import { ENGINEER_SKILL_MODE_DEFAULT, type EngineerListQuery } from './schemas';
 import { engineerWorkStyleFilterLabel } from './work-style-filter';
 
@@ -93,6 +93,15 @@ export type EngineerListRowView = {
    */
   readonly availabilityState: EngineerAvailability;
   readonly updatedOn: string;
+  /**
+   * ✅ 2026-12-02: 人材サマリだけが出す値（「Java 5年、AWS 3年」。全件・経験年数の降順）。
+   * 🔴 一覧の列（`skills` = 上位 3 件の名前）とは別の値。コピペ用サマリには使わない。
+   */
+  readonly skillYears: string;
+  /** ✅ 2026-12-02: 公開メモ（人材サマリだけ。未設定は `—`）。 */
+  readonly publicMemo: string;
+  /** ✅ 2026-12-02: 内部メモ（人材サマリだけ。未設定は `—`）。🔴 社外に出る文面に使わない。 */
+  readonly internalMemo: string;
 };
 
 /** 未設定（`docs/04` §S-006 と同じく、空欄にせず `—` を置く）。 */
@@ -115,7 +124,25 @@ export function formatLocation(
   return parts.length === 0 ? none() : parts.join('・');
 }
 
-export function engineerListRow(view: OwnEngineerView): EngineerListRowView {
+/**
+ * 「Java 5年、AWS 3年」。0 件は `—`。
+ * 🔴 年数は 1 年単位・端数切り捨て（`S-006` のスキル表と同じ。`floorExperienceYears`）。
+ */
+export function formatSkillYears(skills: EngineerPanelView['skillYears']): string {
+  if (skills.length === 0) return none();
+  return skills
+    .map((skill) => t('engineers.list.panel.skillYears').replace('{name}', skill.name).replace('{years}', String(floorExperienceYears(skill.years))))
+    .join('、');
+}
+
+function memoText(value: string | null | undefined): string {
+  return value === null || value === undefined || value.trim() === '' ? none() : value;
+}
+
+/**
+ * @param panel 人材サマリ用の値（`listEngineersWithPanels`）。無い行（取引先の一覧など）は `—` になる。
+ */
+export function engineerListRow(view: OwnEngineerView, panel?: EngineerPanelView): EngineerListRowView {
   return {
     id: view.id,
     displayName: view.displayName,
@@ -133,13 +160,17 @@ export function engineerListRow(view: OwnEngineerView): EngineerListRowView {
     availability: t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[view.availability]),
     availabilityState: view.availability,
     updatedOn: view.updatedOn,
+    skillYears: formatSkillYears(panel?.skillYears ?? []),
+    publicMemo: memoText(panel?.publicMemo),
+    internalMemo: memoText(panel?.internalMemo),
   };
 }
 
 export function engineerListRows(
   items: readonly OwnEngineerView[],
+  panels?: ReadonlyMap<string, EngineerPanelView>,
 ): readonly EngineerListRowView[] {
-  return items.map(engineerListRow);
+  return items.map((item) => engineerListRow(item, panels?.get(item.id)));
 }
 
 /**

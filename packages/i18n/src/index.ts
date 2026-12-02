@@ -2478,6 +2478,11 @@ const ja = {
   'engineers.remoteMode.PARTIAL_REMOTE': '一部リモート可',
   'engineers.remoteMode.ONSITE_ONLY': '常駐のみ',
   'engineers.preferenceNote.label': '希望条件',
+  // ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。
+  'engineers.publicMemo.label': '公開メモ',
+  'engineers.publicMemo.hint': '提案先など社外に伝えてよい内容を書きます。',
+  'engineers.internalMemo.label': '内部メモ',
+  'engineers.internalMemo.hint': '社内だけのメモです。社外に出る画面・文面には載りません。',
   'engineers.value.unset': '指定しない',
 
   'engineers.contact.email.label': 'メールアドレス',
@@ -2688,6 +2693,10 @@ const ja = {
   'engineers.searchPanel.skillYearsChip': '{years} 年以上',
   'engineers.list.panel.tab.basic': '基本情報',
   'engineers.list.panel.tab.copy': 'コピペ用サマリ',
+  // ✅ 2026-12-02: 人材サマリ「基本情報」の見出し（一覧の列見出しと語が違うものだけ）。
+  'engineers.list.panel.field.skills': 'スキル',
+  'engineers.list.panel.field.residence': '在住地',
+  'engineers.list.panel.skillYears': '{name} {years}年',
   'engineers.list.panel.copy.hint': 'LINE やメールにそのまま貼り付けられる形式です。氏名・所属・連絡先は含めていません。',
   'engineers.copy.skills': 'スキル',
   'engineers.copy.unitPrice': '単価',

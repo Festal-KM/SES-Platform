@@ -168,16 +168,39 @@ describe('engineerListRow（1 行分の表示値）', () => {
       'availableFrom',
       'displayName',
       'id',
+      'internalMemo', // ✅ 2026-12-02: 内部メモ（人材サマリだけ）
       'location',
       'ownership',
+      'publicMemo', // ✅ 2026-12-02: 公開メモ（人材サマリだけ）
       'residence', // ✅ 2026-12-02: 在住（都道府県）
 
       'skillCount',
+      'skillYears', // ✅ 2026-12-02: 経験年数つきのスキル（人材サマリだけ）
       'skills',
       'unitPrice',
       'updatedOn',
       'workStyle', // ✅ 2026-12-02: 希望勤務形態
     ]);
+  });
+
+  it('✅ 2026-12-02: 人材サマリ用の値（スキルは全件「名前 N年」、年数は切り捨て。メモは未設定・空白だけなら `—`）', () => {
+    const row = engineerListRow(view(), {
+      skillYears: [
+        { name: 'Java', years: 5 },
+        { name: 'AWS', years: 3 },
+        { name: 'Go', years: 1.5 },
+      ],
+      publicMemo: '長期希望\n週 3 日まで',
+      internalMemo: '  ',
+    });
+    expect(row.skillYears).toBe('Java 5年、AWS 3年、Go 1年');
+    expect(row.publicMemo).toBe('長期希望\n週 3 日まで');
+    expect(row.internalMemo).toBe(t('engineers.detail.valueNone'));
+    // 🔴 一覧の列（上位 3 件の名前）は変わらない。
+    expect(row.skills).toEqual(['Java']);
+    const bare = engineerListRow(view());
+    expect(bare.skillYears).toBe(t('engineers.detail.valueNone'));
+    expect(bare.publicMemo).toBe(t('engineers.detail.valueNone'));
   });
 });
 

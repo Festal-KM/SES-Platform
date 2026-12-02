@@ -72,6 +72,8 @@ export const EMPTY_ENGINEER_FORM_VALUES: EngineerFormValues = {
   remoteMode: '',
   officeDaysPerWeek: '',
   preferenceNote: '',
+  publicMemo: '',
+  internalMemo: '',
   contactEmail: '',
   contactPhone: '',
   skills: [],
@@ -95,6 +97,8 @@ export function toEngineerFormValues(view: EngineerEditView): EngineerFormValues
     remoteMode: view.remoteMode ?? '',
     officeDaysPerWeek: view.officeDaysPerWeek == null ? '' : String(view.officeDaysPerWeek),
     preferenceNote: view.preferenceNote ?? '',
+    publicMemo: view.publicMemo ?? '',
+    internalMemo: view.internalMemo ?? '',
     contactEmail: view.contactEmail ?? '',
     contactPhone: view.contactPhone ?? '',
     skills: view.skills.map((skill) => ({

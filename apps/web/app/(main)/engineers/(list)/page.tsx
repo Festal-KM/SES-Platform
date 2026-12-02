@@ -19,7 +19,7 @@ import { ordersByFit } from '@ses/db';
 import { t } from '@ses/i18n';
 import { PageBody, CONTENT_PADDING_Y_CLASS, cn } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
-import { listEngineers } from '../../../../lib/engineers/list';
+import { listEngineers, listEngineersWithPanels } from '../../../../lib/engineers/list';
 import {
   activeEngineerFilters,
   engineerListDescription,
@@ -77,12 +77,17 @@ export default async function EngineerLedgerPage({
   const query = parsed.data;
   // 🔴 スキルの選択肢は `#23` と**同じ関数**（`listSkills`）から引く（`S-007` と同じ方針。
   //    2 本あると、検索の選択肢と登録の選択肢で辞書がずれる）。
-  const [view, skills] = await Promise.all([listEngineers(ctx, query), listSkills(ctx, {})]);
+  const isPartner = ctx.partnerCompanyId !== null;
+  // ✅ 2026-12-02: ホストは人材サマリ用の値（全スキルの経験年数・公開メモ・内部メモ）も読む。
+  //    🔴 API（#15）は `listEngineers` のまま（メモを API の一覧に流さない）。
+  const [view, skills] = await Promise.all([
+    isPartner ? listEngineers(ctx, query).then((list) => ({ ...list, panels: undefined })) : listEngineersWithPanels(ctx, query),
+    listSkills(ctx, {}),
+  ]);
   const skillOptions = skills.items.map((skill) => ({ value: skill.id, label: skill.name }));
   const skillNames = new Map(skills.items.map((skill) => [skill.id, skill.name]));
   const filtered = hasEngineerListFilters(query);
-  const isPartner = ctx.partnerCompanyId !== null;
-  const rows = engineerListRows(view.items);
+  const rows = engineerListRows(view.items, view.panels);
   const selected = typeof rawParams['selected'] === 'string' ? rawParams['selected'] : undefined;
   const selectedRow = rows.find((row) => row.id === selected) ?? rows[0] ?? null;
   // ✅ 2026-12-02: 人材サマリのタブ（`?panelTab=`。表示の状態であり API には渡さない）。

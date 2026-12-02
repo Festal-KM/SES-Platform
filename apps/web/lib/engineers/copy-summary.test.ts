@@ -19,6 +19,9 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     availability: '待機中',
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',
+    skillYears: 'Java 5年、AWS 3年、React 1年',
+    publicMemo: '長期の案件を希望',
+    internalMemo: '社内メモ：面談の評価が高い',
     ...overrides,
   };
 }
@@ -43,6 +46,13 @@ describe('人材のコピペ用サマリ', () => {
     expect(text).not.toContain('取引先');
     expect(text).not.toContain('待機中');
     expect(text).not.toContain('2026-09-05');
+  });
+
+  it('🔴 2026-12-02: 公開メモ・内部メモと経験年数つきのスキル一覧を載せない', () => {
+    const text = engineerCopySummary(row());
+    expect(text).not.toContain('長期の案件を希望');
+    expect(text).not.toContain('社内メモ');
+    expect(text).not.toContain('5年');
   });
 
   it('未設定（—）の項目は行ごと出さない', () => {

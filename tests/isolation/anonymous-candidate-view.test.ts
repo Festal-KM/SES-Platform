@@ -309,6 +309,8 @@ const FORBIDDEN_KEYS: readonly string[] = [
   'birthDate',
   'city',
   'preferenceNote',
+  'publicMemo', // ✅ 2026-12-02
+  'internalMemo', // ✅ 2026-12-02
   'ownerPartnerCompanyId',
   'partnerCompanyId',
   'engineerId',

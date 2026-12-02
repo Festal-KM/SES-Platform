@@ -119,6 +119,10 @@ export type EngineerBaseView = {
   /** ✅ 2026-12-02: 「週○回まで出社可能」の回数。 */
   readonly officeDaysPerWeek?: number | null;
   readonly preferenceNote: string | null;
+  /** ✅ 2026-12-02: 公開メモ（社外に伝えてよい内容）。🔴 匿名候補・提案の凍結・AI 入力には載せない。 */
+  readonly publicMemo?: string | null;
+  /** ✅ 2026-12-02: 内部メモ（社内だけ）。 */
+  readonly internalMemo?: string | null;
   readonly skills: readonly EngineerSkillView[];
   /**
    * 🔴 T-09-12: 経験内容と従事期間（docs/05 §6.4 #17 `careers: CareerRowView[]`）。**配列順 = 表示順**
@@ -311,6 +315,8 @@ export async function createEngineer(
         // 🔴 回数は「週○回まで出社可能」のときだけ意味を持つ（それ以外では保存しない）。
         officeDaysPerWeek: officeDaysToStore(input.remoteMode, input.officeDaysPerWeek),
         preferenceNote: input.preferenceNote,
+        publicMemo: input.publicMemo,
+        internalMemo: input.internalMemo,
         contactEmail: input.contactEmail,
         contactPhone: input.contactPhone,
       },
@@ -386,6 +392,8 @@ export async function updateEngineer(
       // 🔴 回数は「週○回まで出社可能」のときだけ保存する（勤務形態を変えたら日数を消す）。
       ...(officeDaysTouched ? { officeDaysPerWeek } : {}),
       ...(patch.preferenceNote === undefined ? {} : { preferenceNote: patch.preferenceNote }),
+      ...(patch.publicMemo === undefined ? {} : { publicMemo: patch.publicMemo }),
+      ...(patch.internalMemo === undefined ? {} : { internalMemo: patch.internalMemo }),
       ...(patch.contactEmail === undefined ? {} : { contactEmail: patch.contactEmail }),
       ...(patch.contactPhone === undefined ? {} : { contactPhone: patch.contactPhone }),
     };
@@ -433,6 +441,8 @@ const ENGINEER_BASE_SELECT = {
   employmentType: true,
   officeDaysPerWeek: true,
   preferenceNote: true,
+  publicMemo: true,
+  internalMemo: true,
 } as const;
 
 /**
@@ -455,6 +465,8 @@ type EngineerBaseRow = {
   readonly employmentType: string | null;
   readonly officeDaysPerWeek: number | null;
   readonly preferenceNote: string | null;
+  readonly publicMemo: string | null;
+  readonly internalMemo: string | null;
 };
 
 function toEngineerBaseView(
@@ -477,6 +489,8 @@ function toEngineerBaseView(
     employmentType: row.employmentType as EngineerEmploymentType | null,
     officeDaysPerWeek: row.officeDaysPerWeek,
     preferenceNote: row.preferenceNote,
+    publicMemo: row.publicMemo,
+    internalMemo: row.internalMemo,
     skills,
     careers,
   };

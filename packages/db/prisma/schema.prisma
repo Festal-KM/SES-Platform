@@ -412,6 +412,10 @@ model Engineer {
   /// ✅ 2026-12-02: 「週○日リモート希望」の日数（1〜5。CHECK）。`remote_mode = PARTIAL_REMOTE` のときだけ意味を持つ
   officeDaysPerWeek     Int?      @map("office_days_per_week")
   preferenceNote        String?   @map("preference_note") // 希望条件。BR-52 の範囲に限る
+  /// ✅ 2026-12-02: 公開メモ（提案先など社外に伝えてよい内容。2000 文字まで。CHECK）。🔴 匿名候補・提案の凍結・コピペ用サマリ・AI 入力・検索には使わない
+  publicMemo            String?   @map("public_memo")
+  /// ✅ 2026-12-02: 内部メモ（社内だけ。2000 文字まで。CHECK）。🔴 社外に出る画面・文面・AI 入力・検索には使わない
+  internalMemo          String?   @map("internal_memo")
   retentionExpiresAt    DateTime? @map("retention_expires_at") @db.Timestamptz(3) // F-046。稼働/提案終了のたびに再計算
   piiPurgedAt           DateTime? @map("pii_purged_at") @db.Timestamptz(3) // 削除済みの表示（S-006 の 404 文言）
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
