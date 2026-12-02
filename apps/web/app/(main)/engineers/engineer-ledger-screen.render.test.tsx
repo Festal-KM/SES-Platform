@@ -47,6 +47,8 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     unitPrice: '600,000〜750,000 円',
     availableFrom: '2026-11-01',
     location: '東京都・一部リモート可',
+    residence: '東京都',
+    workStyle: '週3日リモート希望',
     availability: '稼働中',
     // ✅ 2026-10-15: 稼働状況は `StatusBadge` で描く（語と状態名の 2 つを渡す）。
     availabilityState: 'STANDBY',
@@ -88,6 +90,8 @@ const messages: EngineerLedgerScreenMessages = {
   columnUnitPrice: '単価レンジ',
   columnAvailableFrom: '稼働可能時期',
   columnLocation: '勤務地・リモート',
+  columnResidence: '在住',
+  columnWorkStyle: '希望勤務形態',
   columnAvailability: '稼働状況',
   columnUpdatedOn: '更新日',
   emptyTitle: 'まだ人材が登録されていません。',
@@ -471,27 +475,30 @@ describe('🔴 T-22-06: 列の契約（移行前と同一。増減 0）', () => 
     });
   }
 
-  it('ホスト = 8 列。並びと境界が移行前と一致する', () => {
+  // ✅ 2026-12-02（宮田の指示）: 「勤務地・リモート」を「在住」「希望勤務形態」に分けた（ホスト 9 列 / 取引先 8 列）。
+  it('ホスト = 9 列。並びと境界が docs/04 §S-005 と一致する', () => {
     expect(headerColumns(render())).toEqual([
       { id: 'name', breakpoint: 'always' },
       { id: 'ownership', breakpoint: 'lg' },
       { id: 'skills', breakpoint: 'always' },
       { id: 'unitPrice', breakpoint: 'sm' },
       { id: 'availableFrom', breakpoint: 'always' },
-      { id: 'location', breakpoint: 'lg' },
+      { id: 'residence', breakpoint: 'lg' },
+      { id: 'workStyle', breakpoint: 'lg' },
       { id: 'availability', breakpoint: 'sm' },
       { id: 'updatedOn', breakpoint: 'lg' },
     ]);
   });
 
-  it('🔴 取引先 = 7 列（所属区分の列そのものが無い。CSS で隠すのではない）', () => {
+  it('🔴 取引先 = 8 列（所属区分の列そのものが無い。CSS で隠すのではない）', () => {
     const columns = headerColumns(render({ showOwnershipColumn: false }));
     expect(columns.map((column) => column.id)).toEqual([
       'name',
       'skills',
       'unitPrice',
       'availableFrom',
-      'location',
+      'residence',
+      'workStyle',
       'availability',
       'updatedOn',
     ]);

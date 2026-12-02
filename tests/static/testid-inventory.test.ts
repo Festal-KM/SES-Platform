@@ -598,8 +598,8 @@ const FROZEN_EXACT: readonly string[] = [
   'engineer-snapshot-diff-title',
   'engineer-snapshot-diff-unavailable',
   'engineer-submit',
-  'engineer-unit-price-max',
-  'engineer-unit-price-min',
+  // ✅ 2026-12-02: `engineer-unit-price-min` / `-max` は単価を 1 欄（`engineer-unit-price`）にしたため
+  //    凍結を解いた（宮田の指示「単価はレンジじゃなくて一つの値」。E2E / render テストに参照は無かった）。
   // ✅ T-10-05: `F-028` 非本番環境バナー（`app/_components/environment-banner.tsx`。`app/layout.tsx` が全画面に描く）。
   //    E2E（`isolation.spec.ts`）と render テスト（`layout.render.test.tsx` / `environment-banner.render.test.tsx`）が掴む。
   'environment-banner',

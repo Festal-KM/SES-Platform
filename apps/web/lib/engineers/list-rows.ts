@@ -14,8 +14,8 @@ import { t } from '@ses/i18n';
 import { formatThousands } from '../format/number';
 import { PREFECTURE_MESSAGE_KEYS } from '../format/prefectures';
 import type { PagePrimaryAction } from '../shell/page-trail';
-import { formatUnitPriceRange } from './detail';
-import { ENGINEER_AVAILABILITY_MESSAGE_KEYS, REMOTE_MODE_MESSAGE_KEYS } from './labels';
+import { formatUnitPrice } from './detail';
+import { ENGINEER_AVAILABILITY_MESSAGE_KEYS, REMOTE_MODE_MESSAGE_KEYS, engineerOwnershipDisplay, engineerWorkStyleLabel } from './labels';
 import type { OwnEngineerView } from './list';
 import { ENGINEER_SKILL_MODE_DEFAULT, type EngineerListQuery } from './schemas';
 
@@ -78,8 +78,12 @@ export type EngineerListRowView = {
   readonly skillCount: number;
   readonly unitPrice: string;
   readonly availableFrom: string;
-  /** 勤務地・リモート可否（`docs/04` §S-005 の 1 列）。 */
+  /** 勤務地・リモート可否（旧 1 列。`S-016` などの互換のために残す）。 */
   readonly location: string;
+  /** ✅ 2026-12-02: 在住（都道府県）。一覧では希望勤務形態と別の列。 */
+  readonly residence: string;
+  /** ✅ 2026-12-02: 希望勤務形態（常駐可 / 週○日リモート希望 / フルリモート希望）。 */
+  readonly workStyle: string;
   readonly availability: string;
   /**
    * ✅ **2026-10-15: 稼働状況の状態名**（`StatusBadge` に渡す。語は上の `availability`）。
@@ -114,14 +118,17 @@ export function engineerListRow(view: OwnEngineerView): EngineerListRowView {
   return {
     id: view.id,
     displayName: view.displayName,
-    ownership:
-      view.ownership === 'HOST' ? t('engineers.ownership.host') : t('engineers.ownership.partner'),
+    // ✅ 2026-12-02: 自社人材は「自社プロパー」「自社フリーランス」のいずれか（宮田の指示）。
+    ownership: engineerOwnershipDisplay(view.ownership, view.employmentType),
     skills: view.primarySkills.map((skill) => skill.name),
     // 🔴 `+N` の N は**画面が器の幅から決める**（`_shared/skill-badges.tsx`）。ここは総数だけを渡す。
     skillCount: view.primarySkills.length + view.moreSkillCount,
-    unitPrice: formatUnitPriceRange(view.unitPriceMin, view.unitPriceMax),
+    // ✅ 2026-12-02: 単価はレンジではなく 1 つの値。
+    unitPrice: formatUnitPrice(view.unitPriceMin, view.unitPriceMax),
     availableFrom: view.availableFrom ?? none(),
     location: formatLocation(view.prefecture, view.remoteMode),
+    residence: view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : none(),
+    workStyle: engineerWorkStyleLabel(view.remoteMode, view.remoteDaysPerWeek) ?? none(),
     availability: t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[view.availability]),
     availabilityState: view.availability,
     updatedOn: view.updatedOn,

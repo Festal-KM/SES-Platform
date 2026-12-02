@@ -32,7 +32,6 @@
 //    フィールドを普通の配列型で置いて中身を無視すると、`F-037` を有効化した日に
 //    **何も起きないのに検査したつもりになる**（静かな機能欠損）。SP-15 は型と照合を同時に足す。
 
-import { floorExperienceYears } from '../engineer-skill-years.js';
 import {
   GATE_FINDING_EXCERPT_MAX_LENGTH,
   type GateFinding,
@@ -182,7 +181,9 @@ function toTenths(field: string, value: number): number {
   }
   // ✅ 2026-12-02（宮田の指示）: 経験年数は 1 年単位・端数切り捨て。端数の残る既存行（`2.5`）も
   //    画面と同じく切り捨ててから比べる（画面では「2 年」同士なのに不一致、を起こさない）。
-  return floorExperienceYears(value) * 10;
+  // 🔴 `floorExperienceYears`（`../engineer-skill-years.ts`）と同じ規則。gate の外を import しない
+  //    （`tests/static/gate-consistency-purity.test.ts`）ため、ここに 1 行で書く。
+  return Math.floor(value) * 10;
 }
 
 function toTenthsOrNull(field: string, value: number | null): number | null {

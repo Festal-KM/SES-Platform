@@ -14,6 +14,8 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     unitPrice: '600,000〜750,000 円',
     availableFrom: '2026-11-01',
     location: '東京都・一部リモート可',
+    residence: '東京都',
+    workStyle: '週3日リモート希望',
     availability: '待機中',
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',
@@ -25,12 +27,13 @@ const open = t('projects.list.panel.copy.labelOpen');
 const close = t('projects.list.panel.copy.labelClose');
 
 describe('人材のコピペ用サマリ', () => {
-  it('スキル・単価・稼働可能時期・勤務地をこの順で、貼り付け用の見出し付きで出す', () => {
+  it('スキル・単価・稼働可能時期・在住・希望勤務形態をこの順で、貼り付け用の見出し付きで出す', () => {
     expect(engineerCopySummary(row())).toBe([
       `${open}${t('engineers.copy.skills')}${close}Java、AWS、React ${t('engineers.list.panel.moreSkills').replace('{count}', '2')}`,
       `${open}${t('engineers.copy.unitPrice')}${close}600,000〜750,000 円`,
       `${open}${t('engineers.copy.availableFrom')}${close}2026-11-01`,
-      `${open}${t('engineers.copy.location')}${close}東京都・一部リモート可`,
+      `${open}${t('engineers.copy.residence')}${close}東京都`,
+      `${open}${t('engineers.copy.workStyle')}${close}週3日リモート希望`,
     ].join('\n'));
   });
 
@@ -44,7 +47,7 @@ describe('人材のコピペ用サマリ', () => {
 
   it('未設定（—）の項目は行ごと出さない', () => {
     const none = t('engineers.detail.valueNone');
-    const text = engineerCopySummary(row({ skills: [], skillCount: 0, unitPrice: none, location: none }));
+    const text = engineerCopySummary(row({ skills: [], skillCount: 0, unitPrice: none, residence: none, workStyle: none }));
     expect(text).toBe(`${open}${t('engineers.copy.availableFrom')}${close}2026-11-01`);
   });
 });

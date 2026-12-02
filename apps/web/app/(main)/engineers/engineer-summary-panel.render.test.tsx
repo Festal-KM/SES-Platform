@@ -19,6 +19,8 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     unitPrice: '600,000〜750,000 円',
     availableFrom: '2026-11-01',
     location: '東京都・一部リモート可',
+    residence: '東京都',
+    workStyle: '週3日リモート希望',
     availability: '待機中',
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',
@@ -43,7 +45,7 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
     expect(html).toContain(`data-engineer-id="${ENGINEER_A}"`);
     expect(html).toContain('data-testid="engineer-list-panel-name">架空 太郎</h2>');
     expect(html).toContain('待機中');
-    for (const key of ['ownership', 'skills', 'unitPrice', 'availableFrom', 'location', 'updatedOn']) {
+    for (const key of ['ownership', 'skills', 'unitPrice', 'availableFrom', 'residence', 'workStyle', 'updatedOn']) {
       expect(html).toContain(`data-testid="engineer-list-panel-field-${key}"`);
     }
     expect(html).toContain(t('engineers.list.column.unitPrice'));

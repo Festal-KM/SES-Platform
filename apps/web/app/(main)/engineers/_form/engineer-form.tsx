@@ -140,10 +140,17 @@ export type EngineerFormValues = {
   readonly availableFrom: string;
   readonly utilizationRate?: string;
   readonly residencePrefecture?: string;
-  readonly unitPriceMin: string;
-  readonly unitPriceMax: string;
+  /** ✅ 2026-12-02: 所属区分（`PROPER` / `FREELANCE`。自社人材だけ）。 */
+  readonly employmentType?: string;
+  /**
+   * ✅ 2026-12-02（宮田の指示）: 単価は**1 つの値**。送信時に下限・上限の両方へ同じ値を入れる
+   * （検索の重なり判定・匿名候補の丸めはそのまま働く）。
+   */
+  readonly unitPrice: string;
   readonly prefecture: string;
   readonly remoteMode: string;
+  /** ✅ 2026-12-02: 「週○日リモート希望」の日数（`remoteMode = PARTIAL_REMOTE` のときだけ送る）。 */
+  readonly remoteDaysPerWeek?: string;
   readonly preferenceNote: string;
   readonly contactEmail: string;
   readonly contactPhone: string;
@@ -364,10 +371,12 @@ function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
     availableFrom: emptyToNull(values.availableFrom),
     utilizationRate: numberOrNull(values.utilizationRate ?? ''),
     ...(canUseResidence ? { residencePrefecture: emptyToNull(values.residencePrefecture ?? '') } : {}),
-    unitPriceMin: numberOrNull(values.unitPriceMin),
-    unitPriceMax: numberOrNull(values.unitPriceMax),
+    ...(canUseResidence ? { employmentType: emptyToNull(values.employmentType ?? '') } : {}),
+    unitPriceMin: numberOrNull(values.unitPrice),
+    unitPriceMax: numberOrNull(values.unitPrice),
     prefecture: emptyToNull(values.prefecture),
     remoteMode: emptyToNull(values.remoteMode),
+    remoteDaysPerWeek: values.remoteMode === 'PARTIAL_REMOTE' ? numberOrNull(values.remoteDaysPerWeek ?? '') : null,
     preferenceNote: emptyToNull(values.preferenceNote),
     contactEmail: emptyToNull(values.contactEmail),
     contactPhone: emptyToNull(values.contactPhone),
@@ -705,8 +714,8 @@ export function EngineerForm({
             displayName: current.displayName || draft.name?.slice(0, 200) || '',
             preferenceNote: current.preferenceNote || draft.summary || '',
             availableFrom: current.availableFrom || draft.availableFrom || '',
-            unitPriceMin: current.unitPriceMin || (draft.priceMin === undefined ? '' : String(draft.priceMin)),
-            unitPriceMax: current.unitPriceMax || (draft.priceMax === undefined ? '' : String(draft.priceMax)),
+            // ✅ 2026-12-02: 単価は 1 つの値（取り込みがレンジなら上限を採る。一覧の表示と同じ）。
+            unitPrice: current.unitPrice || String(draft.priceMax ?? draft.priceMin ?? ''),
             skills: [...current.skills, ...skills.filter((skill) => !known.has(skill.id)).map((skill) => ({ skillId: skill.id, name: skill.name, yearsOfExperience: '', level: '' }))],
           };
         });
@@ -1351,35 +1360,26 @@ export function EngineerForm({
       {/* --- 5. 条件 ------------------------------------------------------- */}
       <section data-testid="engineer-section-conditions">
         <h2 className="mb-3 text-lg font-semibold text-fg">{messages.sectionConditions}</h2>
-        <fieldset className="mb-2">
-          <legend className="text-body text-fg">
-            {messages.unitPriceLabel}（{messages.unitPriceUnit}）
-          </legend>
-          <Field className="mb-4" label={messages.unitPriceMin}>
-            <Input
-              name="unitPriceMin"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={values.unitPriceMin}
-              onChange={(event) => update({ unitPriceMin: event.target.value })}
-              disabled={phase === 'submitting'}
-              data-testid="engineer-unit-price-min"
-            />
-          </Field>
-          <Field className="mb-4" label={messages.unitPriceMax}>
-            <Input
-              name="unitPriceMax"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={values.unitPriceMax}
-              onChange={(event) => update({ unitPriceMax: event.target.value })}
-              disabled={phase === 'submitting'}
-              data-testid="engineer-unit-price-max"
-            />
-          </Field>
-        </fieldset>
+        <Field className="mb-4" label={messages.unitPriceLabel}>
+          <Input
+            name="unitPrice"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            value={values.unitPrice}
+            onChange={(event) => update({ unitPrice: event.target.value })}
+            disabled={phase === 'submitting'}
+            data-testid="engineer-unit-price"
+          />
+        </Field>
+        {/* ✅ 2026-12-02: 所属区分（自社人材だけ。取引先の人材には出さない）。 */}
+        {canUseResidence ? <Field className="mb-4" label={t('engineers.employmentType.label')}>
+          <Select name="employmentType" value={values.employmentType ?? ''} onChange={(event) => update({ employmentType: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-employment-type">
+            <option value="">{messages.valueUnset}</option>
+            <option value="PROPER">{t('engineers.employmentType.PROPER')}</option>
+            <option value="FREELANCE">{t('engineers.employmentType.FREELANCE')}</option>
+          </Select>
+        </Field> : null}
         {canUseResidence ? <Field className="mb-4" label={t('engineers.searchPanel.residence')}>
           <Select name="residencePrefecture" value={values.residencePrefecture ?? ''} onChange={(event) => update({ residencePrefecture: event.target.value })} data-testid="engineer-residence-prefecture">
             <option value="">{messages.valueUnset}</option>
@@ -1402,7 +1402,7 @@ export function EngineerForm({
             ))}
           </Select>
         </Field>
-        <Field className="mb-4" label={messages.remoteModeLabel}>
+        <Field className="mb-4" label={t('engineers.workStyle.label')}>
           <Select
             name="remoteMode"
             value={values.remoteMode}
@@ -1418,6 +1418,11 @@ export function EngineerForm({
             ))}
           </Select>
         </Field>
+        {values.remoteMode === 'PARTIAL_REMOTE' ? <Field className="mb-4" label={t('engineers.remoteDays.label')}>
+          <Input name="remoteDaysPerWeek" type="number" inputMode="numeric" min={1} max={5} step={1}
+            value={values.remoteDaysPerWeek ?? ''} onChange={(event) => update({ remoteDaysPerWeek: event.target.value })}
+            disabled={phase === 'submitting'} data-testid="engineer-remote-days" />
+        </Field> : null}
         <Field className="mb-4" label={messages.preferenceNoteLabel}>
           {/* ⚠️ `Textarea` は `field-sizing-content` を持つため、`rows` は**初期値ではなく
               下限の目安**として働き、入力量に応じて伸びる（`min-h-20` が下限）。

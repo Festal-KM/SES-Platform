@@ -5,7 +5,7 @@
 // 🔴 テンプレートリテラルでキーを組み立てない（`lib/tenants/labels.ts` と同じ規律）。
 //    `Record<値集合, MessageKey>` にすることで、**値が増えたら文言の割り当てをコンパイラが強制する**
 //    （割り当て漏れが「コードがそのまま画面に出る」形で表に出るのを防ぐ）。
-import type { EngineerAvailability, EngineerCareerSource, RemoteMode } from '@ses/db';
+import type { EngineerAvailability, EngineerCareerSource, EngineerEmploymentType, RemoteMode } from '@ses/db';
 import { t, type MessageKey } from '@ses/i18n';
 
 /**
@@ -39,6 +39,40 @@ export const REMOTE_MODE_MESSAGE_KEYS: Readonly<Record<RemoteMode, MessageKey>> 
   PARTIAL_REMOTE: 'engineers.remoteMode.PARTIAL_REMOTE',
   ONSITE_ONLY: 'engineers.remoteMode.ONSITE_ONLY',
 };
+
+/** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
+export const ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS: Readonly<Record<EngineerEmploymentType, MessageKey>> = {
+  PROPER: 'engineers.employmentType.PROPER',
+  FREELANCE: 'engineers.employmentType.FREELANCE',
+};
+
+/**
+ * ✅ 2026-12-02（宮田の指示）: 自社人材の所属区分は「自社プロパー」「自社フリーランス」のいずれか。
+ * 取引先の人材は従来どおり「取引先」、自社で未設定（区分の導入前の行）は「自社」。
+ */
+export function engineerOwnershipDisplay(
+  ownership: 'HOST' | 'PARTNER',
+  employmentType: EngineerEmploymentType | null | undefined,
+): string {
+  if (ownership === 'PARTNER') return t('engineers.ownership.partner');
+  return employmentType ? t(ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS[employmentType]) : t('engineers.ownership.host');
+}
+
+/**
+ * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○日リモート希望 ＞ フルリモート希望」。
+ * 値は `remote_mode`（`ONSITE_ONLY` / `PARTIAL_REMOTE` / `FULL_REMOTE`）と日数から組む。未設定は `null`。
+ */
+export function engineerWorkStyleLabel(
+  remoteMode: RemoteMode | null,
+  remoteDaysPerWeek: number | null | undefined,
+): string | null {
+  if (remoteMode === null) return null;
+  if (remoteMode === 'ONSITE_ONLY') return t('engineers.workStyle.ONSITE_ONLY');
+  if (remoteMode === 'FULL_REMOTE') return t('engineers.workStyle.FULL_REMOTE');
+  return remoteDaysPerWeek
+    ? t('engineers.workStyle.PARTIAL_REMOTE_DAYS').replace('{days}', String(remoteDaysPerWeek))
+    : t('engineers.workStyle.PARTIAL_REMOTE');
+}
 
 export const ENGINEER_SKILL_LEVEL_MESSAGE_KEYS: Readonly<
   Record<EngineerSkillLevel, MessageKey>

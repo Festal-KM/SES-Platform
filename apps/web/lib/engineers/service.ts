@@ -21,6 +21,7 @@ import {
   type AuthenticatedTenantCtx,
   type EngineerAvailability,
   type RemoteMode,
+  type EngineerEmploymentType,
 } from '@ses/db';
 import type { PrefectureCode } from '@ses/domain';
 import { NotFoundError, ValidationError } from '../api/errors';
@@ -112,6 +113,10 @@ export type EngineerBaseView = {
   readonly unitPriceMax: number | null;
   readonly prefecture: PrefectureCode | null;
   readonly remoteMode: RemoteMode | null;
+  /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
+  readonly employmentType?: EngineerEmploymentType | null;
+  /** ✅ 2026-12-02: 「週○日リモート希望」の日数。 */
+  readonly remoteDaysPerWeek?: number | null;
   readonly preferenceNote: string | null;
   readonly skills: readonly EngineerSkillView[];
   /**
@@ -300,6 +305,9 @@ export async function createEngineer(
         unitPriceMax: input.unitPriceMax,
         prefecture: input.prefecture,
         remoteMode: input.remoteMode,
+        employmentType: input.employmentType ?? null,
+        // 🔴 日数は「週○日リモート希望」のときだけ意味を持つ（それ以外では保存しない）。
+        remoteDaysPerWeek: input.remoteMode === 'PARTIAL_REMOTE' ? (input.remoteDaysPerWeek ?? null) : null,
         preferenceNote: input.preferenceNote,
         contactEmail: input.contactEmail,
         contactPhone: input.contactPhone,
@@ -365,6 +373,11 @@ export async function updateEngineer(
       ...(patch.unitPriceMax === undefined ? {} : { unitPriceMax: patch.unitPriceMax }),
       ...(patch.prefecture === undefined ? {} : { prefecture: patch.prefecture }),
       ...(patch.remoteMode === undefined ? {} : { remoteMode: patch.remoteMode }),
+      ...(patch.employmentType === undefined ? {} : { employmentType: patch.employmentType }),
+      // 🔴 日数は「週○日リモート希望」のときだけ保存する（勤務形態を変えたら日数を消す）。
+      ...(patch.remoteMode !== undefined && patch.remoteMode !== 'PARTIAL_REMOTE'
+        ? { remoteDaysPerWeek: null }
+        : patch.remoteDaysPerWeek === undefined ? {} : { remoteDaysPerWeek: patch.remoteDaysPerWeek }),
       ...(patch.preferenceNote === undefined ? {} : { preferenceNote: patch.preferenceNote }),
       ...(patch.contactEmail === undefined ? {} : { contactEmail: patch.contactEmail }),
       ...(patch.contactPhone === undefined ? {} : { contactPhone: patch.contactPhone }),
@@ -410,6 +423,8 @@ const ENGINEER_BASE_SELECT = {
   unitPriceMax: true,
   prefecture: true,
   remoteMode: true,
+  employmentType: true,
+  remoteDaysPerWeek: true,
   preferenceNote: true,
 } as const;
 
@@ -430,6 +445,8 @@ type EngineerBaseRow = {
   readonly unitPriceMax: { toString(): string } | null;
   readonly prefecture: string | null;
   readonly remoteMode: string | null;
+  readonly employmentType: string | null;
+  readonly remoteDaysPerWeek: number | null;
   readonly preferenceNote: string | null;
 };
 
@@ -450,6 +467,8 @@ function toEngineerBaseView(
     unitPriceMax: decimalToNumber(row.unitPriceMax),
     prefecture: row.prefecture as PrefectureCode | null,
     remoteMode: row.remoteMode as RemoteMode | null,
+    employmentType: row.employmentType as EngineerEmploymentType | null,
+    remoteDaysPerWeek: row.remoteDaysPerWeek,
     preferenceNote: row.preferenceNote,
     skills,
     careers,

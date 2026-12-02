@@ -180,6 +180,8 @@ export type EngineerLedgerScreenMessages = {
   readonly columnUnitPrice: string;
   readonly columnAvailableFrom: string;
   readonly columnLocation: string;
+  readonly columnResidence: string;
+  readonly columnWorkStyle: string;
   readonly columnAvailability: string;
   readonly columnUpdatedOn: string;
   readonly emptyTitle: string;
@@ -289,7 +291,7 @@ function engineerColumns(
       id: 'unitPrice',
       header: messages.columnUnitPrice,
       priority: 'sm',
-      // 🔴 単価は円単位・3 桁区切り（`650,000〜750,000 円`。§10.3「大きい数値」）。値は `list-rows` が組む。
+      // 🔴 単価は円単位・3 桁区切り（✅ 2026-12-02: レンジではなく 1 つの値 `650,000 円`）。値は `list-rows` が組む。
       minWidth: '10rem',
       cell: (row) => row.unitPrice,
     },
@@ -300,12 +302,20 @@ function engineerColumns(
       minWidth: '8rem',
       cell: (row) => row.availableFrom,
     },
+    // ✅ 2026-12-02（宮田の指示）: 「勤務地・リモート」の 1 列を「在住」と「希望勤務形態」の 2 列に分けた。
     {
-      id: 'location',
-      header: messages.columnLocation,
+      id: 'residence',
+      header: messages.columnResidence,
+      priority: 'lg',
+      minWidth: '5rem',
+      cell: (row) => row.residence,
+    },
+    {
+      id: 'workStyle',
+      header: messages.columnWorkStyle,
       priority: 'lg',
       minWidth: '9rem',
-      cell: (row) => row.location,
+      cell: (row) => row.workStyle,
     },
     {
       id: 'availability',
@@ -324,6 +334,9 @@ function engineerColumns(
       id: 'updatedOn',
       header: messages.columnUpdatedOn,
       priority: 'lg',
+      // ✅ 2026-12-02: 在住・希望勤務形態を分けて 9 列になったため、§7.1「既定 8 列。9 列目以降は
+      //    列表示切替に格納する」に従い `hideable` を付ける（案件一覧と同じく、既定では表示されたまま）。
+      hideable: true,
       minWidth: '7rem',
       cell: (row) => row.updatedOn,
     },

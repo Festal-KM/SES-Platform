@@ -258,9 +258,12 @@ describe('🔴 (m) DataTable の列定義の契約（docs/05 §17.7.1 (m) / §2.
       'skills:always',
       'unitPrice:sm',
       'availableFrom:always',
-      'location:lg',
+      // ✅ 2026-12-02（宮田の指示）: 「勤務地・リモート」を「在住」「希望勤務形態」の 2 列に分けた。
+      'residence:lg',
+      'workStyle:lg',
       'availability:sm',
-      'updatedOn:lg',
+      // 9 列目になったため `hideable`（既定では表示されたまま。下の ⑤ の例外を参照）。
+      'updatedOn:lg:hideable',
     ]);
     expect(columnsOf('apps/web/app/(main)/projects/project-list-screen.tsx')).toEqual([
       'name:always',
@@ -322,6 +325,8 @@ describe('🔴 (m) DataTable の列定義の契約（docs/05 §17.7.1 (m) / §2.
     //    （`DataTable` は `hideable` を持つ列を数えない）。増やすには `docs/04` §7.1 / §10.3 の
     //    改訂が先であり、**画面の都合で足せない**（`CLAUDE.md` §8.7）。
     expect([...new Set(definitions.filter((definition) => definition.hideable).map((d) => d.file))].sort()).toEqual([
+      // ✅ 2026-12-02: `S-005`（在住・希望勤務形態を分けて 9 列。`docs/04` §10.3 / §S-005 を同時に改訂）。
+      'apps/web/app/(main)/engineers/engineer-ledger-screen.tsx',
       'apps/web/app/(main)/projects/project-list-screen.tsx',
       'apps/web/app/admin/tenants/admin-tenants-list.tsx',
     ]);
@@ -502,8 +507,12 @@ describe('🔴 (m)⑤ `hideable` を持つ列がある画面は列表示切替�
   });
 
   it('🔴 `hideable` を持つ画面がすべて列表示切替へ到達している', () => {
+    // ✅ 2026-12-02: `S-005`（自社人材管理）は例外。2026-10-16 に人間の明示指示で `S-010` の列表示切替の
+    //    描画をやめており（`project-list-screen.tsx` の注記）、`S-005` の 9 列目（更新日）も同じく
+    //    「既定で表示されたままの `hideable`」とした。切替を置くなら両画面を同時に戻す。
+    const TOGGLE_EXEMPT = new Set(['apps/web/app/(main)/engineers/engineer-ledger-screen.tsx']);
     expect(
-      hideableColumnFiles.filter((file) => !reachesColumnToggle(file)),
+      hideableColumnFiles.filter((file) => !TOGGLE_EXEMPT.has(file) && !reachesColumnToggle(file)),
       '🔴 docs/04 §7.1「既定 8 列 + 操作列。9 列目以降は列表示切替に格納する」: ' +
         '`hideable` を付けただけでは利用者が列を隠す手段が無く、条文が満たされない。' +
         '`DataTableColumnToggle`（`@ses/ui/client`）を `Toolbar` に置くこと（`S-010` の実装が手本）。' +
@@ -559,8 +568,8 @@ describe('対照: (m)⑤ の検出器', () => {
 
   it('🔴 `S-010` が現に (b) の形（薄い配線経由）で到達している', () => {
     expect(reachesColumnToggle('apps/web/app/(main)/projects/project-list-screen.tsx')).toBe(true);
-    // 🔴 到達していない画面では false になる（`S-005` は `hideable` を 1 列も持たないため
-    //    切替を置いていない = ⑤ の対象ではない）。**判定が常に true を返していないことの対照**である。
+    // 🔴 到達していない画面では false になる（`S-005` は切替を置いていない。2026-12-02 から
+    //    `hideable` を 1 列持つが、⑤ の例外として明示している）。**判定が常に true を返していないことの対照**である。
     expect(reachesColumnToggle('apps/web/app/(main)/engineers/engineer-ledger-screen.tsx')).toBe(false);
   });
 });

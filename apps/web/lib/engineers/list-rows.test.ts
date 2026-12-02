@@ -121,7 +121,8 @@ describe('engineerListRow（1 行分の表示値）', () => {
     // ✅ 2026-10-03: `moreSkills`（`+2` の整形済み文字列）→ **総数**（`skillCount`）。
     //    🔴 `+N` の N は画面が器の幅から決める（`app/(main)/_shared/skill-badges.tsx`）。
     expect(row.skillCount).toBe(4);
-    expect(row.unitPrice).toContain('600,000');
+    // ✅ 2026-12-02: 単価は 1 つの値（既存のレンジは上限を出す）。
+    expect(row.unitPrice).toBe(`750,000 ${t('engineers.unitPrice.unit')}`);
     expect(row.availability).toBe(t('engineers.availability.WORKING'));
     expect(row.updatedOn).toBe('2026-09-05');
   });
@@ -135,6 +136,17 @@ describe('engineerListRow（1 行分の表示値）', () => {
     expect(engineerListRow(view({ availableFrom: null })).availableFrom).toBe(
       t('engineers.detail.valueNone'),
     );
+  });
+
+  it('✅ 自社人材の所属区分は「自社プロパー」「自社フリーランス」、希望勤務形態は日数を添える', () => {
+    expect(engineerListRow(view({ ownership: 'HOST', employmentType: 'PROPER' })).ownership).toBe('自社プロパー');
+    expect(engineerListRow(view({ ownership: 'HOST', employmentType: 'FREELANCE' })).ownership).toBe('自社フリーランス');
+    expect(engineerListRow(view({ ownership: 'PARTNER', employmentType: 'PROPER' })).ownership).toBe(t('engineers.ownership.partner'));
+    expect(engineerListRow(view({ remoteMode: 'ONSITE_ONLY' })).workStyle).toBe('常駐可');
+    expect(engineerListRow(view({ remoteMode: 'PARTIAL_REMOTE', remoteDaysPerWeek: 3 })).workStyle).toBe('週3日リモート希望');
+    expect(engineerListRow(view({ remoteMode: 'FULL_REMOTE' })).workStyle).toBe('フルリモート希望');
+    expect(engineerListRow(view({ residencePrefecture: '13' })).residence).toBe(t('prefecture.13'));
+    expect(engineerListRow(view({ unitPriceMin: 650000, unitPriceMax: 650000 })).unitPrice).toBe(`650,000 ${t('engineers.unitPrice.unit')}`);
   });
 
   it('所属区分は行の値をラベルにする（自社 / 取引先）', () => {
@@ -156,10 +168,13 @@ describe('engineerListRow（1 行分の表示値）', () => {
       'id',
       'location',
       'ownership',
+      'residence', // ✅ 2026-12-02: 在住（都道府県）
+
       'skillCount',
       'skills',
       'unitPrice',
       'updatedOn',
+      'workStyle', // ✅ 2026-12-02: 希望勤務形態
     ]);
   });
 });

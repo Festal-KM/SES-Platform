@@ -14,7 +14,7 @@ import {
   ENGINEER_AVAILABILITY_MESSAGE_KEYS,
   ENGINEER_SKILL_LEVELS,
   ENGINEER_SKILL_LEVEL_MESSAGE_KEYS,
-  REMOTE_MODE_MESSAGE_KEYS,
+  engineerWorkStyleLabel,
 } from '../../../../lib/engineers/labels';
 // 🔴 T-06-01: 都道府県の写像は機能に属さない共通語彙として `lib/format/prefectures.ts` にある。
 import { PREFECTURE_MESSAGE_KEYS } from '../../../../lib/format/prefectures';
@@ -38,9 +38,13 @@ export const availabilityOptions: readonly SelectOption[] = ENGINEER_AVAILABILIT
   (value) => ({ value, label: t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[value]) }),
 );
 
-export const remoteModeOptions: readonly SelectOption[] = REMOTE_MODES.map((value) => ({
+/**
+ * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○日リモート希望 ＞ フルリモート希望」の順。
+ * 値は `remote_mode` のまま（日数は別の欄）。
+ */
+export const remoteModeOptions: readonly SelectOption[] = (['ONSITE_ONLY', 'PARTIAL_REMOTE', 'FULL_REMOTE'] as const satisfies readonly (typeof REMOTE_MODES)[number][]).map((value) => ({
   value,
-  label: t(REMOTE_MODE_MESSAGE_KEYS[value]),
+  label: engineerWorkStyleLabel(value, null) ?? value,
 }));
 
 export const prefectureOptions: readonly SelectOption[] = PREFECTURE_CODES.map((value) => ({
@@ -61,10 +65,11 @@ export const EMPTY_ENGINEER_FORM_VALUES: EngineerFormValues = {
   availableFrom: '',
   utilizationRate: '',
   residencePrefecture: '',
-  unitPriceMin: '',
-  unitPriceMax: '',
+  employmentType: '',
+  unitPrice: '',
   prefecture: '',
   remoteMode: '',
+  remoteDaysPerWeek: '',
   preferenceNote: '',
   contactEmail: '',
   contactPhone: '',
@@ -82,10 +87,12 @@ export function toEngineerFormValues(view: EngineerEditView): EngineerFormValues
     availableFrom: view.availableFrom ?? '',
     utilizationRate: view.utilizationRate == null ? '' : String(view.utilizationRate),
     residencePrefecture: view.residencePrefecture ?? '',
-    unitPriceMin: view.unitPriceMin === null ? '' : String(view.unitPriceMin),
-    unitPriceMax: view.unitPriceMax === null ? '' : String(view.unitPriceMax),
+    employmentType: view.employmentType ?? '',
+    // ✅ 2026-12-02: 単価は 1 つの値（既存のレンジは上限、無ければ下限）。
+    unitPrice: String(view.unitPriceMax ?? view.unitPriceMin ?? ''),
     prefecture: view.prefecture ?? '',
     remoteMode: view.remoteMode ?? '',
+    remoteDaysPerWeek: view.remoteDaysPerWeek == null ? '' : String(view.remoteDaysPerWeek),
     preferenceNote: view.preferenceNote ?? '',
     contactEmail: view.contactEmail ?? '',
     contactPhone: view.contactPhone ?? '',

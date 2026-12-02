@@ -21,7 +21,7 @@ import {
 } from '../_shared/summary-panel-classes';
 
 type EngineerSummaryField = {
-  readonly key: 'ownership' | 'skills' | 'unitPrice' | 'availableFrom' | 'location' | 'updatedOn';
+  readonly key: 'ownership' | 'skills' | 'unitPrice' | 'availableFrom' | 'residence' | 'workStyle' | 'updatedOn';
   readonly label: string;
   readonly value: string;
 };
@@ -41,7 +41,8 @@ export function engineerSummaryFields(row: EngineerListRowView): readonly Engine
     { key: 'skills', label: t('engineers.list.column.skills'), value: skillsValue(row) },
     { key: 'unitPrice', label: t('engineers.list.column.unitPrice'), value: row.unitPrice },
     { key: 'availableFrom', label: t('engineers.list.column.availableFrom'), value: row.availableFrom },
-    { key: 'location', label: t('engineers.list.column.location'), value: row.location },
+    { key: 'residence', label: t('engineers.list.column.residence'), value: row.residence },
+    { key: 'workStyle', label: t('engineers.list.column.workStyle'), value: row.workStyle },
     { key: 'updatedOn', label: t('engineers.list.column.updatedOn'), value: row.updatedOn },
   ];
 }

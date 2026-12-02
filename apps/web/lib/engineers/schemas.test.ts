@@ -117,9 +117,11 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'contactEmail',
         'contactPhone',
         'displayName',
+        'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
         'newSkillLabels',
         'preferenceNote',
         'prefecture',
+        'remoteDaysPerWeek', // ✅ 2026-12-02: 週○日リモート希望の日数
         'remoteMode',
         'residencePrefecture',
         'skills',

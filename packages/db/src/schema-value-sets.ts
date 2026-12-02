@@ -35,6 +35,18 @@ export const REMOTE_MODES = ['FULL_REMOTE', 'PARTIAL_REMOTE', 'ONSITE_ONLY'] as 
 export type RemoteMode = (typeof REMOTE_MODES)[number];
 
 /**
+ * ✅ 2026-12-02: `engineers.employment_type`（TEXT + CHECK）。自社人材管理の「所属区分」
+ * （自社プロパー / 自社フリーランス）。
+ */
+export const ENGINEER_EMPLOYMENT_TYPES = ['PROPER', 'FREELANCE'] as const;
+
+export type EngineerEmploymentType = (typeof ENGINEER_EMPLOYMENT_TYPES)[number];
+
+/** ✅ 2026-12-02: 「週○日リモート希望」の日数の範囲（`engineers.remote_days_per_week` の CHECK と同じ）。 */
+export const REMOTE_DAYS_PER_WEEK_MIN = 1;
+export const REMOTE_DAYS_PER_WEEK_MAX = 5;
+
+/**
  * docs/05 §3.4 `ScanStatus`（TEXT + CHECK）。`skill_sheets.scan_status` / `file_scan_results.status`
  * で共有する。🔴 UNSUPPORTED は UNSCANNABLE に正規化する（docs/03 §3.4.3）。
  *

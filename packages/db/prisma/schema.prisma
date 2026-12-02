@@ -401,12 +401,16 @@ model Engineer {
   availableFrom         DateTime? @map("available_from") @db.Date // 稼働可能時期（F-045 が満了日/離任日で更新）
   residencePrefecture    String? @map("residence_prefecture")
   utilizationRate       Int?      @map("utilization_rate") // 稼働率（0〜100%）
+  /// EngineerEmploymentType（PROPER / FREELANCE。CHECK）。✅ 2026-12-02 自社人材管理の「所属区分」（自社プロパー / 自社フリーランス）
+  employmentType        String?   @map("employment_type")
   unitPriceMin          Decimal?  @map("unit_price_min") @db.Decimal(12, 2)
   unitPriceMax          Decimal?  @map("unit_price_max") @db.Decimal(12, 2)
   prefecture            String? // 都道府県コード（JIS X 0401。🔴 値集合は @ses/domain の PREFECTURE_CODES。CHECK は置かず API 境界の z.enum が守る。T-05-01）
   city                  String? // 🔴 匿名候補には出さない（U-06）。⚠️ S-007 の入力項目には含めない（BR-52。docs/05 §6.4 #16）
   /// RemoteMode（上記参照。CHECK）
   remoteMode            String?   @map("remote_mode")
+  /// ✅ 2026-12-02: 「週○日リモート希望」の日数（1〜5。CHECK）。`remote_mode = PARTIAL_REMOTE` のときだけ意味を持つ
+  remoteDaysPerWeek     Int?      @map("remote_days_per_week")
   preferenceNote        String?   @map("preference_note") // 希望条件。BR-52 の範囲に限る
   retentionExpiresAt    DateTime? @map("retention_expires_at") @db.Timestamptz(3) // F-046。稼働/提案終了のたびに再計算
   piiPurgedAt           DateTime? @map("pii_purged_at") @db.Timestamptz(3) // 削除済みの表示（S-006 の 404 文言）
