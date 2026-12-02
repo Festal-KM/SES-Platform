@@ -947,7 +947,6 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number, profile: Tenant
       careerSummary: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '業務システムの開発に長く携わり、要件定義からテストまで一通り担当できます。\nチームリーダーの経験があります。' : null,
       initials: engineer.ownerPartnerCompanyId === null && engineer.seq % 2 === 1 ? (['Y.Y', 'K.S', 'T.M', 'A.H'] as const)[engineer.seq % 4] : null,
       gender: engineer.ownerPartnerCompanyId === null && engineer.seq % 2 === 1 ? (engineer.seq % 3 === 0 ? 'FEMALE' : 'MALE') : null,
-      birthDate: engineer.ownerPartnerCompanyId === null && engineer.seq % 2 === 1 ? new Date(Date.UTC(1985 + (engineer.seq % 15), engineer.seq % 12, 1 + (engineer.seq % 28))) : null,
       createdAt: addDays(now, -170),
       updatedAt: addDays(now, -(engineer.seq % 40) - 1),
     })),
