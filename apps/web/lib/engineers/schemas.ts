@@ -49,7 +49,9 @@ const PREFERENCE_NOTE_MAX_LENGTH = 1000;
 /** ✅ 2026-12-02: 公開メモ・内部メモ・経歴サマリ（DB の CHECK `char_length <= 2000` と同じ値）。 */
 export const ENGINEER_MEMO_MAX_LENGTH = 2000;
 /** ✅ 2026-12-02: イニシャル（大文字に揃えた後の形。英字・ドット・空白で 1〜10 文字）。 */
-export const ENGINEER_INITIALS_PATTERN = /^[A-Z. ]{1,10}$/;
+// 🔴 頭文字だけを受け付ける（1 文字ずつ `.` か空白で区切る。最大 4 文字。`YY` のような続け書きは `SATO` と区別できないので受け付けない）。`YAMADA` のような
+//    名字そのものが社外へ貼る【氏名】行に載らないようにする（コードレビューの指摘。DB の CHECK と同じ式）。
+export const ENGINEER_INITIALS_PATTERN = /^[A-Z](?:(?:\. ?| )[A-Z]){0,3}\.?$/;
 const CONTACT_EMAIL_MAX_LENGTH = 254;
 const CONTACT_PHONE_MAX_LENGTH = 30;
 /** 単価（月額・円）。`Decimal(12,2)` の範囲に収める。 */

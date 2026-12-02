@@ -185,7 +185,7 @@ describe('engineerListRow（1 行分の表示値）', () => {
   });
 
   it('✅ 2026-12-02: 人材サマリ用の値（スキルは全件「名前 N年」、年数は切り捨て。メモは未設定・空白だけなら `—`）', () => {
-    const row = engineerListRow(view(), {
+    const row = engineerListRow(view(), { today: '2026-12-02', panel: {
       skillYears: [
         { name: 'Java', years: 5 },
         { name: 'AWS', years: 3 },
@@ -197,7 +197,7 @@ describe('engineerListRow（1 行分の表示値）', () => {
       initials: 'Y.Y',
       gender: 'MALE',
       birthDate: '1997-04-10',
-    }, '2026-12-02');
+    } });
     expect(row.skillYears).toEqual(['Java 5年', 'AWS 3年', 'Go 1年']);
     expect(row.publicMemo).toBe('長期希望\n週 3 日まで');
     expect(row.internalMemo).toBe(t('engineers.detail.valueNone'));

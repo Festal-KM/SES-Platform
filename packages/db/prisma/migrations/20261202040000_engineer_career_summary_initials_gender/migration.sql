@@ -6,6 +6,9 @@ ALTER TABLE "engineers" ADD COLUMN "career_summary" TEXT;
 ALTER TABLE "engineers" ADD CONSTRAINT "engineers_career_summary_length_check"
   CHECK ("career_summary" IS NULL OR char_length("career_summary") <= 2000);
 ALTER TABLE "engineers" ADD COLUMN "initials" VARCHAR(10);
+-- 🔴 頭文字だけ（名字そのものを入れさせない。アプリの ENGINEER_INITIALS_PATTERN と同じ式）。
+ALTER TABLE "engineers" ADD CONSTRAINT "engineers_initials_format_check"
+  CHECK ("initials" IS NULL OR "initials" ~ '^[A-Z]((\. ?| )[A-Z]){0,3}\.?$');
 ALTER TABLE "engineers" ADD COLUMN "gender" TEXT;
 ALTER TABLE "engineers" ADD CONSTRAINT "engineers_gender_check"
   CHECK ("gender" IS NULL OR "gender" IN ('MALE', 'FEMALE', 'OTHER'));

@@ -146,9 +146,14 @@ function memoText(value: string | null | undefined): string {
 
 /**
  * @param panel 人材サマリ用の値（`listEngineersWithPanels`）。無い行（取引先の一覧など）は `—` になる。
- * @param today 今日（JST の `YYYY-MM-DD`）。コピペ用サマリの「即日～」の判定に使う。
+ * @param panelInput 人材サマリ用の値と今日（JST の `YYYY-MM-DD`。年齢と「即日～」の判定に使う）。
  */
-export function engineerListRow(view: OwnEngineerView, panel?: EngineerPanelView, today = ''): EngineerListRowView {
+export function engineerListRow(
+  view: OwnEngineerView,
+  // 🔴 人材サマリ用の値と「今日」は必ず組で渡す（渡し忘れで年齢・即日が黙って狂わないように）。
+  panelInput?: { readonly panel: EngineerPanelView; readonly today: string },
+): EngineerListRowView {
+  const panel = panelInput?.panel;
   return {
     id: view.id,
     displayName: view.displayName,
@@ -169,16 +174,18 @@ export function engineerListRow(view: OwnEngineerView, panel?: EngineerPanelView
     skillYears: formatSkillYears(panel?.skillYears ?? []),
     publicMemo: memoText(panel?.publicMemo),
     internalMemo: memoText(panel?.internalMemo),
-    copySummary: panel === undefined ? '' : engineerCopySummary(engineerCopySource(view, panel), today),
+    copySummary: panelInput === undefined ? '' : engineerCopySummary(engineerCopySource(view, panelInput.panel), panelInput.today),
   };
 }
 
 export function engineerListRows(
   items: readonly OwnEngineerView[],
-  panels?: ReadonlyMap<string, EngineerPanelView>,
-  today = '',
+  panelsInput?: { readonly panels: ReadonlyMap<string, EngineerPanelView>; readonly today: string },
 ): readonly EngineerListRowView[] {
-  return items.map((item) => engineerListRow(item, panels?.get(item.id), today));
+  return items.map((item) => {
+    const panel = panelsInput?.panels.get(item.id);
+    return engineerListRow(item, panel === undefined ? undefined : { panel, today: panelsInput!.today });
+  });
 }
 
 /**

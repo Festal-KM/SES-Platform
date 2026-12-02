@@ -89,7 +89,7 @@ export default async function EngineerLedgerPage({
   const skillNames = new Map(skills.items.map((skill) => [skill.id, skill.name]));
   const filtered = hasEngineerListFilters(query);
   // ✅ 2026-12-02: コピペ用サマリの「即日～」は JST の今日で判定する（サーバで組む = 描画で揺れない）。
-  const rows = engineerListRows(view.items, view.panels, toJstIsoDay(new Date()));
+  const rows = engineerListRows(view.items, view.panels === undefined ? undefined : { panels: view.panels, today: toJstIsoDay(new Date()) });
   const selected = typeof rawParams['selected'] === 'string' ? rawParams['selected'] : undefined;
   const selectedRow = rows.find((row) => row.id === selected) ?? rows[0] ?? null;
   // ✅ 2026-12-02: 人材サマリのタブ（`?panelTab=`。表示の状態であり API には渡さない）。

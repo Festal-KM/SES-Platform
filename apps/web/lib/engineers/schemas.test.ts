@@ -296,12 +296,15 @@ describe('updateEngineerBodySchema（#16 PATCH）', () => {
     expect(createEngineerBodySchema.parse({ displayName: 'a' }).careerSummary).toBeNull();
   });
 
-  it('✅ 2026-12-02: イニシャルは前後の空白を落として大文字に揃え、英字・ドット・空白で 10 文字まで', () => {
+  it('✅ 2026-12-02: イニシャルは前後の空白を落として大文字に揃え、頭文字だけ（1 文字ずつ、最大 4 文字）', () => {
     expect(updateEngineerBodySchema.parse({ initials: ' y.y ' })).toEqual({ initials: 'Y.Y' });
     expect(updateEngineerBodySchema.parse({ initials: 'k s' })).toEqual({ initials: 'K S' });
     expect(updateEngineerBodySchema.parse({ initials: null })).toEqual({ initials: null });
-    expect(updateEngineerBodySchema.safeParse({ initials: 'ABCDE.FGHI' }).success).toBe(true);
-    for (const bad of ['ABCDE.FGHIJ', '山田', 'Y-Y', 'Y,Y', '', '   ', 'Y.Y1']) {
+    for (const ok of ['Y.Y', 'Y.Y.', 'K S', 'Y. Y', 'A.B.C.D', 'Y']) {
+      expect(updateEngineerBodySchema.safeParse({ initials: ok }).success, ok).toBe(true);
+    }
+    // 🔴 名字そのもの（社外へ貼る【氏名】行に載ってしまう）は受け付けない。
+    for (const bad of ['YAMADA', 'SATO', 'YY', 'ITO', 'ITO YUKI', 'SUZUKI K', 'ABCDE.FGHI', 'A.B.C.D.E', '山田', 'Y-Y', 'Y,Y', '', '   ', 'Y.Y1', 'Y  Y']) {
       expect(updateEngineerBodySchema.safeParse({ initials: bad }).success, bad).toBe(false);
     }
   });
