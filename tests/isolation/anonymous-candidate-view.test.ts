@@ -77,6 +77,8 @@ const PARTNER_CONTACT_PHONE = '090-0000-0001';
 const PARTNER_AFFILIATION = '匿名ビュー検証株式会社';
 const PARTNER_CITY = '渋谷区';
 const PARTNER_PREFERENCE_NOTE = '週 3 リモート希望（営業メモ）';
+const PARTNER_PUBLIC_MEMO = '公開メモ: 取引先の補足（匿名候補に出してはならない）';
+const PARTNER_INTERNAL_MEMO = '内部メモ: 取引先の社内事情（匿名候補に出してはならない）';
 const PARTNER_COMPANY_NAME = 'Partner A1';
 /**
  * 🔴 T-09-12: 経験内容（`engineer_careers`）。**細かい経歴の並びは同一人物を案件をまたいで追跡させる代表例**
@@ -135,6 +137,8 @@ beforeAll(async () => {
       prefecture: '13',
       city: PARTNER_CITY,
       preferenceNote: PARTNER_PREFERENCE_NOTE,
+      publicMemo: PARTNER_PUBLIC_MEMO,
+      internalMemo: PARTNER_INTERNAL_MEMO,
       remoteMode: 'PARTIAL_REMOTE',
       updatedAt: UPDATED_AT,
     },
@@ -282,6 +286,8 @@ const FORBIDDEN_VALUES: readonly { readonly label: string; readonly value: strin
   { label: 'engineers.affiliation_label（現所属会社名）', value: PARTNER_AFFILIATION },
   { label: 'engineers.city（市区町村）', value: PARTNER_CITY },
   { label: 'engineers.preference_note（営業メモ）', value: PARTNER_PREFERENCE_NOTE },
+  { label: 'engineers.public_memo（公開メモ）', value: PARTNER_PUBLIC_MEMO },
+  { label: 'engineers.internal_memo（内部メモ）', value: PARTNER_INTERNAL_MEMO },
   { label: 'engineers.birth_date', value: '1990-04-01' },
   { label: 'engineers.id（社内 ID。案件をまたいだ突合の材料）', value: ENGINEER_A_PARTNER },
   { label: 'engineers.owner_partner_company_id（共有元）', value: PARTNER_A1 },
