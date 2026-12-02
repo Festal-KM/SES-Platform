@@ -729,6 +729,8 @@ model Engineer {
   city                   String?                         // 🔴 匿名候補には出さない（U-06）。⚠️ `S-007` の入力項目には含めない（BR-52。§6.4 #16）
   remoteMode             String?                         // RemoteMode（上記参照。CHECK）
   preferenceNote         String?                         // 希望条件。BR-52 の範囲に限る
+  publicMemo             String?                         // ✅ 2026-12-02 公開メモ（2000 文字まで。CHECK）。下記 §6.4「engineers に公開メモ・内部メモを足した」
+  internalMemo           String?                         // ✅ 2026-12-02 内部メモ（2000 文字まで。CHECK）
   retentionExpiresAt     DateTime? @db.Timestamptz(3)    // F-046。稼働/提案終了のたびに再計算
   piiPurgedAt            DateTime? @db.Timestamptz(3)    // 削除済みの表示（S-006 の 404 文言）
   createdAt              DateTime @default(now()) @db.Timestamptz(3)
@@ -2609,7 +2611,7 @@ GRANT SELECT (id, tenant_id, owner_partner_company_id, availability, available_f
 
 | テーブル | GRANT しない列 |
 |---|---|
-| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` |
+| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02。自由記述） |
 | `engineer_snapshots` | `display_name` `affiliation_label` `skills` `careers` |
 | 🔴 **`engineer_careers`**（T-09-12） | `role` `description` `technologies`（**業務内容にはエンド企業名・現場名・商流が書かれる**。運営者に必要なのは「件数・状態・エラー」であって「内容」ではない。`CLAUDE.md` §10.5）。**`GRANT` するのは `id` / `tenant_id` / `owner_partner_company_id` / `engineer_id` / `period_from` / `period_to` / `source` / `skill_sheet_extraction_id` / `created_at` / `updated_at` のみ** —— これで `A-005` / `A-011` に必要な件数・抽出由来の割合は数えられ、**中身は 1 文字も読めない** |
 | `skill_sheets` | `object_key` `note`（🔴 **版のメモは利用者の自由入力**であり、氏名・案件名・単価が書かれうる。T-05-06） |
@@ -3028,6 +3030,7 @@ requireEsignConnection(ctx);                           // 🔴 §8.4。未接続
 - ✅ **#15 の実装の決着（2026-12-02。スキルごとの経験年数。宮田の指示）**: `S-005` の画面の query（`engineerListQuerySchema`）に **`skillYears=<skillId>:<年数>`（繰り返し可・20 件まで・年数は 0〜99 の小数 1 桁）** を足した。評価は `engineerSkillConditions` の 1 本の述語の中で行い、**`skills` に含まれるスキルにだけ効く**（含まれないスキルの値は捨てる）。年数の無いスキルは `yearsMin` に従う。AND はスキルごとの `some` を重ね、OR はスキルごとの述語の `OR`（スキルごとの年数が無いときは従来の 1 本の `in`）。解釈は `@ses/domain` の `parseEngineerSkillYears` 1 本で、条件チップと共有する。🔴 **`GET /api/engineers`（`engineerListApiQuerySchema`）と `S-016`（`projectCandidateListQuerySchema`）は受け取らない** —— 匿名候補（経路 4）の評価は丸め後の区分で行っており（§4.6 線引き表 #8）、スキル別の生の年数で絞ると帯の内側の値を推測する手掛かりになりうるため、本決定の射程を `S-005` の自社台帳に限った。`S-005` と `S-016` のキーの一致を検査するテスト（`apps/web/lib/candidates/schemas.test.ts`）は `skillYears` を明示的に除外している。同時に、`S-005` のホスト画面では「スキルの組み合わせ」と単独の「経験年数」欄を出さなくなった（`docs/04` §S-005）。`skillMode` / `yearsMin` の解釈は既存 URL と取引先の画面のために残している。
 - ✅ **#15 に `workStyle` を足した（2026-12-02、宮田の指示。`S-005` の画面だけ）**: 値は `ONSITE_ONLY` / `OFFICE_1`〜`OFFICE_4` / `FULL_REMOTE`（`apps/web/lib/engineers/work-style-filter.ts`）。`OFFICE_N` は `@ses/db` の `officeDaysMin = N` に写し、述語 `engineerOfficeDaysCondition` は **`remote_mode = ONSITE_ONLY` または（`PARTIAL_REMOTE` かつ `office_days_per_week >= N`）**（`N = 1` のときだけ回数未入力の `PARTIAL_REMOTE` も含む）。`ONSITE_ONLY` / `FULL_REMOTE` は `workStyleRemote` の等値（`?remote=` が同時にあれば上書きせず AND）。🔴 候補一覧（#25）の query には足さない（`candidates/schemas.test.ts` が固定）。
 - ✅ **`engineers` に 2 列を足した（2026-12-02、宮田の指示。migration `20261202000000_engineer_employment_office_days`）**: `employment_type TEXT`（`PROPER` / `FREELANCE`。CHECK。所属区分「自社プロパー / 自社フリーランス」。既存の自社人材は `PROPER` で移行）と `office_days_per_week INTEGER`（1〜5。CHECK。「週○回まで出社可能」の回数（週あたりの出社上限）。`remote_mode = PARTIAL_REMOTE` のときだけ保存し、勤務形態を変えたら `null` に戻す）。#16 の `EngineerInput` に `employmentType` / `officeDaysPerWeek` を足し（`BR-52` の範囲）、#15 / #17 の応答に同じ値と `residencePrefecture` を足した。🔴 **匿名候補（経路 4 の 5 項目）・コピペ用サマリの所属区分には出さない**（列の追加のみ。RLS のポリシーは行単位で変わらない）。**単価は画面で 1 つの値**として入力し、`unitPriceMin` / `unitPriceMax` に同じ値を送る（列も API も変えない = 検索の重なり判定と匿名候補の丸めはそのまま）。
+- ✅ **`engineers` に公開メモ・内部メモを足した（2026-12-02、宮田の指示。migration `20261202030000_engineer_memos`）**: `public_memo TEXT` / `internal_memo TEXT`（どちらも 2000 文字まで。CHECK `char_length <= 2000`。列の追加のみで既存行は書き換えない）。#16 の `EngineerInput` に `publicMemo` / `internalMemo`（前後の空白を落とす・2000 文字まで・`null` で消す）を足し、#17（`OwnEngineerDetailView` / `S-006` の基本情報）に同じ値を足した。🔴 **#15（`GET /api/engineers`）の応答には載せない** —— `S-005` の人材サマリは画面専用の `listEngineersWithPanels`（`apps/web/lib/engineers/list.ts`）でページ内の人材のメモと**全スキルの経験年数**（`skillYears`）を読み、`listEngineers`（#15 と取引先の一覧）はメモの列を読まない。`ENGINEER_LIST_SELECT` にも足していない（`S-016` の自社候補に載らない）。🔴 **匿名候補（経路 4）・`EngineerSnapshot`（経路 2）・コピペ用サマリ・AI 入力・フリーワード検索には使わない**（いずれも明示した `select` / 列の一覧で読んでいるので自動では流れない）。`app_platform` / `app_gate_probe` は列単位の GRANT なので新しい列は読めない（§5.5 の非開示列に追加）。返却データ（`engineers.csv`）には `preference_note` の後ろに 2 列を足し、保持期間・`PURGED` の削除対象（`PURGE_SPEC` の `engineers`）にも加えた。
 - ✅ **経験年数は 1 年単位・端数切り捨て（2026-12-02、宮田の指示）**: `engineerSkillInputSchema.yearsOfExperience`（#16）/ `projectRequirementInputSchema.requiredYears` / 検索の `yearsMin`（#15・#30）/ `skillYears` は、API 境界の Zod で `floorExperienceYears`（`@ses/domain`。`Math.floor`）を通してから保存・評価する。既存の端数（`Decimal(4,1)` の `2.5` など）は列の型を変えずに残し、編集画面に読み込むときに切り捨てて見せる（次の保存で整数になる）。
 - 🔴 **フリーワードは `display_name` と `preference_note` の 2 列だけを見る。** 連絡先・生年月日・現所属会社名を検索対象にしない —— どれも画面が出さない PII であり（#17 の決着）、**一致・不一致から値を推測できる経路**を作らないためである。
 - 🔴 **空文字は「指定なし」に畳んでから検証する**（`optionalFilter`。#25 と共有するため `apps/web/lib/api/query-filters.ts` へ移した）。数値の条件では特に重要で、畳まないと `Number('')` = `0` が「経験年数 0 年以上」として届く。**複数選択（`?skills=A&skills=B`）は `optionalListFilter` が必ず配列に均す** —— `searchParamsToObject` は 1 個なら文字列・2 個以上なら配列を返すため、畳まないと「1 件だけ選んだ検索」でスキーマが変わる。
@@ -5192,7 +5195,7 @@ export type OperationalMailDispatch = {                  // T-04-02 で HostOrPl
 //   purgedAtColumn: 消去済みの印（冪等の述語）。provisional: 暫定（Issue 番号 | 'PENDING_ISSUE'）
 export const PURGE_SPEC = {
   delete: [
-    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
+    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'public_memo', 'internal_memo', 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
     { table: 'skill_sheets', columns: ['object_key', 'note'], objectKeyColumns: ['object_key'], purgedAtColumn: 'purged_at' },
     { table: 'skill_sheet_extractions', columns: [{ name: 'payload', erase: 'EMPTY_JSON_OBJECT' }] },
     { table: 'engineer_careers', rows: 'ALL', provisional: 'ISSUE-48' },   // 🔴 T-09-12（暫定。Issue #48）
@@ -5222,7 +5225,7 @@ export const PURGE_SPEC = {
 
   | 区分 | 表 | 消す列（`erase` 無し = NULL 化） |
   |---|---|---|
-  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
+  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02）`affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
   | | `skill_sheets` | `object_key`（S3）`note` + `purged_at` |
   | | `skill_sheet_extractions` | `payload`（`EMPTY_JSON_OBJECT`） |
   | | `engineer_careers` | **行削除**（Issue #48） |

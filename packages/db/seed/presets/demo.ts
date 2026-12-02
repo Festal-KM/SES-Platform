@@ -940,6 +940,9 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number, profile: Tenant
       remoteMode: engineer.remoteMode,
       // ✅ 2026-12-02: 自社人材は「自社プロパー / 自社フリーランス」のどちらか（取引先の人材は持たない）。
       employmentType: engineer.ownerPartnerCompanyId === null ? (engineer.seq % 4 === 0 ? 'FREELANCE' : 'PROPER') : null,
+      // ✅ 2026-12-02: 公開メモ・内部メモ（自社人材の一部だけ。合成の定型文）。
+      publicMemo: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '長期の案件を希望しています。\n出社とリモートの併用ができます。' : null,
+      internalMemo: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '前回の面談の評価が高い。単価の見直しを検討中。' : null,
       createdAt: addDays(now, -170),
       updatedAt: addDays(now, -(engineer.seq % 40) - 1),
     })),

@@ -241,6 +241,8 @@ const FORBIDDEN_KEYS_IN_ANONYMOUS: readonly string[] = [
   'birthDate',
   'city',
   'preferenceNote',
+  'publicMemo', // ✅ 2026-12-02
+  'internalMemo', // ✅ 2026-12-02
   'ownerPartnerCompanyId',
   'partnerCompanyId',
   'careers',

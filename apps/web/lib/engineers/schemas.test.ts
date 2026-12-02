@@ -10,6 +10,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { ISOLATION_KEYS } from '../api/isolation-keys';
 import {
   createEngineerBodySchema,
+  ENGINEER_MEMO_MAX_LENGTH,
   engineerListQuerySchema,
   engineerParamsSchema,
   engineerSkillInputSchema,
@@ -118,8 +119,10 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'contactPhone',
         'displayName',
         'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
+        'internalMemo', // ✅ 2026-12-02: 内部メモ
         'newSkillLabels',
         'preferenceNote',
+        'publicMemo', // ✅ 2026-12-02: 公開メモ
         'prefecture',
         'officeDaysPerWeek', // ✅ 2026-12-02: 週○回まで出社可能の回数
         'remoteMode',
@@ -144,6 +147,8 @@ describe('createEngineerBodySchema（#16 POST）', () => {
       prefecture: null,
       remoteMode: null,
       preferenceNote: null,
+      publicMemo: null,
+      internalMemo: null,
       contactEmail: null,
       contactPhone: null,
       skills: [],
@@ -262,6 +267,16 @@ describe('updateEngineerBodySchema（#16 PATCH）', () => {
   it('制約は POST と同じ（片方だけ緩まない）', () => {
     expect(updateEngineerBodySchema.safeParse({ prefecture: '99' }).success).toBe(false);
     expect(updateEngineerBodySchema.safeParse({ displayName: '' }).success).toBe(false);
+  });
+
+  it('✅ 2026-12-02: 公開メモ・内部メモは前後の空白を落とし、2000 文字まで（改行は保つ）', () => {
+    expect(updateEngineerBodySchema.parse({ publicMemo: '  1 行目\n2 行目  ', internalMemo: null })).toEqual({
+      publicMemo: '1 行目\n2 行目',
+      internalMemo: null,
+    });
+    expect(updateEngineerBodySchema.safeParse({ publicMemo: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH) }).success).toBe(true);
+    expect(updateEngineerBodySchema.safeParse({ publicMemo: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH + 1) }).success).toBe(false);
+    expect(createEngineerBodySchema.safeParse({ displayName: 'a', internalMemo: 'あ'.repeat(ENGINEER_MEMO_MAX_LENGTH + 1) }).success).toBe(false);
   });
 });
 

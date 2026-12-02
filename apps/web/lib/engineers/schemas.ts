@@ -45,6 +45,8 @@ import { ENGINEER_WORK_STYLE_FILTERS } from './work-style-filter';
 /** 氏名（社内表示用）。DB は TEXT。過大な入力を境界で止める。 */
 const DISPLAY_NAME_MAX_LENGTH = 100;
 const PREFERENCE_NOTE_MAX_LENGTH = 1000;
+/** ✅ 2026-12-02: 公開メモ・内部メモ（DB の CHECK `char_length <= 2000` と同じ値）。 */
+export const ENGINEER_MEMO_MAX_LENGTH = 2000;
 const CONTACT_EMAIL_MAX_LENGTH = 254;
 const CONTACT_PHONE_MAX_LENGTH = 30;
 /** 単価（月額・円）。`Decimal(12,2)` の範囲に収める。 */
@@ -128,6 +130,10 @@ const engineerFields = {
   officeDaysPerWeek: z.number().int().min(OFFICE_DAYS_PER_WEEK_MIN).max(OFFICE_DAYS_PER_WEEK_MAX).nullable(),
   /** 🔴 `BR-52`: 希望条件の自由記述。**営業判断に不要な情報の置き場所にしない**（画面で明示する）。 */
   preferenceNote: z.string().trim().max(PREFERENCE_NOTE_MAX_LENGTH).nullable(),
+  /** ✅ 2026-12-02: 公開メモ（社外に伝えてよい内容）。🔴 匿名候補・提案の凍結・AI 入力・検索には使わない。 */
+  publicMemo: z.string().trim().max(ENGINEER_MEMO_MAX_LENGTH).nullable(),
+  /** ✅ 2026-12-02: 内部メモ（社内だけ）。🔴 社外に出る画面・文面には載せない。 */
+  internalMemo: z.string().trim().max(ENGINEER_MEMO_MAX_LENGTH).nullable(),
   contactEmail: z
     .string()
     .trim()
@@ -171,6 +177,8 @@ export const createEngineerBodySchema = z.object({
   employmentType: engineerFields.employmentType.optional(),
   officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.default(null),
+  publicMemo: engineerFields.publicMemo.default(null),
+  internalMemo: engineerFields.internalMemo.default(null),
   contactEmail: engineerFields.contactEmail.default(null),
   contactPhone: engineerFields.contactPhone.default(null),
   skills: engineerFields.skills.default([]),
@@ -203,6 +211,8 @@ export const updateEngineerBodySchema = z.object({
   employmentType: engineerFields.employmentType.optional(),
   officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.optional(),
+  publicMemo: engineerFields.publicMemo.optional(),
+  internalMemo: engineerFields.internalMemo.optional(),
   contactEmail: engineerFields.contactEmail.optional(),
   contactPhone: engineerFields.contactPhone.optional(),
   /** 🔴 指定されたら**その集合で置き換える**（差分ではない。`service.ts` の注記を参照）。 */

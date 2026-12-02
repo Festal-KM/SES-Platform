@@ -90,6 +90,10 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
     const id: unknown = view.id;
     // @ts-expect-error F-017 AC-1: 営業メモは存在しない
     const preferenceNote: unknown = view.preferenceNote;
+    // @ts-expect-error 2026-12-02: 公開メモ・内部メモ（フリーテキスト）は存在しない
+    const publicMemo: unknown = view.publicMemo;
+    // @ts-expect-error 2026-12-02
+    const internalMemo: unknown = view.internalMemo;
     // @ts-expect-error F-017 AC-1: スキルシートは存在しない
     const skillSheet: unknown = view.skillSheet;
     // @ts-expect-error F-008 AC-7: 経歴の行は存在しない
@@ -123,6 +127,8 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
       engineerId,
       id,
       preferenceNote,
+      publicMemo,
+      internalMemo,
       skillSheet,
       careers,
       careerCount,
@@ -135,7 +141,7 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
       score,
       rank,
       rationale,
-    ]).toHaveLength(19);
+    ]).toHaveLength(21);
   });
 
   it('🔴 スキルは `name` だけを持つ（`skillId` / `sortKey` は並びの決定にしか使わない）', () => {

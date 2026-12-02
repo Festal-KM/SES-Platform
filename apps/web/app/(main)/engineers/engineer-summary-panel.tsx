@@ -21,29 +21,37 @@ import {
 } from '../_shared/summary-panel-classes';
 
 type EngineerSummaryField = {
-  readonly key: 'ownership' | 'skills' | 'unitPrice' | 'availableFrom' | 'residence' | 'workStyle' | 'updatedOn';
+  readonly key:
+    | 'ownership'
+    | 'skills'
+    | 'unitPrice'
+    | 'availableFrom'
+    | 'residence'
+    | 'workStyle'
+    | 'updatedOn'
+    | 'publicMemo'
+    | 'internalMemo';
   readonly label: string;
   readonly value: string;
 };
 
-/** 主要スキル（一覧と同じ上位件数）+ 残りの件数。0 件は `—`。 */
-function skillsValue(row: EngineerListRowView): string {
-  if (row.skills.length === 0) return t('engineers.detail.valueNone');
-  const rest = row.skillCount - row.skills.length;
-  const names = row.skills.join('、');
-  return rest > 0 ? `${names} ${t('engineers.list.panel.moreSkills').replace('{count}', String(rest))}` : names;
-}
-
-/** 🔴 ラベルは一覧の列見出しと同じ語（同じ値に 2 つの名前を作らない）。 */
+/**
+ * ✅ 2026-12-02（宮田の指示）: 「基本情報」はこの 9 項目をこの順で出す。
+ * 🔴 ラベルは一覧の列見出しと同じ語を使い、語が違う「スキル」（列は主要スキル = 上位 3 件）と
+ *    「在住地」（列は在住）だけサマリ用の語を持つ。スキルは全件を経験年数つきで出す。
+ *    メモの改行は値のクラス（`whitespace-pre-wrap`）が保つ。
+ */
 export function engineerSummaryFields(row: EngineerListRowView): readonly EngineerSummaryField[] {
   return [
     { key: 'ownership', label: t('engineers.list.column.ownership'), value: row.ownership },
-    { key: 'skills', label: t('engineers.list.column.skills'), value: skillsValue(row) },
+    { key: 'skills', label: t('engineers.list.panel.field.skills'), value: row.skillYears },
     { key: 'unitPrice', label: t('engineers.list.column.unitPrice'), value: row.unitPrice },
     { key: 'availableFrom', label: t('engineers.list.column.availableFrom'), value: row.availableFrom },
-    { key: 'residence', label: t('engineers.list.column.residence'), value: row.residence },
+    { key: 'residence', label: t('engineers.list.panel.field.residence'), value: row.residence },
     { key: 'workStyle', label: t('engineers.list.column.workStyle'), value: row.workStyle },
     { key: 'updatedOn', label: t('engineers.list.column.updatedOn'), value: row.updatedOn },
+    { key: 'publicMemo', label: t('engineers.publicMemo.label'), value: row.publicMemo },
+    { key: 'internalMemo', label: t('engineers.internalMemo.label'), value: row.internalMemo },
   ];
 }
 

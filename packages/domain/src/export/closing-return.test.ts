@@ -41,6 +41,8 @@ describe('CLOSING_RETURN_FILES（docs/05 §9.6 / docs/04 §S-042）', () => {
             "city",
             "remote_mode",
             "preference_note",
+            "public_memo",
+            "internal_memo",
             "contact_email",
             "contact_phone",
             "birth_date",
@@ -212,7 +214,7 @@ describe('CLOSING_RETURN_FILES（docs/05 §9.6 / docs/04 §S-042）', () => {
         {
           id: 'e1', displayName: '山田 太郎', affiliationLabel: null, availability: 'WORKING', availableFrom: null,
           unitPriceMin: '600000.00', unitPriceMax: null, prefecture: '13', city: null, remoteMode: null,
-          preferenceNote: null, contactEmail: 'a@example.test', contactPhone: null, birthDate: '1990-01-01',
+          preferenceNote: null, publicMemo: '長期希望', internalMemo: null, contactEmail: 'a@example.test', contactPhone: null, birthDate: '1990-01-01',
           createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
         },
       ],

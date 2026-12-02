@@ -120,7 +120,21 @@ describe('engineerBasicRows', () => {
       'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
       'remoteMode',
       'preferenceNote',
+      'publicMemo', // ✅ 2026-12-02
+      'internalMemo', // ✅ 2026-12-02
     ]);
+  });
+
+  it('✅ 2026-12-02: 公開メモ・内部メモを出す（未設定・空文字は `—`）', () => {
+    const rows = engineerBasicRows(view({ publicMemo: '提案可\n長期歓迎', internalMemo: '社内のみ' }), t('engineers.ownership.host'));
+    const byKey = new Map(rows.map((row) => [row.key, row]));
+    expect(byKey.get('publicMemo')?.label).toBe('公開メモ');
+    expect(byKey.get('publicMemo')?.value).toBe('提案可\n長期歓迎');
+    expect(byKey.get('internalMemo')?.label).toBe('内部メモ');
+    expect(byKey.get('internalMemo')?.value).toBe('社内のみ');
+    const empty = new Map(engineerBasicRows(view({ publicMemo: '', internalMemo: null }), t('engineers.ownership.host')).map((row) => [row.key, row.value]));
+    expect(empty.get('publicMemo')).toBe(NONE);
+    expect(empty.get('internalMemo')).toBe(NONE);
   });
 });
 

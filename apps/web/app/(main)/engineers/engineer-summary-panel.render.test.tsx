@@ -24,6 +24,9 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
     availability: '待機中',
     availabilityState: 'STANDBY',
     updatedOn: '2026-09-05',
+    skillYears: 'Java 5年、AWS 3年、React 1年',
+    publicMemo: '長期の案件を希望',
+    internalMemo: '社内メモ：面談の評価が高い',
     ...overrides,
   };
 }
@@ -45,7 +48,7 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
     expect(html).toContain(`data-engineer-id="${ENGINEER_A}"`);
     expect(html).toContain('data-testid="engineer-list-panel-name">架空 太郎</h2>');
     expect(html).toContain('待機中');
-    for (const key of ['ownership', 'skills', 'unitPrice', 'availableFrom', 'residence', 'workStyle', 'updatedOn']) {
+    for (const key of ['ownership', 'skills', 'unitPrice', 'availableFrom', 'residence', 'workStyle', 'updatedOn', 'publicMemo', 'internalMemo']) {
       expect(html).toContain(`data-testid="engineer-list-panel-field-${key}"`);
     }
     expect(html).toContain(t('engineers.list.column.unitPrice'));
@@ -60,13 +63,31 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
     expect(html).not.toContain('engineer-list-panel-tabs');
   });
 
-  it('主要スキルは一覧と同じ上位件数を出し、残りを件数で添える', () => {
+  it('✅ 2026-12-02: 基本情報は 9 項目をこの順・この見出しで出す（宮田の指示）', () => {
+    expect(engineerSummaryFields(row()).map((field) => field.label)).toEqual([
+      '所属区分',
+      'スキル',
+      '単価',
+      '稼働可能時期',
+      '在住地',
+      '希望勤務形態',
+      '更新日',
+      '公開メモ',
+      '内部メモ',
+    ]);
+  });
+
+  it('スキルは全件を経験年数つきで出す（一覧の上位 3 件ではない）', () => {
     const skills = engineerSummaryFields(row()).find((field) => field.key === 'skills');
-    expect(skills?.value).toBe(`Java、AWS、React ${t('engineers.list.panel.moreSkills').replace('{count}', '2')}`);
-    const exact = engineerSummaryFields(row({ skillCount: 3 })).find((field) => field.key === 'skills');
-    expect(exact?.value).toBe('Java、AWS、React');
-    const none = engineerSummaryFields(row({ skills: [], skillCount: 0 })).find((field) => field.key === 'skills');
-    expect(none?.value).toBe(t('engineers.detail.valueNone'));
+    expect(skills?.value).toBe('Java 5年、AWS 3年、React 1年');
+  });
+
+  it('公開メモ・内部メモは改行を保って折り返す', () => {
+    const html = render(row({ publicMemo: '1 行目\n2 行目' }));
+    const memo = /<dd class="([^"]*)" data-testid="engineer-list-panel-field-publicMemo">([^<]*)<\/dd>/.exec(html);
+    expect(memo?.[1]).toContain('whitespace-pre-wrap');
+    expect(memo?.[2]).toBe('1 行目\n2 行目');
+    expect(html).toContain('社内メモ：面談の評価が高い');
   });
 
   it('行が 1 件も無いときは空の案内だけを出す（詳細への導線を描かない）', () => {
@@ -96,6 +117,9 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
     const text = /data-testid="engineer-list-panel-copy-text"[^>]*>([^<]*)</.exec(html)?.[1] ?? '';
     expect(text).toContain('600,000〜750,000 円');
     expect(text).not.toContain('架空 太郎');
+    // 🔴 メモ（公開・内部とも）はコピペ用サマリに載せない。
+    expect(text).not.toContain('長期の案件を希望');
+    expect(text).not.toContain('社内メモ');
     // 見出し（どの人材か）はタブより上に残る。
     expect(html).toContain('data-testid="engineer-list-panel-name">架空 太郎</h2>');
   });

@@ -754,6 +754,9 @@ export const PLATFORM_READ_COLUMN_DENYLIST: Record<string, readonly string[]> = 
     'affiliation_label',
     'city',
     'preference_note',
+    // ✅ 2026-12-02: 公開メモ・内部メモ（自由記述。migration 20261202030000 は GRANT を足していない）。
+    'public_memo',
+    'internal_memo',
     'unit_price_min',
     'unit_price_max',
   ],

@@ -152,6 +152,9 @@ export type EngineerFormValues = {
   /** ✅ 2026-12-02: 「週○回まで出社可能」の回数（`remoteMode = PARTIAL_REMOTE` のときだけ送る）。 */
   readonly officeDaysPerWeek?: string;
   readonly preferenceNote: string;
+  /** ✅ 2026-12-02: 公開メモ・内部メモ（未指定の初期値は空）。 */
+  readonly publicMemo?: string;
+  readonly internalMemo?: string;
   readonly contactEmail: string;
   readonly contactPhone: string;
   readonly skills: readonly EngineerFormSkill[];
@@ -378,6 +381,8 @@ function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
     remoteMode: emptyToNull(values.remoteMode),
     officeDaysPerWeek: values.remoteMode === 'PARTIAL_REMOTE' ? numberOrNull(values.officeDaysPerWeek ?? '') : null,
     preferenceNote: emptyToNull(values.preferenceNote),
+    publicMemo: emptyToNull(values.publicMemo ?? ''),
+    internalMemo: emptyToNull(values.internalMemo ?? ''),
     contactEmail: emptyToNull(values.contactEmail),
     contactPhone: emptyToNull(values.contactPhone),
     skills: values.skills.map((skill) => ({
@@ -1434,6 +1439,27 @@ export function EngineerForm({
             onChange={(event) => update({ preferenceNote: event.target.value })}
             disabled={phase === 'submitting'}
             data-testid="engineer-preference-note"
+          />
+        </Field>
+        {/* ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。 */}
+        <Field className="mb-4" label={t('engineers.publicMemo.label')} description={t('engineers.publicMemo.hint')}>
+          <Textarea
+            name="publicMemo"
+            rows={3}
+            value={values.publicMemo ?? ''}
+            onChange={(event) => update({ publicMemo: event.target.value })}
+            disabled={phase === 'submitting'}
+            data-testid="engineer-public-memo"
+          />
+        </Field>
+        <Field className="mb-4" label={t('engineers.internalMemo.label')} description={t('engineers.internalMemo.hint')}>
+          <Textarea
+            name="internalMemo"
+            rows={3}
+            value={values.internalMemo ?? ''}
+            onChange={(event) => update({ internalMemo: event.target.value })}
+            disabled={phase === 'submitting'}
+            data-testid="engineer-internal-memo"
           />
         </Field>
       </section>

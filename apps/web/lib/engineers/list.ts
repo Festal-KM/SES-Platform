@@ -163,8 +163,15 @@ export type SkillRow = EngineerSkillCandidate & {
 /** `withTenant` が `fn` に渡すクライアントのうち、本モジュールが使うデリゲートだけ。 */
 export type EngineerListDb = Parameters<Parameters<typeof withTenant<void>>[1]>[0];
 
-/** `readPrimarySkills` の 1 人分（`shown` は経験年数の降順。先頭が最大値である）。 */
-export type PrimarySkillsEntry = { readonly shown: readonly SkillRow[]; readonly more: number };
+/**
+ * `readPrimarySkills` の 1 人分（`shown` は経験年数の降順。先頭が最大値である）。
+ * ✅ 2026-12-02: `all` は同じ並びの全件（人材サマリの「スキル」が経験年数つきで全部出すため）。
+ */
+export type PrimarySkillsEntry = {
+  readonly shown: readonly SkillRow[];
+  readonly more: number;
+  readonly all: readonly SkillRow[];
+};
 
 /**
  * 1 ページ分のエンジニアのスキルを 1 往復で読む（エンジニアごとに引くと N+1 になり、
@@ -204,7 +211,9 @@ export async function readPrimarySkills(
   }
 
   for (const [engineerId, skills] of byEngineer) {
-    result.set(engineerId, pickPrimarySkills(skills));
+    // 🔴 並べ方は `pickPrimarySkills` の 1 本（上位 3 件と全件で順序がずれない）。
+    const all = pickPrimarySkills(skills, skills.length).shown;
+    result.set(engineerId, { ...pickPrimarySkills(skills), all });
   }
   return result;
 }
@@ -237,6 +246,26 @@ export function toOwnEngineerView(
     updatedOn: toJstIsoDay(row.updatedAt),
   };
 }
+
+/**
+ * ✅ 2026-12-02: 自社人材管理の「人材サマリ」だけが使う値（宮田の指示）。
+ *
+ * 🔴 **`GET /api/engineers`（#15）の応答には載せない**（`OwnEngineerView` に足さない）。
+ *    #15 の形は docs/05 §6.4 で固定しており、メモ（自由記述）を API の一覧に流さない。
+ *    読むのは `listEngineersWithPanels` だけで、`listEngineers` はメモの列を 1 度も読まない。
+ * 🔴 匿名候補（経路 4）・提案の凍結（経路 2）・コピペ用サマリ・AI 入力・検索には使わない。
+ */
+export type EngineerPanelView = {
+  /** 経験年数の降順（同順は `skillId` 昇順）で全件。 */
+  readonly skillYears: readonly { readonly name: string; readonly years: number }[];
+  readonly publicMemo: string | null;
+  readonly internalMemo: string | null;
+};
+
+/** 一覧 + 人材サマリ用の値（行 ID → 値）。🔴 画面専用（API に返さない）。 */
+export type EngineerLedgerView = EngineerListView & {
+  readonly panels: ReadonlyMap<string, EngineerPanelView>;
+};
 
 /** 1 バケット分を、決定的な順序（`ENGINEER_LIST_ORDER_BY`）で読む。 */
 function findOrderedPage(
@@ -347,6 +376,28 @@ export async function listEngineers(
   ctx: AuthenticatedTenantCtx,
   query: EngineerListQuery,
 ): Promise<EngineerListView> {
+  const { items, total, nextCursor } = await readEngineerPage(ctx, query, false);
+  return { items, total, nextCursor };
+}
+
+/**
+ * ✅ 2026-12-02: `S-005`（ホストの自社人材管理）の画面だけが使う。一覧は `listEngineers` と**同じ経路・同じ
+ * 母集団・同じ並び**で、加えてページ内の人材の「人材サマリ」用の値（全スキルの経験年数・公開メモ・内部メモ）を返す。
+ * 🔴 API（#15）からは呼ばない。
+ */
+export async function listEngineersWithPanels(
+  ctx: AuthenticatedTenantCtx,
+  query: EngineerListQuery,
+): Promise<EngineerLedgerView> {
+  const { items, total, nextCursor, panels } = await readEngineerPage(ctx, query, true);
+  return { items, total, nextCursor, panels: panels ?? new Map() };
+}
+
+async function readEngineerPage(
+  ctx: AuthenticatedTenantCtx,
+  query: EngineerListQuery,
+  withPanels: boolean,
+): Promise<EngineerListView & { readonly panels: ReadonlyMap<string, EngineerPanelView> | null }> {
   // 🔴 **述語の出所は `engineerSearchPlan` の 1 本だけ**である（本ファイル冒頭）。
   //    `plan.where` を 1 つの値にしておくのは、一覧と `COUNT` で書き分けられないようにするため
   //    である（`plan.buckets` は `plan.where` を過不足なく分割するだけなので、
@@ -362,15 +413,36 @@ export async function listEngineers(
     ]);
 
     const page = buildCursorPage<EngineerListRow>(rows, query.limit, (row) => row.id);
-    const skills = await readPrimarySkills(
-      db,
-      page.items.map((row) => row.id),
-    );
+    const ids = page.items.map((row) => row.id);
+    const [skills, memos] = await Promise.all([
+      readPrimarySkills(db, ids),
+      // 🔴 メモは画面のときだけ読む（`ENGINEER_LIST_SELECT` に足さない = #15 と `S-016` の候補に載らない）。
+      withPanels && ids.length > 0
+        ? db.engineer.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, publicMemo: true, internalMemo: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const panels = withPanels ? new Map<string, EngineerPanelView>() : null;
+    if (panels !== null) {
+      const memoById = new Map(memos.map((row) => [row.id, row]));
+      for (const id of ids) {
+        const memo = memoById.get(id);
+        panels.set(id, {
+          skillYears: (skills.get(id)?.all ?? []).map((skill) => ({ name: skill.name, years: skill.yearsOfExperience })),
+          publicMemo: memo?.publicMemo ?? null,
+          internalMemo: memo?.internalMemo ?? null,
+        });
+      }
+    }
 
     return {
       items: page.items.map((row) => toOwnEngineerView(row, skills.get(row.id))),
       total,
       nextCursor: page.nextCursor,
+      panels,
     };
   });
 }
