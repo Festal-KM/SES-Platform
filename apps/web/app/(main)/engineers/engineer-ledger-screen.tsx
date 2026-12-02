@@ -250,7 +250,8 @@ function engineerColumns(
             id: 'ownership',
             header: messages.columnOwnership,
             priority: 'lg',
-            minWidth: '5rem',
+            // 「自社フリーランス」（8 字 × 13px ≈ 104px）が 1 行に収まる幅。
+            minWidth: '6.5rem',
             cell: (row: EngineerListRowView) => row.ownership,
           } satisfies DataTableColumn<EngineerListRowView>,
         ]
@@ -259,7 +260,9 @@ function engineerColumns(
       id: 'skills',
       header: messages.columnSkills,
       priority: 'always',
-      minWidth: '10rem',
+      // ✅ 2026-12-02（宮田の指示「案件管理表と同じように PC で横スクロールさせない」）: 下限を中身の実寸に詰めた。
+      //    スキルは伸縮列なので、余りがあれば従来どおり上位 3 件まで並び、狭ければ件数を減らして `+N` に載る。
+      minWidth: '6rem',
       // 🔴 余りはこの列に配分する（§7.1 の `2xl`「列幅のゆとりに使う」）。
       grow: true,
       whitespace: 'normal',
@@ -292,14 +295,16 @@ function engineerColumns(
       header: messages.columnUnitPrice,
       priority: 'sm',
       // 🔴 単価は円単位・3 桁区切り（✅ 2026-12-02: レンジではなく 1 つの値 `650,000 円`）。値は `list-rows` が組む。
-      minWidth: '10rem',
+      // `1,200,000 円` でも約 75px（単価がレンジでなくなったので 10rem は不要）。
+      minWidth: '5rem',
       cell: (row) => row.unitPrice,
     },
     {
       id: 'availableFrom',
       header: messages.columnAvailableFrom,
       priority: 'always',
-      minWidth: '8rem',
+      // `2026-11-01` は約 75px（案件一覧の開始日と同じ考え方）。
+      minWidth: '5rem',
       cell: (row) => row.availableFrom,
     },
     // ✅ 2026-12-02（宮田の指示）: 「勤務地・リモート」の 1 列を「在住」と「希望勤務形態」の 2 列に分けた。
@@ -307,21 +312,24 @@ function engineerColumns(
       id: 'residence',
       header: messages.columnResidence,
       priority: 'lg',
-      minWidth: '5rem',
+      // 都道府県名（最長「神奈川県」「和歌山県」等 4 字 ≈ 52px）。
+      minWidth: '4rem',
       cell: (row) => row.residence,
     },
     {
       id: 'workStyle',
       header: messages.columnWorkStyle,
       priority: 'lg',
-      minWidth: '9rem',
+      // 「週3回まで出社可能」（≈ 111px）が 1 行に収まる幅。
+      minWidth: '7rem',
       cell: (row) => row.workStyle,
     },
     {
       id: 'availability',
       header: messages.columnAvailability,
       priority: 'sm',
-      minWidth: '6rem',
+      // バッジ（最長「待機予定」≈ 68px）。
+      minWidth: '4.5rem',
       // ✅ **2026-10-15: 素のテキストから `StatusBadge` にした**（人間が提示した人材一覧の画像）。
       // 🔴 **色は渡していない** —— `entity="engineer"` と**状態名**だけを渡し、色と形状は
       //    `@ses/ui` の `STATUS_BADGE_APPEARANCES` が決める（`docs/04` §5-13）。
@@ -337,7 +345,8 @@ function engineerColumns(
       // ✅ 2026-12-02: 在住・希望勤務形態を分けて 9 列になったため、§7.1「既定 8 列。9 列目以降は
       //    列表示切替に格納する」に従い `hideable` を付ける（案件一覧と同じく、既定では表示されたまま）。
       hideable: true,
-      minWidth: '7rem',
+      // `2026-11-01` は約 75px。
+      minWidth: '5rem',
       cell: (row) => row.updatedOn,
     },
   ];
@@ -693,7 +702,10 @@ export function EngineerLedgerScreen({
       <EngineerResultsCard enabled={Boolean(searchScope)}>
       <DataTable
         containerClassName={searchScope ? 'rounded-none border-x-0' : undefined}
-        className={searchScope ? '[&_tbody_tr]:border-b [&_tbody_tr]:border-border-row [&_td]:py-3 [&_thead]:bg-bg' : undefined}
+        // ✅ 2026-12-02: 自社人材管理は 9 列 + 右の人材サマリなので、セルの左右の余白を `px-2` に詰める
+        //    （候補一覧 `S-016` の `padding="compact"` と同じ値。`[&_td]:py-3` と同じく器の外から当てる）。
+        //    列の下限の合計（53rem）+ 余白で約 990px ＝ 案件一覧（約 960〜995px）と同じ水準。
+        className={searchScope ? '[&_tbody_tr]:border-b [&_tbody_tr]:border-border-row [&_td]:py-3 [&_td]:px-2 [&_th]:px-2 [&_thead]:bg-bg' : undefined}
         testIdPrefix="engineer-list-"
         columns={engineerColumns(messages, showOwnershipColumn, selectHrefOf)}
         rows={rows}
