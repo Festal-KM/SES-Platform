@@ -11,6 +11,9 @@ test('自社人材の検索条件を保存し、折りたたんでも検索で�
     await expect(page.getByRole('heading', { name: t('engineers.searchPanel.title') })).toBeVisible();
     await expect(page.getByTestId('engineer-list-panel')).toBeVisible();
     await expect(page.getByTestId('engineer-list-panel-open')).toHaveAttribute('href', /\/engineers\//);
+    // ✅ 2026-12-02（宮田の指示）: 自社人材管理の検索パネルは画面を開いた時点では閉じている。
+    await expect(page.getByTestId('engineer-list-filter-q')).toBeHidden();
+    await page.getByRole('button', { name: t('engineers.searchPanel.expand') }).click();
     await expect(page.getByText(t('projects.search.basic'), { exact: true })).toBeVisible();
     await expect(page.getByText(t('projects.search.advanced'), { exact: true })).toBeVisible();
     await page.getByText(t('projects.search.advanced'), { exact: true }).click();
