@@ -18,6 +18,7 @@ import { formatUnitPrice } from './detail';
 import { ENGINEER_AVAILABILITY_MESSAGE_KEYS, REMOTE_MODE_MESSAGE_KEYS, engineerOwnershipDisplay, engineerWorkStyleLabel } from './labels';
 import type { OwnEngineerView } from './list';
 import { ENGINEER_SKILL_MODE_DEFAULT, type EngineerListQuery } from './schemas';
+import { engineerWorkStyleFilterLabel } from './work-style-filter';
 
 /** `S-005` の入口（`ENGINEER_FORM_CANCEL_HREF`（`_form/form-props.ts`）と同じ値である）。 */
 export const ENGINEER_LIST_PATH = '/engineers';
@@ -82,7 +83,7 @@ export type EngineerListRowView = {
   readonly location: string;
   /** ✅ 2026-12-02: 在住（都道府県）。一覧では希望勤務形態と別の列。 */
   readonly residence: string;
-  /** ✅ 2026-12-02: 希望勤務形態（常駐可 / 週○回まで出社可能 / フルリモート希望）。 */
+  /** ✅ 2026-12-02: 希望勤務形態（常駐可 / 週○回まで出社可能 / フルリモート）。 */
   readonly workStyle: string;
   readonly availability: string;
   /**
@@ -213,6 +214,7 @@ export function engineerListHref(query: EngineerListQuery, cursor: string | null
   if (query.residencePrefecture !== undefined) params.set('residencePrefecture', query.residencePrefecture);
   if (query.prefecture !== undefined) params.set('prefecture', query.prefecture);
   if (query.remote !== undefined) params.set('remote', query.remote);
+  if (query.workStyle !== undefined) params.set('workStyle', query.workStyle);
   if (query.availability !== undefined) params.set('availability', query.availability);
   if (query.utilizationBand !== undefined) params.set('utilizationBand', query.utilizationBand);
   if (query.q !== undefined) params.set('q', query.q);
@@ -349,6 +351,13 @@ export function activeEngineerFilters(
       'remote',
       `${t('engineers.list.search.remote')}: ${t(REMOTE_MODE_MESSAGE_KEYS[query.remote])}`,
       without(query, { remote: undefined }),
+    );
+  }
+  if (query.workStyle !== undefined) {
+    push(
+      'workStyle',
+      `${t('engineers.searchPanel.workStyle')}: ${engineerWorkStyleFilterLabel(query.workStyle)}`,
+      without(query, { workStyle: undefined }),
     );
   }
   if (query.availability !== undefined) {

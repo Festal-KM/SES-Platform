@@ -60,6 +60,7 @@ export type EngineerWhereFragment = {
   residencePrefecture?: PrefectureCode;
   prefecture?: null | PrefectureCode | { not: PrefectureCode };
   remoteMode?: null | RemoteMode | { not: RemoteMode };
+  officeDaysPerWeek?: null | { gte: number };
   availability?: EngineerAvailability;
   utilizationRate?: { gte: number; lte: number };
   displayName?: FreeWordFilter;
@@ -115,6 +116,11 @@ export type EngineerSearchCriteria = {
   readonly prefecture?: PrefectureCode;
   /** リモート可否。🔴 こちらは**ハード条件**である（下記）。 */
   readonly remote?: RemoteMode;
+  /**
+   * ✅ 2026-12-02: **週 N 回以上出社できる人**（`S-005` の検索パネル「週N回以上出社可能」。宮田の指示）。
+   * 🔴 ハード条件。意味は `engineerOfficeDaysCondition` の JSDoc。値の検証は API 境界が行う（1〜4）。
+   */
+  readonly officeDaysMin?: number;
   readonly availability?: EngineerAvailability;
   readonly utilizationBand?: 'FULL' | 'HALF_TO_FULL' | 'UNDER_HALF';
   /** フリーワード。 */
@@ -124,6 +130,25 @@ export type EngineerSearchCriteria = {
   /** 🔴 既定オフ（`F-009 AC-5`）。「通勤可能な人だけ」。 */
   readonly onlyCommutable: boolean;
 };
+
+/**
+ * ✅ 2026-12-02（宮田の指示「常駐＞週○回＞フルリモートなので、週2回以上出社可能を選んだ場合、
+ * 常駐と週2以上出社できる人は全部表示させる」）: **週 `n` 回以上出社できる人**の述語。
+ *
+ * - 常駐可（`ONSITE_ONLY`）は毎日出社できるので**常に含む**。
+ * - 「週○回まで出社可能」（`PARTIAL_REMOTE`）は登録した回数（週の出社上限）が `n` 以上なら含む。
+ *   🔴 回数が未入力の人は「少なくとも週 1 回は出社できる」ことしか分からないので、`n = 1` のときだけ含む。
+ * - フルリモート（`FULL_REMOTE`）と勤務形態が未設定の人は含まない。
+ */
+export function engineerOfficeDaysCondition(n: number): EngineerWhereFragment {
+  return {
+    OR: [
+      { remoteMode: 'ONSITE_ONLY' },
+      { remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: { gte: n } },
+      ...(n <= 1 ? [{ remoteMode: 'PARTIAL_REMOTE' as const, officeDaysPerWeek: null }] : []),
+    ],
+  };
+}
 
 /**
  * 🔴 **並びの第 2・第 3 キー**（第 1 キーは「適合」＝ `SearchPlan.buckets` の順序）。
@@ -348,6 +373,7 @@ export function engineerSearchPlan(criteria: EngineerSearchCriteria): EngineerSe
   if (criteria.prefecture !== undefined && criteria.onlyCommutable) {
     and.push(commutableCondition(criteria.prefecture).match);
   }
+  if (criteria.officeDaysMin !== undefined) and.push(engineerOfficeDaysCondition(criteria.officeDaysMin));
   if (criteria.q !== undefined) and.push(freeWordOr(criteria.q, ENGINEER_FREE_WORD_COLUMNS));
   if (criteria.keywordGroups !== undefined) {
     const groups = parseProjectKeywordGroups(JSON.parse(criteria.keywordGroups)) ?? [];

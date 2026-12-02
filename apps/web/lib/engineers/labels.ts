@@ -59,7 +59,7 @@ export function engineerOwnershipDisplay(
 }
 
 /**
- * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○回まで出社可能 ＞ フルリモート希望」。
+ * ✅ 2026-12-02（宮田の指示）: 希望勤務形態は「常駐可 ＞ 週○回まで出社可能 ＞ フルリモート」。
  * 値は `remote_mode`（`ONSITE_ONLY` / `PARTIAL_REMOTE` / `FULL_REMOTE`）と出社可能な回数から組む。未設定は `null`。
  */
 export function engineerWorkStyleLabel(
