@@ -26,9 +26,15 @@ function row(overrides: Partial<EngineerListRowView> = {}): EngineerListRowView 
   };
 }
 
-function render(value: EngineerListRowView | null): string {
-  return renderToStaticMarkup(createElement(EngineerSummaryPanel, { row: value }));
+function render(
+  value: EngineerListRowView | null,
+  tab?: 'BASIC' | 'COPY',
+  tabHrefOf?: (tab: 'BASIC' | 'COPY') => string,
+): string {
+  return renderToStaticMarkup(createElement(EngineerSummaryPanel, { row: value, tab, tabHrefOf }));
 }
+
+const tabHref = (tab: 'BASIC' | 'COPY') => `/engineers?selected=${ENGINEER_A}&panelTab=${tab}`;
 
 describe('人材サマリ（自社人材管理の右パネル）', () => {
   it('氏名・稼働状況・一覧と同じ語のラベルで項目を出し、詳細への導線を 1 つ置く', () => {
@@ -48,8 +54,8 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
     expect(open?.[2]).toBe(t('engineers.list.panel.detail'));
     // 🔴 `h1` は帯が持つ（1 画面 1 つ）。
     expect(html).not.toContain('<h1');
-    // 🔴 外部へ貼るためのコピー用の面を持たない（人材情報の外部共有は提案のゲート経由だけ）。
-    expect(html).not.toContain('panel-tab-copy');
+    // タブの URL を渡さないときはタブを描かない（基本情報だけ）。
+    expect(html).not.toContain('engineer-list-panel-tabs');
   });
 
   it('主要スキルは一覧と同じ上位件数を出し、残りを件数で添える', () => {
@@ -66,5 +72,29 @@ describe('人材サマリ（自社人材管理の右パネル）', () => {
     expect(html).toContain('data-testid="engineer-list-panel-empty"');
     expect(html).toContain(t('engineers.list.panel.empty'));
     expect(html).not.toContain('engineer-list-panel-open');
+  });
+
+  it('「基本情報」「コピペ用サマリ」のタブをリンクで出し、開いているタブに aria-current を付ける', () => {
+    const html = render(row(), 'BASIC', tabHref);
+    expect(html).toContain('data-testid="engineer-list-panel-tabs"');
+    const basic = /<a ([^>]*)>([^<]*)<\/a>/.exec(html.slice(html.indexOf('engineer-list-panel-tabs')));
+    expect(basic?.[1]).toContain('aria-current="page"');
+    expect(basic?.[2]).toBe(t('engineers.list.panel.tab.basic'));
+    expect(html).toContain('data-testid="engineer-list-panel-tab-copy"');
+    expect(html).toContain(t('engineers.list.panel.tab.copy'));
+    expect(html).toContain('data-testid="engineer-list-panel-basic"');
+    expect(html).not.toContain('engineer-list-panel-copy-text');
+  });
+
+  it('コピペ用サマリのタブでは、氏名・所属を含まない貼り付け用の本文を出す', () => {
+    const html = render(row(), 'COPY', tabHref);
+    expect(html).toContain('data-testid="engineer-list-panel-copy-text"');
+    expect(html).toContain('data-testid="engineer-list-panel-copy-button"');
+    expect(html).not.toContain('data-testid="engineer-list-panel-basic"');
+    const text = /data-testid="engineer-list-panel-copy-text"[^>]*>([^<]*)</.exec(html)?.[1] ?? '';
+    expect(text).toContain('600,000〜750,000 円');
+    expect(text).not.toContain('架空 太郎');
+    // 見出し（どの人材か）はタブより上に残る。
+    expect(html).toContain('data-testid="engineer-list-panel-name">架空 太郎</h2>');
   });
 });

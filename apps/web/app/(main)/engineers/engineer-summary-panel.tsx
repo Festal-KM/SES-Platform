@@ -5,12 +5,15 @@
 //    行を眺めるだけで `engineer.view` の監査ログが積み上がる（`HANDOFF.md` §3.3 の
 //    Drawer の教訓と同じ）。詳細は下端の「詳細を開く」で `S-006` へ行き、記録はそちらが書く。
 // 🔴 **ホストの自社人材管理だけで使う**（取引先の人材一覧には置かない。`page.tsx` が決める）。
-// 🔴 **コピー用のタブを置かない** —— 人材情報を外部へ貼る経路は提案（`ReviewGate`）だけである
-//    （`CLAUDE.md` §3.3）。案件サマリとの違いはこの 1 点で、意図したものである。
+// ✅ 2026-12-02: 案件サマリと同じく「基本情報」「コピペ用サマリ」のタブを持つ（宮田の指示）。
+//    🔴 コピペ用サマリは社外へ貼られる文面なので、氏名・所属・連絡先を載せない
+//    （`lib/engineers/copy-summary.ts`。`CLAUDE.md` §3.3 の PII 層・商流層と同じ線）。
 import Link from 'next/link';
 import { t } from '@ses/i18n';
-import { Card, SECONDARY_BUTTON_LINK_CLASSES, StatusBadge, cn } from '@ses/ui';
-import type { EngineerListRowView } from '../../../lib/engineers/list-rows';
+import { Card, NAV_TAB_CLASSES, NAV_TAB_CURRENT_CLASSES, SECONDARY_BUTTON_LINK_CLASSES, StatusBadge, cn } from '@ses/ui';
+import { engineerCopySummary } from '../../../lib/engineers/copy-summary';
+import { ENGINEER_PANEL_TABS, type EngineerListRowView, type EngineerPanelTab } from '../../../lib/engineers/list-rows';
+import { CopySummaryPane } from '../_shared/copy-summary-pane';
 import {
   SUMMARY_PANEL_KV_KEY_CLASSES,
   SUMMARY_PANEL_KV_ROW_CLASSES,
@@ -43,7 +46,16 @@ export function engineerSummaryFields(row: EngineerListRowView): readonly Engine
   ];
 }
 
-export function EngineerSummaryPanel({ row }: { readonly row: EngineerListRowView | null }) {
+/** タブの並び（🔴 リンク 2 本。`role="tablist"` を自作しない。案件サマリと同じ判断）。 */
+const PANEL_TAB_BAR_CLASSES = 'flex shrink-0 items-stretch gap-4 border-b border-border px-4';
+
+export function EngineerSummaryPanel({ row, tab = 'BASIC', tabHrefOf }: {
+  readonly row: EngineerListRowView | null;
+  /** 開いているタブ（出所は URL の `?panelTab=`。画面は状態を持たない）。 */
+  readonly tab?: EngineerPanelTab;
+  /** そのタブを開く URL（検索条件・ページ・開いている行を保つ）。無ければタブを描かない。 */
+  readonly tabHrefOf?: (tab: EngineerPanelTab) => string;
+}) {
   if (row === null) {
     return (
       <Card className="h-full" data-testid="engineer-list-panel">
@@ -54,6 +66,15 @@ export function EngineerSummaryPanel({ row }: { readonly row: EngineerListRowVie
         </div>
       </Card>
     );
+  }
+
+  // 🔴 タブの語と面の対応はこの 1 つの配列で決まる（値集合の出所は `ENGINEER_PANEL_TABS`）。
+  const tabs: readonly { readonly value: EngineerPanelTab; readonly label: string }[] = [
+    { value: 'BASIC', label: t('engineers.list.panel.tab.basic') },
+    { value: 'COPY', label: t('engineers.list.panel.tab.copy') },
+  ];
+  if (tabs.length !== ENGINEER_PANEL_TABS.length) {
+    throw new Error('人材サマリのタブの語が ENGINEER_PANEL_TABS と一致しません');
   }
 
   return (
@@ -71,16 +92,45 @@ export function EngineerSummaryPanel({ row }: { readonly row: EngineerListRowVie
           <StatusBadge entity="engineer" state={row.availabilityState} label={row.availability} />
         </div>
       </div>
-      <dl className="m-0 flex min-h-0 flex-1 flex-col overflow-y-auto px-4" data-testid="engineer-list-panel-basic">
-        {engineerSummaryFields(row).map((field) => (
-          <div key={field.key} className={SUMMARY_PANEL_KV_ROW_CLASSES}>
-            <dt className={SUMMARY_PANEL_KV_KEY_CLASSES}>{field.label}</dt>
-            <dd className={SUMMARY_PANEL_KV_VALUE_CLASSES} data-testid={`engineer-list-panel-field-${field.key}`}>
-              {field.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {tabHrefOf === undefined ? null : (
+        <div className={PANEL_TAB_BAR_CLASSES} data-testid="engineer-list-panel-tabs">
+          {tabs.map((item) => (
+            <Link
+              key={item.value}
+              className={item.value === tab ? NAV_TAB_CURRENT_CLASSES : NAV_TAB_CLASSES}
+              href={tabHrefOf(item.value)}
+              aria-current={item.value === tab ? 'page' : undefined}
+              data-testid={`engineer-list-panel-tab-${item.value.toLowerCase()}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      )}
+      {tab === 'COPY' && tabHrefOf !== undefined ? (
+        <CopySummaryPane
+          kind="engineer"
+          text={engineerCopySummary(row)}
+          messages={{
+            label: t('engineers.list.panel.tab.copy'),
+            hint: t('engineers.list.panel.copy.hint'),
+            copy: t('projects.list.panel.copy.action'),
+            copied: t('projects.list.panel.copy.copied'),
+            failed: t('projects.list.panel.copy.failed'),
+          }}
+        />
+      ) : (
+        <dl className="m-0 flex min-h-0 flex-1 flex-col overflow-y-auto px-4" data-testid="engineer-list-panel-basic">
+          {engineerSummaryFields(row).map((field) => (
+            <div key={field.key} className={SUMMARY_PANEL_KV_ROW_CLASSES}>
+              <dt className={SUMMARY_PANEL_KV_KEY_CLASSES}>{field.label}</dt>
+              <dd className={SUMMARY_PANEL_KV_VALUE_CLASSES} data-testid={`engineer-list-panel-field-${field.key}`}>
+                {field.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {/* 下端の操作は 1 つだけ（案件サマリと同じ）。🔴 secondary —— primary は帯の登録が持つ。 */}
       <div className="mt-auto flex shrink-0 flex-col gap-2 border-t border-border p-4">
         <Link

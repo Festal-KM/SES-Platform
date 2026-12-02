@@ -370,3 +370,21 @@ export function activeEngineerFilters(
   }
   return filters;
 }
+
+// ============================================================================
+// ✅ 2026-12-02: 人材サマリのタブ（宮田の指示「自社案件管理と同じように『基本情報』と
+//    『コピペ用サマリ』のタブを作って」）。案件サマリと同じく `?panelTab=` が持つ。
+// ============================================================================
+/** 🔴 表示の状態であり API には渡さない（`engineerListQuerySchema` はこのキーを持たない）。 */
+export const ENGINEER_PANEL_TAB_PARAM = 'panelTab';
+/** 🔴 値集合がクエリの許可リストである（ここに無い値は既定に落ちる）。 */
+export const ENGINEER_PANEL_TABS = ['BASIC', 'COPY'] as const;
+export type EngineerPanelTab = (typeof ENGINEER_PANEL_TABS)[number];
+/** 既定は `基本情報`（既定は URL に載せない）。 */
+export const ENGINEER_PANEL_TAB_DEFAULT: EngineerPanelTab = 'BASIC';
+
+/** `?panelTab=` → タブ。🔴 未知の値は既定に落とす（`redirect` しない）。 */
+export function engineerPanelTab(raw: string | readonly string[] | undefined): EngineerPanelTab {
+  const requested = Array.isArray(raw) ? raw[0] : (raw as string | undefined);
+  return ENGINEER_PANEL_TABS.find((tab) => tab === requested) ?? ENGINEER_PANEL_TAB_DEFAULT;
+}

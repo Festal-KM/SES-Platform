@@ -115,6 +115,7 @@ import { FormMultiSelect } from '../../_components/multi-select';
 import type {
   EngineerActiveFilterView,
   EngineerListRowView,
+  EngineerPanelTab,
 } from '../../../lib/engineers/list-rows';
 
 /** 検索条件の選択肢 1 件（`value` は API の query に載る値そのもの）。 */
@@ -354,6 +355,8 @@ export function EngineerLedgerScreen({
   messages,
   selectedRow,
   selectHrefOf,
+  panelTab,
+  panelTabHrefOf,
 }: {
   readonly rows: readonly EngineerListRowView[];
   readonly filters: EngineerListFilterValues;
@@ -382,6 +385,10 @@ export function EngineerLedgerScreen({
   readonly messages: EngineerLedgerScreenMessages;
   readonly selectedRow?: EngineerListRowView | null;
   readonly selectHrefOf?: (id: string) => string;
+  /** 人材サマリで開いているタブ（`?panelTab=`）。 */
+  readonly panelTab?: EngineerPanelTab;
+  /** 人材サマリのタブを開く URL。 */
+  readonly panelTabHrefOf?: (tab: EngineerPanelTab) => string;
 }) {
   return (
     <div className={searchScope ? cn(PAGE_BODY_ASIDE_ROW_CLASSES_BY_FROM.lg, 'gap-4 lg:items-start') : undefined} data-testid="engineer-ledger-screen">
@@ -738,7 +745,7 @@ export function EngineerLedgerScreen({
       {searchScope ? <div className="px-4 py-3 text-xs text-fg-muted">{messages.populationLabel}</div> : null}
       </EngineerResultsCard>
       </div>
-      {searchScope ? <aside className={cn(PAGE_BODY_ASIDE_WIDTH_CLASSES, DETAIL_PANE_VIEWPORT_CLASSES, 'bg-bg-subtle')}><EngineerSummaryPanel row={selectedRow ?? null} /></aside> : null}
+      {searchScope ? <aside className={cn(PAGE_BODY_ASIDE_WIDTH_CLASSES, DETAIL_PANE_VIEWPORT_CLASSES, 'bg-bg-subtle')}><EngineerSummaryPanel row={selectedRow ?? null} tab={panelTab} tabHrefOf={panelTabHrefOf} /></aside> : null}
     </div>
   );
 }
