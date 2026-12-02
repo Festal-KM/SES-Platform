@@ -625,6 +625,7 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number): Promise<void> 
         unitPriceMax: 800000,
         prefecture: rng.pick(PREFECTURES),
         remoteMode: 'PARTIAL_REMOTE',
+        employmentType: 'PROPER', // ✅ 2026-12-02: 自社人材の所属区分
       },
       ...ids.partners.map((partner) => ({
         id: partner.engineerId,

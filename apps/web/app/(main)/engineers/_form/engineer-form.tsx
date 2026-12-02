@@ -371,7 +371,7 @@ function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
     availableFrom: emptyToNull(values.availableFrom),
     utilizationRate: numberOrNull(values.utilizationRate ?? ''),
     ...(canUseResidence ? { residencePrefecture: emptyToNull(values.residencePrefecture ?? '') } : {}),
-    ...(canUseResidence ? { employmentType: emptyToNull(values.employmentType ?? '') } : {}),
+    ...(canUseResidence ? { employmentType: values.employmentType || 'PROPER' } : {}),
     unitPriceMin: numberOrNull(values.unitPrice),
     unitPriceMax: numberOrNull(values.unitPrice),
     prefecture: emptyToNull(values.prefecture),
@@ -1374,8 +1374,8 @@ export function EngineerForm({
         </Field>
         {/* ✅ 2026-12-02: 所属区分（自社人材だけ。取引先の人材には出さない）。 */}
         {canUseResidence ? <Field className="mb-4" label={t('engineers.employmentType.label')}>
-          <Select name="employmentType" value={values.employmentType ?? ''} onChange={(event) => update({ employmentType: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-employment-type">
-            <option value="">{messages.valueUnset}</option>
+          <Select name="employmentType" value={values.employmentType || 'PROPER'} onChange={(event) => update({ employmentType: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-employment-type">
+            {/* 🔴 未設定を選ばせない（自社人材の所属区分は 2 値のどちらか。未指定はサーバが「自社プロパー」にする）。 */}
             <option value="PROPER">{t('engineers.employmentType.PROPER')}</option>
             <option value="FREELANCE">{t('engineers.employmentType.FREELANCE')}</option>
           </Select>

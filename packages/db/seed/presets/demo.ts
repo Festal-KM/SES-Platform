@@ -938,6 +938,8 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number, profile: Tenant
       unitPriceMax: engineer.unitPriceMax,
       prefecture: engineer.prefecture,
       remoteMode: engineer.remoteMode,
+      // ✅ 2026-12-02: 自社人材は「自社プロパー / 自社フリーランス」のどちらか（取引先の人材は持たない）。
+      employmentType: engineer.ownerPartnerCompanyId === null ? (engineer.seq % 4 === 0 ? 'FREELANCE' : 'PROPER') : null,
       createdAt: addDays(now, -170),
       updatedAt: addDays(now, -(engineer.seq % 40) - 1),
     })),

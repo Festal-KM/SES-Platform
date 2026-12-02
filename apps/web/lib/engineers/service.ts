@@ -25,6 +25,7 @@ import {
 } from '@ses/db';
 import type { PrefectureCode } from '@ses/domain';
 import { NotFoundError, ValidationError } from '../api/errors';
+import { employmentTypeForCreate, employmentTypeForUpdate, remoteDaysToStore } from './work-style-rules';
 // 🔴 T-06-01: `decimalToNumber` / `toIsoDay` はこのファイルにあったが、案件側
 //    （`lib/projects/service.ts`）も同じ変換を要するため `lib/format/db-values.ts` へ移した。
 //    「エンジニアのサービスから案件のサービスが import する」形にすると、機能モジュール間に
@@ -305,9 +306,10 @@ export async function createEngineer(
         unitPriceMax: input.unitPriceMax,
         prefecture: input.prefecture,
         remoteMode: input.remoteMode,
-        employmentType: input.employmentType ?? null,
+        // 🔴 自社人材は必ず 2 値のどちらか / 取引先は持たない（`work-style-rules.ts`）。
+        employmentType: employmentTypeForCreate(ctx.partnerCompanyId, input.employmentType),
         // 🔴 日数は「週○日リモート希望」のときだけ意味を持つ（それ以外では保存しない）。
-        remoteDaysPerWeek: input.remoteMode === 'PARTIAL_REMOTE' ? (input.remoteDaysPerWeek ?? null) : null,
+        remoteDaysPerWeek: remoteDaysToStore(input.remoteMode, input.remoteDaysPerWeek),
         preferenceNote: input.preferenceNote,
         contactEmail: input.contactEmail,
         contactPhone: input.contactPhone,
@@ -348,9 +350,16 @@ export async function updateEngineer(
   return withTenant(ctx, async (db) => {
     const current = await db.engineer.findFirst({
       where: { id },
-      select: { id: true, unitPriceMin: true, unitPriceMax: true },
+      select: { id: true, unitPriceMin: true, unitPriceMax: true, remoteMode: true, remoteDaysPerWeek: true },
     });
     if (current === null) throw new NotFoundError();
+    const employmentType = employmentTypeForUpdate(ctx.partnerCompanyId, patch.employmentType);
+    // 🔴 日数は**更新後の勤務形態**で判定する（日数だけの PATCH でも、勤務形態が週○日でなければ保存しない）。
+    const remoteDaysTouched = patch.remoteMode !== undefined || patch.remoteDaysPerWeek !== undefined;
+    const remoteDaysPerWeek = remoteDaysToStore(
+      patch.remoteMode === undefined ? current.remoteMode : patch.remoteMode,
+      patch.remoteDaysPerWeek === undefined ? current.remoteDaysPerWeek : patch.remoteDaysPerWeek,
+    );
 
     // 🔴 単価レンジは**更新後の値**で判定する（片方だけ更新できるため、既存値と合成する）。
     assertUnitPriceRange(
@@ -373,11 +382,9 @@ export async function updateEngineer(
       ...(patch.unitPriceMax === undefined ? {} : { unitPriceMax: patch.unitPriceMax }),
       ...(patch.prefecture === undefined ? {} : { prefecture: patch.prefecture }),
       ...(patch.remoteMode === undefined ? {} : { remoteMode: patch.remoteMode }),
-      ...(patch.employmentType === undefined ? {} : { employmentType: patch.employmentType }),
+      ...(employmentType === undefined ? {} : { employmentType }),
       // 🔴 日数は「週○日リモート希望」のときだけ保存する（勤務形態を変えたら日数を消す）。
-      ...(patch.remoteMode !== undefined && patch.remoteMode !== 'PARTIAL_REMOTE'
-        ? { remoteDaysPerWeek: null }
-        : patch.remoteDaysPerWeek === undefined ? {} : { remoteDaysPerWeek: patch.remoteDaysPerWeek }),
+      ...(remoteDaysTouched ? { remoteDaysPerWeek } : {}),
       ...(patch.preferenceNote === undefined ? {} : { preferenceNote: patch.preferenceNote }),
       ...(patch.contactEmail === undefined ? {} : { contactEmail: patch.contactEmail }),
       ...(patch.contactPhone === undefined ? {} : { contactPhone: patch.contactPhone }),
