@@ -11,6 +11,7 @@
 //    `undefined` が空欄として描かれる（＝ 型で分けた意味が画面の手前で消える）。
 //
 // 🔴 文言は `packages/i18n` が唯一の出所（`CLAUDE.md` §3.5）。本ファイルは**日本語の語を書かない**。
+import { floorExperienceYears } from '@ses/domain';
 import { t } from '@ses/i18n';
 import type { RequirementKind } from '@ses/db';
 import { formatThousands, formatUnitPriceRange } from '../format/number';
@@ -178,7 +179,7 @@ export function projectRequirementRows(
       years:
         requirement.requiredYears === null
           ? none()
-          : `${requirement.requiredYears} ${t('projects.requirements.years.unit')}`,
+          : `${floorExperienceYears(requirement.requiredYears)} ${t('projects.requirements.years.unit')}`,
     }));
 }
 

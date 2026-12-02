@@ -109,7 +109,19 @@ describe('① 案件の必須要件との齟齬（docs/02 章 8.5 ①）', () =>
       }),
     });
     expect(decision.verdict).toBe('FAIL');
-    expect(decision.findings.map((finding) => finding.excerpt)).toEqual(['React 2.9/3.0']);
+    // ✅ 2026-12-02: 経験年数は 1 年単位・端数切り捨てで比べる（2.9 年 → 2 年）。
+    expect(decision.findings.map((finding) => finding.excerpt)).toEqual(['React 2.0/3.0']);
+  });
+
+  it('✅ 端数の残る既存行は、画面と同じく切り捨ててから比べる（2.5 年は「2 年以上」を満たす）', () => {
+    const decision = decideConsistency({
+      subject: subject({
+        snapshot: { skills: [claim(REACT, 2.5)] },
+        requirements: [must(REACT, 2.5)],
+        registeredSkills: [backing(REACT, 2.5)],
+      }),
+    });
+    expect(decision.verdict).toBe('PASS');
   });
 
   it('年数の指定が無い必須要件は「主張していること」だけを見る', () => {

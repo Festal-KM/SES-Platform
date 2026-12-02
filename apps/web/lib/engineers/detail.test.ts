@@ -135,7 +135,7 @@ describe('engineerDetailSkillRows', () => {
       level: t('engineers.skills.level.4'),
     });
     // レベル未設定は「未設定」（`—` とは書き分ける。登録されていないことが分かる語にする）。
-    expect(rows[1]?.years).toBe(`2.5 ${t('engineers.detail.years.unit')}`);
+    expect(rows[1]?.years).toBe(`2 ${t('engineers.detail.years.unit')}`);
     expect(rows[1]?.level).toBe(t('engineers.skills.level.unset'));
   });
 

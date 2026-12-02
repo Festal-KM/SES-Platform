@@ -7,6 +7,7 @@
 //    ここは **I/O を持たない純粋関数だけ**で、`@ses/db` にも Prisma にも触れない。
 // 🔴 文言は `packages/i18n` が唯一の出所（`CLAUDE.md` §3.5）。本ファイルは**日本語の語を書かない**。
 //    数値の桁区切りと範囲記号（`〜`）だけが書式であり、単位・接尾辞はすべて `t()` から引く。
+import { floorExperienceYears } from '@ses/domain';
 import { t, type MessageKey } from '@ses/i18n';
 // 🔴 3 桁区切りと単価レンジの**書式**は機能に属さない共通語彙（`lib/format/number.ts`。T-06-02 で
 //    案件詳細〔`S-011`〕も同じ書式を使うようになったため移した）。**語（単位・接尾辞）だけは
@@ -98,7 +99,8 @@ export function formatUnitPriceRange(min: number | null, max: number | null): st
 
 /** 経験年数（`Decimal(4,1)`。`8` → `8 年` / `2.5` → `2.5 年`）。 */
 export function formatYears(years: number): string {
-  return `${years} ${t('engineers.detail.years.unit')}`;
+  // ✅ 2026-12-02: 1 年単位・端数切り捨て（端数の残る既存行も編集画面と同じ値で見せる）。
+  return `${floorExperienceYears(years)} ${t('engineers.detail.years.unit')}`;
 }
 
 function skillLevelLabel(level: number | null): string {
