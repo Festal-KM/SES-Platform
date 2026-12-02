@@ -2752,7 +2752,7 @@ const ja = {
   'engineers.list.column.name': '氏名',
   'engineers.list.column.ownership': '所属区分',
   'engineers.list.column.skills': '主要スキル',
-  'engineers.list.column.unitPrice': '単価レンジ',
+  'engineers.list.column.unitPrice': '単価',
   'engineers.list.column.availableFrom': '稼働可能時期',
   'engineers.list.column.location': '勤務地・リモート',
   'engineers.list.column.residence': '在住',

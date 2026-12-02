@@ -705,7 +705,9 @@ export function EngineerLedgerScreen({
         // ✅ 2026-12-02: 自社人材管理は 9 列 + 右の人材サマリなので、セルの左右の余白を `px-2` に詰める
         //    （候補一覧 `S-016` の `padding="compact"` と同じ値。`[&_td]:py-3` と同じく器の外から当てる）。
         //    列の下限の合計（53rem）+ 余白で約 990px ＝ 案件一覧（約 960〜995px）と同じ水準。
-        className={searchScope ? '[&_tbody_tr]:border-b [&_tbody_tr]:border-border-row [&_td]:py-3 [&_td]:px-2 [&_th]:px-2 [&_thead]:bg-bg' : undefined}
+        //    ✅ 同日: 表の左端・右端の列だけは `px-4` に戻す（宮田の指摘「右端の更新日列が右端ギリギリで詰まって見える」。
+        //    詰めるのは列と列の間であって、表の枠との間ではない）。
+        className={searchScope ? '[&_tbody_tr]:border-b [&_tbody_tr]:border-border-row [&_td]:py-3 [&_td]:px-2 [&_th]:px-2 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4 [&_thead]:bg-bg' : undefined}
         testIdPrefix="engineer-list-"
         columns={engineerColumns(messages, showOwnershipColumn, selectHrefOf)}
         rows={rows}
