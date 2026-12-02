@@ -377,3 +377,24 @@ export type EngineerParams = z.infer<typeof engineerParamsSchema>;
 export type EngineerParamsIsolationGuard = AssertNoIsolationKeys<EngineerParams>;
 
 assertNoIsolationKeys(Object.keys(engineerParamsSchema.shape), 'engineerParamsSchema');
+
+/**
+ * ✅ 2026-12-02: `POST /api/engineers/{id}/career-summary-draft`（経歴サマリの AI 下書きの採用・破棄・再作成の依頼）。
+ * 🔴 本文を受け取らない（採用は DB にある下書きをそのまま写す。画面で見ていた下書きは生成日時で照合する）。
+ */
+// ⚠️ `withApiRoute` は body にオブジェクトスキーマを求める（分離キーの検査のため）ので判別共用体にしない。
+//    採用・破棄では `generatedAt` を必須、再作成では禁止にする（`superRefine`）。
+export const careerSummaryDraftBodySchema = z
+  .object({
+    operation: z.enum(['ADOPT', 'DISCARD', 'REQUEST']),
+    generatedAt: z.iso.datetime({ offset: true }).optional(),
+  })
+  .strict()
+  .superRefine((value, issue) => {
+    const needsGeneratedAt = value.operation !== 'REQUEST';
+    if (needsGeneratedAt !== (value.generatedAt !== undefined)) {
+      issue.addIssue({ code: 'custom', path: ['generatedAt'], message: needsGeneratedAt ? '生成日時が必要です' : '生成日時は指定できません' });
+    }
+  });
+export type CareerSummaryDraftBody = z.infer<typeof careerSummaryDraftBodySchema>;
+assertNoIsolationKeys(Object.keys(careerSummaryDraftBodySchema.shape), 'careerSummaryDraftBodySchema');

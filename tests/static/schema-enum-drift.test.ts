@@ -816,3 +816,11 @@ describe('案件の開発フェーズと方式', () => {
     expect(values('projects_development_method_check')).toEqual([...PROJECT_DEVELOPMENT_METHODS]);
   });
 });
+
+// ✅ 2026-12-02: 経歴サマリの AI 下書き（migration 20261202050000）。
+describe('engineers.career_summary_ai_outcome', () => {
+  it('engineers_career_summary_ai_outcome_check ⇔ @ses/domain CAREER_SUMMARY_AI_OUTCOMES', async () => {
+    const { CAREER_SUMMARY_AI_OUTCOMES } = await import('../../packages/domain/src/ledger/career-summary.js');
+    expectSameValueSet(extractCheckInValues(migrationSql, 'engineers_career_summary_ai_outcome_check'), CAREER_SUMMARY_AI_OUTCOMES);
+  });
+});

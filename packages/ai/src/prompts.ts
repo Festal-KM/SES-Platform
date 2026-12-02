@@ -149,6 +149,11 @@ export function currentMatchExplainerPrompt() {
   return ROLE_PROMPTS['match-explainer'];
 }
 
+/** ✅ 2026-12-02: 経歴サマリの下書き（`proposal-drafter` の現行版）。 */
+export function currentProposalDrafterPrompt() {
+  return ROLE_PROMPTS['proposal-drafter'];
+}
+
 /**
  * 🔴 生成物に保存された版でプロンプトを引く（`BR-13` の再現性の実体）。
  *
@@ -161,7 +166,7 @@ export function gateInspectorPromptAtVersion(version: string): GateInspectorProm
   return module;
 }
 
-/** 登録済みのロール（プロンプトが実装済みのもの）。⚠️ 残る 5 ロールは後続スプリント。 */
+/** 登録済みのロール（プロンプトが実装済みのもの）。⚠️ 残る `sheet-parser` / `renewal-advisor` は後続スプリント。 */
 export function registeredPromptRoles(): readonly AiRole[] {
   return Object.keys(ROLE_PROMPTS).filter((role): role is AiRole => isAiRole(role));
 }

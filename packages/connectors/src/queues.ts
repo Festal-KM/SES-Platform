@@ -181,6 +181,8 @@ export const INTERNAL_JOB_NAMES = [
   // AI の再試行はロール実行内で管理する。
   'match.candidates',
   'intake.parse',
+  // ✅ 2026-12-02: 人材の経歴サマリの AI 下書き（`proposal-drafter`）。外部への送信ではない（下書きを DB に書くだけ）。
+  'engineer.career-summary',
 ] as const;
 
 export type InternalJobName = (typeof INTERNAL_JOB_NAMES)[number];
@@ -278,6 +280,11 @@ export const QUEUE_DEFINITIONS = {
   'scan.poll': internalQueue('scan.poll', { attempts: 3 }),
   'match.candidates': internalQueue('match.candidates', { attempts: 1 }),
   'intake.parse': internalQueue('intake.parse', { attempts: 1 }),
+  // ✅ 2026-12-02: 経歴サマリの AI 下書き。
+  //    - `attempts: 1` … LLM の再試行は `runRole` の内部で完結する（`gate.run` と同じ）。
+  //    - 🔴 `removeOnComplete: true` … `jobId`（人材 × 入力のハッシュ）を重複排除に使うため。完了の記録が残ると
+  //      同じ入力の再作成の依頼が静かに捨てられる（`gate.run` と同じ壊れ方）。
+  'engineer.career-summary': internalQueue('engineer.career-summary', { attempts: 1, removeOnComplete: true }),
   // 🔴 T-07-11（docs/05 §9.8）。席数の日次スナップショット（毎日 01:00 JST）。
   //    `scan.poll` と同じ性質（読み取り + 冪等な upsert）なのでバックオフを持たない。
   'usage.seat-snapshot': internalQueue('usage.seat-snapshot', { attempts: 3 }),
@@ -359,6 +366,36 @@ export type MatchCandidatesJob = { readonly tenantId: string; readonly runId: st
 export type MatchCandidatesJobQueue = { enqueue(job: MatchCandidatesJob): Promise<void> };
 
 export const INTAKE_PARSE_JOB = 'intake.parse' satisfies InternalJobName;
+
+/**
+ * ✅ 2026-12-02: 経歴サマリの AI 下書き（`engineer.career-summary`）。🔴 キューには本文・経歴を載せない
+ *    （テナント・人材・入力のハッシュ・契機だけ）。入力はジョブが DB から読み直す。
+ */
+export const ENGINEER_CAREER_SUMMARY_JOB = 'engineer.career-summary' satisfies InternalJobName;
+export type EngineerCareerSummaryJob = {
+  readonly tenantId: string;
+  readonly engineerId: string;
+  /** enqueue 時点の入力（経歴の行 + スキル名・年数）の sha256。 */
+  readonly inputHash: string;
+  /** `SAVE` = 人材の保存 / `REQUEST` = 利用者の明示的な再作成の依頼。 */
+  readonly trigger: 'SAVE' | 'REQUEST';
+};
+
+/**
+ * 🔴 `jobId` = 人材 × 入力のハッシュ（**契機を含めない**）。同じ入力の保存と依頼が重なっても 1 本に収束する。
+ *    区切りは `.`（BullMQ の `jobId` に `:` を使えない。`gateRunJobId` の 🔴）。
+ */
+export function engineerCareerSummaryJobId(job: Pick<EngineerCareerSummaryJob, 'engineerId' | 'inputHash'>): string {
+  return [ENGINEER_CAREER_SUMMARY_JOB, job.engineerId, job.inputHash].join('.');
+}
+
+export type EngineerCareerSummaryEnqueueOutcome = 'ENQUEUED' | 'BLOCKED_BY_FAILED_JOB';
+
+export type EngineerCareerSummaryJobQueue = {
+  enqueue(job: EngineerCareerSummaryJob): Promise<EngineerCareerSummaryEnqueueOutcome>;
+  /** 🔴 `failed` のときだけ消す（利用者の明示的な依頼の経路だけが呼ぶ。`shouldRemoveGateRunJob` と同じ規則）。 */
+  removeFailedJob(job: Pick<EngineerCareerSummaryJob, 'engineerId' | 'inputHash'>): Promise<GateRunFailedJobRemoval>;
+};
 export type IntakeParseJob = { readonly tenantId: string; readonly runId: string };
 export type IntakeParseJobQueue = { enqueue(job: IntakeParseJob): Promise<void> };
 

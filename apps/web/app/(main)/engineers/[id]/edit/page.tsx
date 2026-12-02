@@ -88,6 +88,8 @@ export default async function EditEngineerPage({
         //    RLS で確定している前提で ctx から表示する。どちらでも同じ値になるが、
         //    「入力でも行でもなく ctx が所属を決める」という規律に画面を合わせる。
         messages={engineerFormMessages(ownershipLabel(outcome.ctx.partnerCompanyId))}
+        // ✅ 2026-12-02: 経歴サマリの AI 下書き（ホストの利用者 × 自社所属の人材だけ非 null）。
+        careerSummaryDraft={view.careerSummaryDraft}
       />
       </PageBody>
     </main>

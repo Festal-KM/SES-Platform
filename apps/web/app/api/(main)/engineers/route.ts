@@ -19,6 +19,7 @@ import { engineerListApiQuerySchema, isUuidCursor } from '../../../../lib/candid
 import { candidateReference } from '../../../../lib/db/bootstrap';
 import { listEngineers } from '../../../../lib/engineers/list';
 import { createEngineer, ENGINEER_AUDIT_ACTIONS } from '../../../../lib/engineers/service';
+import { enqueueCareerSummaryAfterSave } from '../../../../lib/engineers/career-summary';
 import { createEngineerBodySchema } from '../../../../lib/engineers/schemas';
 
 // 🔴 Node ランタイム固定（Prisma は Edge で動かない）。
@@ -106,8 +107,9 @@ export const POST = withApiRoute(
   },
   async ({ ctx, body }) => {
     const meta = await readRequestMeta();
-    return Response.json(await createEngineer(ctx, body, { ipAddress: meta.ipAddress }), {
-      status: 201,
-    });
+    const outcome = await createEngineer(ctx, body, { ipAddress: meta.ipAddress });
+    // ✅ 2026-12-02: 経歴サマリの AI 下書きはコミット後に積む（応答には載せない）。
+    await enqueueCareerSummaryAfterSave(ctx, outcome.careerSummaryPlan);
+    return Response.json(outcome.saved, { status: 201 });
   },
 );

@@ -16,9 +16,12 @@
 //    `AC-2`）。辞書表そのものへの書き込み権限は `app_tenant` に無い
 //    （migration 20260906000000 は `GRANT SELECT` のみ）。
 import {
+  CAREER_SUMMARY_DRAFT_VIEW_SELECT,
+  toCareerSummaryDraftView,
   withTenant,
   writeAuditLog,
   type AuthenticatedTenantCtx,
+  type CareerSummaryDraftView,
   type EngineerAvailability,
   type RemoteMode,
   type EngineerEmploymentType,
@@ -34,6 +37,7 @@ import { employmentTypeForCreate, employmentTypeForUpdate, officeDaysToStore } f
 import { decimalToNumber, toDateOnly, toDateOnlyString } from '../format/db-values';
 // 🔴 T-09-12: 経歴の読み書き。同じトランザクションの内側で呼ぶ（別 API にしない。`careers.ts` の注記）。
 import { readEngineerCareers, replaceEngineerCareers, type CareerRowView } from './careers';
+import { planCareerSummaryOnSave, type CareerSummaryPlan } from './career-summary';
 import type { CreateEngineerBody, EngineerSkillInput, UpdateEngineerBody } from './schemas';
 
 /**
@@ -151,6 +155,11 @@ export type EngineerDetailView = EngineerBaseView;
 export type EngineerEditView = EngineerBaseView & {
   readonly contactEmail: string | null;
   readonly contactPhone: string | null;
+  /**
+   * ✅ 2026-12-02: 経歴サマリの AI 下書き（`S-007` だけ）。🔴 ホストの利用者が自社所属の人材を開いたときだけ非 null。
+   * 詳細（#17）・一覧（#15）・匿名候補・提案の凍結には載せない。
+   */
+  readonly careerSummaryDraft: CareerSummaryDraftView | null;
 };
 
 /** 監査ログに残す実行環境（`withApiRoute` の `audit` と同じ値。画面経路は自前で渡す）。 */
@@ -174,6 +183,15 @@ export type EngineerViewDetail = {
 export type EngineerSaveResult = {
   readonly id: string;
   readonly careers: readonly CareerRowView[];
+};
+
+/**
+ * ✅ 2026-12-02: 保存の結果と、コミット後に積む経歴サマリの AI 下書きのジョブ（積まないなら `null`）。
+ * 🔴 `careerSummaryPlan` は応答に載せない（ルートは `saved` だけを返す）。
+ */
+export type EngineerSaveOutcome = {
+  readonly saved: EngineerSaveResult;
+  readonly careerSummaryPlan: CareerSummaryPlan | null;
 };
 
 /**
@@ -292,7 +310,7 @@ export async function createEngineer(
   ctx: AuthenticatedTenantCtx,
   input: CreateEngineerBody,
   meta: EngineerViewMeta,
-): Promise<EngineerSaveResult> {
+): Promise<EngineerSaveOutcome> {
   assertUnitPriceRange(input.unitPriceMin, input.unitPriceMax);
   const skills = normalizeSkills(input.skills);
 
@@ -339,8 +357,9 @@ export async function createEngineer(
     // 🔴 T-09-12: 経歴は同じトランザクションで書き、行ごとの `engineer_career.create` を残す。
     //    0 行なら何も書かず `[]` を返す（0 行は正常。`F-008 AC-5`）。
     const careers = await replaceEngineerCareers(db, ctx, created.id, input.careers, meta);
+    const careerSummaryPlan = await planCareerSummaryOnSave(db, ctx, created.id);
 
-    return { id: created.id, careers };
+    return { saved: { id: created.id, careers }, careerSummaryPlan };
   });
 }
 
@@ -359,7 +378,7 @@ export async function updateEngineer(
   id: string,
   patch: UpdateEngineerBody,
   meta: EngineerViewMeta,
-): Promise<EngineerSaveResult> {
+): Promise<EngineerSaveOutcome> {
   const skills = patch.skills === undefined ? undefined : normalizeSkills(patch.skills);
 
   return withTenant(ctx, async (db) => {
@@ -429,8 +448,9 @@ export async function updateEngineer(
       patch.careers === undefined
         ? await readEngineerCareers(db, id)
         : await replaceEngineerCareers(db, ctx, id, patch.careers, meta);
+    const careerSummaryPlan = await planCareerSummaryOnSave(db, ctx, id);
 
-    return { id, careers };
+    return { saved: { id, careers }, careerSummaryPlan };
   });
 }
 
@@ -641,11 +661,18 @@ export async function readEngineerForEdit(
   return withTenant(ctx, async (db) => {
     const row = await db.engineer.findFirst({
       where: { id },
-      select: { ...ENGINEER_BASE_SELECT, contactEmail: true, contactPhone: true },
+      select: {
+        ...ENGINEER_BASE_SELECT,
+        contactEmail: true,
+        contactPhone: true,
+        ownerPartnerCompanyId: true,
+        ...CAREER_SUMMARY_DRAFT_VIEW_SELECT,
+      },
     });
     if (row === null) throw new NotFoundError();
 
     await recordEngineerView(db, ctx, row.id, ENGINEER_VIEW_VIA.editForm, meta);
+    const draftVisible = ctx.partnerCompanyId === null && row.ownerPartnerCompanyId === null;
 
     return {
       ...toEngineerBaseView(
@@ -655,6 +682,7 @@ export async function readEngineerForEdit(
       ),
       contactEmail: row.contactEmail,
       contactPhone: row.contactPhone,
+      careerSummaryDraft: draftVisible ? toCareerSummaryDraftView(row) : null,
     };
   });
 }

@@ -38,6 +38,7 @@ import {
   createAiClient,
   createAnthropicMessagesApi,
   DEMO_MOCK_ANTHROPIC_SCRIPT,
+  MOCK_CAREER_SUMMARY_SCRIPT,
   MockAnthropicScriptNotApplicableError,
   type AiClientRuntimeOptions,
   type MockAnthropicClientOptions,
@@ -113,7 +114,8 @@ import {
 import { runScheduled, type SchedulerRunDetail } from './scheduler.js';
 import { createCandidateMatchHandler } from './jobs/match-candidates.js';
 import { createIntakeParseHandler } from './jobs/intake-parse.js';
-import { INTAKE_PARSE_JOB } from '@ses/connectors';
+import { INTAKE_PARSE_JOB, ENGINEER_CAREER_SUMMARY_JOB } from '@ses/connectors';
+import { createEngineerCareerSummaryJob } from './jobs/engineer-career-summary.js';
 
 /** 停止できるもの（`close()` を 1 本にまとめるための最小の形）。 */
 type Closable = { close(): Promise<void> };
@@ -441,6 +443,22 @@ export function startWorkerRuntime(config: RuntimeConfig, options: WorkerRuntime
   const intakeAiClient = env.APP_ENV === 'development' && env.DEVELOPMENT_INTAKE_AI_REAL ? candidateAiClient : aiClient;
   const intakeParseHandler = createIntakeParseHandler({ now, aiClient: intakeAiClient, models, aiDailyCostLimitUsd });
   track(createBullMqWorker({ queueName: INTAKE_PARSE_JOB, connection, handler: (payload, jobId) => intakeParseHandler(payload, jobId) }));
+  // ✅ 2026-12-02: 経歴サマリの AI 下書き（`proposal-drafter`）。
+  //    🔴 AI がモックの環境（development / demo / テスト）では**このジョブ専用の**モック（決定的な文）を使う。
+  //       `development` の既定台本を空にした決定（Issue #44）はゲート用であり、ここで共有の台本を変えない。
+  //       実接続の opt-in は足さない（`CLAUDE.md` §11 が実接続を許すのは候補検索と登録時の技術名整理だけ）。
+  //    🔴 `production` で AI がモックになる経路は起動時の検査（`assertNoMockInProduction`）が塞いでいる。
+  const careerSummaryAiClient = connectors.ai === 'mock'
+    ? createAiClient('mock', { mock: { script: MOCK_CAREER_SUMMARY_SCRIPT } })
+    : aiClient;
+  const careerSummaryHandler = createEngineerCareerSummaryJob({
+    now, aiClient: careerSummaryAiClient, models, aiDailyCostLimitUsd, quotaDefaults: tenantQuotaDefaults,
+  });
+  track(createBullMqWorker({
+    queueName: ENGINEER_CAREER_SUMMARY_JOB,
+    connection,
+    handler: async (payload, jobId) => { await careerSummaryHandler(payload, jobId); },
+  }));
   track(createBullMqWorker({ queueName: MATCH_CANDIDATES_JOB, connection, handler: (payload, jobId) => candidateMatchHandler(payload, jobId) }));
   track(
     createBullMqWorker({

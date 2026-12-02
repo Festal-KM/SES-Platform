@@ -523,3 +523,16 @@ describe('経験年数は 1 年単位（端数は切り捨て。2026-12-02）', 
     expect(engineerSkillInputSchema.parse({ skillId: '01930000-0000-7000-8000-0000000000a1', yearsOfExperience: 0.5, level: null }).yearsOfExperience).toBe(0);
   });
 });
+
+// ✅ 2026-12-02: 経歴サマリの AI 下書きの操作（本文を受け取らない）。
+describe('careerSummaryDraftBodySchema', async () => {
+  const { careerSummaryDraftBodySchema } = await import('./schemas');
+  it('採用・破棄は生成日時が必須、再作成は生成日時を受け取らない。本文や未定義の項目は拒否する', () => {
+    expect(careerSummaryDraftBodySchema.safeParse({ operation: 'ADOPT', generatedAt: '2026-12-02T01:00:00.000Z' }).success).toBe(true);
+    expect(careerSummaryDraftBodySchema.safeParse({ operation: 'DISCARD' }).success).toBe(false);
+    expect(careerSummaryDraftBodySchema.safeParse({ operation: 'REQUEST' }).success).toBe(true);
+    expect(careerSummaryDraftBodySchema.safeParse({ operation: 'REQUEST', generatedAt: '2026-12-02T01:00:00.000Z' }).success).toBe(false);
+    expect(careerSummaryDraftBodySchema.safeParse({ operation: 'ADOPT', generatedAt: '2026-12-02T01:00:00.000Z', careerSummary: '差し替え' }).success).toBe(false);
+    expect(careerSummaryDraftBodySchema.safeParse({ operation: 'REQUEST', tenantId: 'x' }).success).toBe(false);
+  });
+});

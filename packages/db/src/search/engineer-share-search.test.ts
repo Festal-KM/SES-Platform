@@ -33,6 +33,7 @@ describe('engineerShareSearchWhere（S-015 の検索条件 → 述語）', () =>
       'publicMemo',
       'internalMemo',
       'careerSummary',
+      'careerSummaryDraft',
       'initials',
       'gender',
       'contactEmail',

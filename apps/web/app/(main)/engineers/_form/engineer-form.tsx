@@ -58,6 +58,7 @@ import { IntakeStart } from '../../../_components/intake-start';
 //      一時的なものか読めなくなる）。
 //    - 🔴 `id` は既存行にだけ付けて送る（無いと「編集」と「削除 + 追加」が区別できず監査が嘘になる）。
 import { t } from '@ses/i18n';
+import { CareerSummaryDraftPanel, type CareerSummaryDraftPanelView } from './career-summary-draft';
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
@@ -308,6 +309,11 @@ export type EngineerFormProps = {
   /** 保存後に戻る先（一覧が実装されるまではホーム）。 */
   readonly cancelHref: string;
   readonly messages: EngineerFormMessages;
+  /**
+   * ✅ 2026-12-02: 経歴サマリの AI 下書き（`EDIT` かつ自社所属の人材のときだけ非 null）。
+   * 🔴 取引先の利用者・取引先の人材には渡さない（生成の対象外）。
+   */
+  readonly careerSummaryDraft?: CareerSummaryDraftPanelView | null;
 };
 
 type Phase = 'idle' | 'submitting' | 'error' | 'saved';
@@ -429,6 +435,7 @@ export function EngineerForm({
   levelOptions,
   cancelHref,
   messages,
+  careerSummaryDraft = null,
 }: EngineerFormProps) {
   const [values, setValues] = useState<EngineerFormValues>(initial);
   const [dirty, setDirty] = useState(false);
@@ -1488,6 +1495,15 @@ export function EngineerForm({
             data-testid="engineer-career-summary"
           />
         </Field>
+        {mode === 'EDIT' && engineerId !== null && careerSummaryDraft !== null ? (
+          <CareerSummaryDraftPanel
+            engineerId={engineerId}
+            initial={careerSummaryDraft}
+            disabled={phase === 'submitting'}
+            // 採用はサーバで保存済み。欄の表示だけを揃える（未保存の変更にしない）。
+            onAdopted={(careerSummary) => setValues((current) => ({ ...current, careerSummary }))}
+          />
+        ) : null}
         {/* ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。 */}
         <Field className="mb-4" label={t('engineers.publicMemo.label')} description={t('engineers.publicMemo.hint')}>
           <Textarea

@@ -831,3 +831,27 @@ export { readDmPeerReadMessageIds } from './chat-dm-peer-read.js';
 export { isChatAnnouncementOutsideMyWindow } from './chat-announcement-window.js';
 
 export { createIntakeAiRun, readIntakeAiRun, failPendingIntakeAiRun, claimIntakeAiRun, finishIntakeAiRun } from './intake-ai.js';
+// ✅ 2026-12-02: 人材の経歴サマリの AI 下書き（`proposal-drafter`。docs/05 §7.14）。
+export {
+  CAREER_SUMMARY_AI_ROLE,
+  CAREER_SUMMARY_AUDIT_ACTION,
+  CAREER_SUMMARY_AUDIT_OPERATIONS,
+  CAREER_SUMMARY_DRAFT_VIEW_SELECT,
+  careerSummaryInputHash,
+  decideCareerSummaryDraft,
+  readCareerSummaryApprovalMode,
+  readCareerSummaryInputIn,
+  readCareerSummaryJobState,
+  readCareerSummarySaveStateIn,
+  requestCareerSummaryDraft,
+  toCareerSummaryDraftView,
+  writeCareerSummaryJobResult,
+  type CareerSummaryDraftDecision,
+  type CareerSummaryDraftView,
+  type CareerSummaryJobState,
+  type CareerSummaryJobWrite,
+  type CareerSummaryMaskValues,
+  type CareerSummaryProvenance,
+  type CareerSummarySaveStateDb,
+  type CareerSummaryWriteResult,
+} from './engineer-career-summary.js';

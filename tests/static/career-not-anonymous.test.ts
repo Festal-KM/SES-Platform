@@ -109,7 +109,10 @@ describe('② AI ロールの入出力に経歴が現れない（docs/05 §7.1�
    *    生えたときはここへ**ファイル名を明示して**足す。それ以外（特に `match-explainer`）が
    *    `career` を含めば落ちる。
    */
-  const ALLOWED_CAREER_ROLE_FILES: readonly string[] = [];
+  const ALLOWED_CAREER_ROLE_FILES: readonly string[] = [
+    // ✅ 2026-12-02: `proposal-drafter` v1 = 人材の経歴サマリの下書き（入力はマスキング済みの経歴の行とスキル名・年数だけ）。
+    'packages/ai/src/roles/proposal-drafter.ts',
+  ];
 
   it('packages/ai/src/roles/** と prompts/roles/** に career を含むファイルが無い', () => {
     const offenders = sourcesUnder('packages/ai/src/roles', 'prompts/roles')
@@ -146,6 +149,9 @@ describe('④ engineerCareer デリゲートを参照するファイルは台帳
     //    ホスト文脈では自社所有の行だけ）であり、`engineer_careers.csv`（1 行 1 経歴）に写す。匿名候補の経路ではない
     //    （返却に匿名候補のファイルは存在しない。`packages/domain/src/export/closing-return.ts`）。
     'packages/db/src/data-export.ts',
+    // ✅ 2026-12-02: 経歴サマリの AI 下書き（`proposal-drafter`）の入力の組み立て。🔴 自社所属の人材だけ
+    //    （`owner_partner_company_id IS NULL`）であり、匿名候補の経路ではない。
+    'packages/db/src/engineer-career-summary.ts',
   ];
 
   it('apps/** と packages/db/src/** の参照元が許可リストと一致する', () => {

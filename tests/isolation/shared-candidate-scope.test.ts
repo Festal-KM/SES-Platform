@@ -322,6 +322,8 @@ describe('🔴 ③ 共有スコープで読めるのは匿名 5 項目に対応�
     const initials: unknown = row.initials;
     // @ts-expect-error 2026-12-02: 性別は存在しない
     const gender: unknown = row.gender;
+    // @ts-expect-error 2026-12-02: 経歴サマリの AI 下書きは存在しない
+    const careerSummaryDraft: unknown = row.careerSummaryDraft;
     expect([
       displayName,
       contactEmail,
@@ -337,7 +339,8 @@ describe('🔴 ③ 共有スコープで読めるのは匿名 5 項目に対応�
       careerSummary,
       initials,
       gender,
-    ]).toHaveLength(14);
+      careerSummaryDraft,
+    ]).toHaveLength(15);
   });
 
   it('スキルは辞書の行だけを返す（共有中のエンジニアの分のみ）', async () => {
