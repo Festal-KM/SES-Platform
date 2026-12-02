@@ -479,7 +479,6 @@ const GATE_PROBE_DENIED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'initials', // ✅ 2026-12-02
     'gender', // ✅ 2026-12-02
     'career_summary_draft', // ✅ 2026-12-02
-    'career_summary_ai_previous', // ✅ 2026-12-02
     'retention_expires_at',
     'pii_purged_at',
   ],

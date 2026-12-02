@@ -40,6 +40,7 @@ export {
   CAREER_SUMMARY_TEXT_MAX,
   CAREER_SUMMARY_TRIGGERS,
   decideCareerSummaryRun,
+  careerSummaryWriteKind,
   isCareerSummaryInputEmpty,
   shouldEnqueueCareerSummaryOnSave,
   type CareerSummaryAiOutcome,

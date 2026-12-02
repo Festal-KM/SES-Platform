@@ -7,7 +7,7 @@
 // 🔴 AI の書き込みで `engineers.updated_at` を動かさない（一覧の並びと「更新日」は人の操作の記録）。
 //    読んだ時点の `updated_at` を条件にした CAS にし、同じ値を書き戻す —— 間に人の保存があれば 0 件になり、
 //    人の入力を AI が上書きしない。
-// 🔴 下書きの本文・直前の値を監査ログに載せない（載せるのは操作と列名だけ）。
+// 🔴 下書きの本文を監査ログに載せない（載せるのは操作・列名・出所だけ）。
 import { createHash } from 'node:crypto';
 import {
   buildCareerSummaryInput,
@@ -32,7 +32,6 @@ export const CAREER_SUMMARY_AUDIT_OPERATIONS = {
   adopt: 'CAREER_SUMMARY_DRAFT_ADOPT',
   discard: 'CAREER_SUMMARY_DRAFT_DISCARD',
   request: 'CAREER_SUMMARY_DRAFT_REQUEST',
-  autoApply: 'CAREER_SUMMARY_AUTO_APPLY',
 } as const;
 
 /** 入力のハッシュ（sha256 / 16 進 64 桁。`engineers_career_summary_ai_input_hash_check`）。 */
@@ -100,9 +99,6 @@ export type CareerSummaryJobState = {
   readonly maskValues: CareerSummaryMaskValues;
 };
 
-/** 既知値に載せる企業名の上限（テナントの案件のエンド企業名・取引先名）。 */
-const MASK_COMPANY_NAMES_MAX = 500;
-
 function nonEmpty(values: readonly (string | null | undefined)[]): string[] {
   const unique = new Set<string>();
   for (const value of values) if (typeof value === 'string' && value.trim().length > 0) unique.add(value);
@@ -131,15 +127,16 @@ export async function readCareerSummaryJobState(
     });
     if (row === null) return null;
     const state = await readCareerSummaryInputIn(db, engineerId);
+    // 🔴 件数の上限を置かない（2026-12-02 レビュー指摘）。上限を置くと、それを超えたテナントでは超えた分の企業名が
+    //    伏せられないまま LLM に届く（`CLAUDE.md` §3.2）。量はテナントの案件のエンド企業名（distinct）と取引先の数で
+    //    決まり、1 回の生成で 1 度だけ読む。
     const [projects, partners] = await Promise.all([
       db.project.findMany({
         where: { endClientName: { not: null } },
         select: { endClientName: true },
         distinct: ['endClientName'],
-        orderBy: { endClientName: 'asc' },
-        take: MASK_COMPANY_NAMES_MAX,
       }),
-      db.partnerCompany.findMany({ select: { name: true }, orderBy: { name: 'asc' }, take: MASK_COMPANY_NAMES_MAX }),
+      db.partnerCompany.findMany({ select: { name: true } }),
     ]);
     return {
       ...state,
@@ -171,14 +168,18 @@ export type CareerSummaryProvenance = {
   readonly modelId: string;
 };
 
-/** ジョブの書き込みの帰結。 */
-export type CareerSummaryWriteResult = 'SAVED' | 'NOT_FOUND' | 'STALE' | 'CONFLICT';
+/**
+ * ジョブの書き込みの帰結。`KEPT_DRAFT` = 同じ入力の未決の下書きがあるので、失敗・見送りを書かずに残した。
+ */
+export type CareerSummaryWriteResult = 'SAVED' | 'KEPT_DRAFT' | 'NOT_FOUND' | 'STALE' | 'CONFLICT';
 
+/**
+ * 🔴 生成物の書き込みは `DRAFT` だけ（2026-12-02 レビューの決定 A）。`career_summary` を AI が直接書く経路
+ *    （自動承認の適用）は、巻き戻す画面ができるまで**作らない**（`CLAUDE.md` §12.4「後から遡って確認・巻き戻し」）。
+ */
 export type CareerSummaryJobWrite =
   | { readonly kind: 'DRAFT'; readonly text: string; readonly provenance: CareerSummaryProvenance }
-  | { readonly kind: 'AUTO_APPLIED'; readonly text: string; readonly provenance: CareerSummaryProvenance }
-  | { readonly kind: 'FAILED'; readonly provenance: CareerSummaryProvenance }
-  | { readonly kind: 'SKIPPED_QUOTA' | 'SKIPPED_COST_LIMIT' };
+  | { readonly kind: 'FAILED' | 'SKIPPED_QUOTA' | 'SKIPPED_COST_LIMIT' };
 
 const CAS_ATTEMPTS = 3;
 
@@ -186,10 +187,11 @@ const CAS_ATTEMPTS = 3;
  * 🔴 ジョブの結果を書く唯一の経路。
  *
  * - 書く直前に入力を読み直し、`inputHash` と違えば書かない（`STALE`。新しい保存が別のジョブを積んでいる）。
- * - `DRAFT` … 下書きだけを書く。🔴 `career_summary` に触れない（採用済みの値を上書きしない）。
- * - `AUTO_APPLIED` … `career_summary` を書き、直前の値を `career_summary_ai_previous` に残す。監査ログ（主体 SYSTEM）。
- * - `SKIPPED_*` / `FAILED` … 帰結と入力のハッシュだけを書く（同じ入力で保存のたびに呼び直さない）。
- *   古い入力の下書きは残さない（下書きは常に最新の入力に対応させる）。
+ * - `DRAFT` … 下書きと出所（ロール・プロンプト版・モデル・生成日時）を書く。🔴 `career_summary` に触れない。
+ * - `SKIPPED_*` / `FAILED` … 帰結・帰結の日時・入力のハッシュだけを書く（同じ入力で保存のたびに呼び直さない）。
+ *   🔴 出所の列（ロール・版・モデル・生成日時）は書き換えない —— それは最後に生成した成果物の記録である（§12.3）。
+ *   🔴 **同じ入力の未決の下書きがあれば何も書かない**（`KEPT_DRAFT`）。再作成の依頼が失敗しても、有効な下書きと
+ *   その出所を消さない。入力が変わった後の古い下書きは消す（下書きは常に今の入力に対応させる）。
  */
 export async function writeCareerSummaryJobResult(
   ctx: SystemTenantCtx,
@@ -199,32 +201,33 @@ export async function writeCareerSummaryJobResult(
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt += 1) {
       const row = await db.engineer.findFirst({
         where: { id: input.engineerId, ownerPartnerCompanyId: null },
-        select: { updatedAt: true, careerSummary: true },
+        select: { updatedAt: true, careerSummaryDraft: true, careerSummaryAiOutcome: true, careerSummaryAiInputHash: true },
       });
       if (row === null) return 'NOT_FOUND';
       const current = await readCareerSummaryInputIn(db, input.engineerId);
       if (current.inputHash !== input.inputHash) return 'STALE';
 
       const result = input.result;
+      const pendingSameInput = row.careerSummaryDraft !== null
+        && row.careerSummaryAiOutcome === 'DRAFT'
+        && row.careerSummaryAiInputHash === input.inputHash;
+      if (result.kind !== 'DRAFT' && pendingSameInput) return 'KEPT_DRAFT';
+
       const outcome: CareerSummaryAiOutcome = result.kind;
-      const provenance = 'provenance' in result
+      const generated = result.kind === 'DRAFT'
         ? {
+            careerSummaryDraft: result.text,
             careerSummaryAiRole: CAREER_SUMMARY_AI_ROLE,
             careerSummaryAiPromptVersion: result.provenance.promptVersion,
             careerSummaryAiModel: result.provenance.modelId,
+            careerSummaryAiGeneratedAt: input.now,
           }
-        : { careerSummaryAiRole: null, careerSummaryAiPromptVersion: null, careerSummaryAiModel: null };
-      const generated = result.kind === 'DRAFT' || result.kind === 'AUTO_APPLIED';
+        : { careerSummaryDraft: null };
       const data = {
-        ...provenance,
+        ...generated,
         careerSummaryAiInputHash: input.inputHash,
         careerSummaryAiOutcome: outcome,
         careerSummaryAiOutcomeAt: input.now,
-        careerSummaryAiGeneratedAt: generated ? input.now : null,
-        careerSummaryDraft: result.kind === 'DRAFT' ? result.text : null,
-        ...(result.kind === 'AUTO_APPLIED'
-          ? { careerSummary: result.text, careerSummaryAiPrevious: row.careerSummary }
-          : {}),
         // 🔴 AI の書き込みで更新日を動かさない（読んだ値を書き戻す = CAS の条件と同じ値）。
         updatedAt: row.updatedAt,
       };
@@ -233,29 +236,13 @@ export async function writeCareerSummaryJobResult(
         data,
       });
       if (updated.count !== 1) continue;
-      if (result.kind === 'AUTO_APPLIED') {
-        await writeAuditLog(db, {
-          action: CAREER_SUMMARY_AUDIT_ACTION,
-          actorKind: 'SYSTEM',
-          actorId: null,
-          targetType: 'Engineer',
-          targetId: input.engineerId,
-          summary: {
-            operation: CAREER_SUMMARY_AUDIT_OPERATIONS.autoApply,
-            mode: 'AUTO',
-            fields: 'careerSummary,careerSummaryAiPrevious',
-            jobQueue: ctx.job.queue,
-            jobId: ctx.job.jobId,
-          },
-        });
-      }
       return 'SAVED';
     }
     return 'CONFLICT';
   });
 }
 
-/** 画面（`S-007`）に出す下書きの状態。🔴 直前の値・入力のハッシュ・モデルは出さない。 */
+/** 画面（`S-007`）に出す下書きの状態。🔴 入力のハッシュ・モデルは出さない。 */
 export type CareerSummaryDraftView = {
   readonly draft: string | null;
   readonly generatedAt: string | null;
@@ -311,7 +298,10 @@ export async function decideCareerSummaryDraft(
   return withTenant(ctx, async (db) => {
     const row = await db.engineer.findFirst({
       where: { id: input.engineerId, ownerPartnerCompanyId: null },
-      select: { careerSummaryDraft: true, careerSummaryAiGeneratedAt: true, careerSummaryAiOutcome: true },
+      select: {
+        careerSummaryDraft: true, careerSummaryAiGeneratedAt: true, careerSummaryAiOutcome: true,
+        careerSummaryAiPromptVersion: true, careerSummaryAiModel: true,
+      },
     });
     if (row === null) return { kind: 'NOT_FOUND' };
     if (
@@ -345,9 +335,16 @@ export async function decideCareerSummaryDraft(
       actorId: ctx.userId,
       targetType: 'Engineer',
       targetId: input.engineerId,
-      summary: adopt
-        ? { operation: CAREER_SUMMARY_AUDIT_OPERATIONS.adopt, fields: 'careerSummary,careerSummaryDraft' }
-        : { operation: CAREER_SUMMARY_AUDIT_OPERATIONS.discard, fields: 'careerSummaryDraft' },
+      // 🔴 AI の生成物を扱う操作なので出所（プロンプト版・モデル・生成日時）を添える（§12.3）。本文は載せない。
+      summary: {
+        ...(adopt
+          ? { operation: CAREER_SUMMARY_AUDIT_OPERATIONS.adopt, fields: 'careerSummary,careerSummaryDraft' }
+          : { operation: CAREER_SUMMARY_AUDIT_OPERATIONS.discard, fields: 'careerSummaryDraft' }),
+        role: CAREER_SUMMARY_AI_ROLE,
+        promptVersion: row.careerSummaryAiPromptVersion,
+        modelId: row.careerSummaryAiModel,
+        generatedAt: input.generatedAt.toISOString(),
+      },
       ipAddress: input.ipAddress,
       deviceKind: ctx.deviceKind,
     });

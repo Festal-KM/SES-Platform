@@ -100,14 +100,14 @@ function jobCtx() {
   return systemTenantCtx(TENANT_1.tenantId, { queue: 'engineer.career-summary', jobId: 'isolation-career-summary' });
 }
 
-async function writeDraft(kind: 'DRAFT' | 'AUTO_APPLIED' = 'DRAFT') {
+async function writeDraft() {
   const state = await readCareerSummaryJobState(jobCtx(), HOST_ENGINEER);
   if (state === null) throw new Error('前提の破綻: ホストの人材が見えない');
   const result = await writeCareerSummaryJobResult(jobCtx(), {
     engineerId: HOST_ENGINEER,
     inputHash: state.inputHash,
     now: NOW,
-    result: { kind, text: DRAFT_TEXT, provenance: PROVENANCE },
+    result: { kind: 'DRAFT', text: DRAFT_TEXT, provenance: PROVENANCE },
   });
   return { state, result };
 }
@@ -141,7 +141,7 @@ afterEach(async () => {
     data: {
       careerSummaryDraft: null, careerSummaryAiRole: null, careerSummaryAiPromptVersion: null, careerSummaryAiModel: null,
       careerSummaryAiGeneratedAt: null, careerSummaryAiInputHash: null, careerSummaryAiOutcome: null,
-      careerSummaryAiOutcomeAt: null, careerSummaryAiPrevious: null,
+      careerSummaryAiOutcomeAt: null,
     },
   });
   if (original !== null) {
@@ -183,7 +183,7 @@ describe('ジョブの書き込み', () => {
 
   it('🔴 都度承認: 下書きと出所だけを書き、経歴サマリと更新日を変えない', async () => {
     const before = await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER } });
-    const { state, result } = await writeDraft('DRAFT');
+    const { state, result } = await writeDraft();
     expect(result).toBe('SAVED');
     const after = await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER } });
     expect(after.careerSummary).toBe(before.careerSummary);
@@ -207,21 +207,49 @@ describe('ジョブの書き込み', () => {
     expect((await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER } })).careerSummaryDraft).toBeNull();
   });
 
-  it('🔴 自動承認: 経歴サマリを書き、直前の値を残し、主体 SYSTEM の監査ログ（本文なし）を書く', async () => {
-    await admin.engineer.update({ where: { id: HOST_ENGINEER }, data: { careerSummary: '手で書いた旧い要約' } });
-    const { result } = await writeDraft('AUTO_APPLIED');
+  it('🔴 下書きの書き込みは監査ログを書かず、経歴サマリにも触れない（AI が経歴サマリを直接書く経路は無い。決定 A）', async () => {
+    await admin.engineer.update({ where: { id: HOST_ENGINEER }, data: { careerSummary: '手で書いた要約' } });
+    expect((await writeDraft()).result).toBe('SAVED');
+    const after = await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER } });
+    expect(after.careerSummary).toBe('手で書いた要約');
+    expect(after.careerSummaryDraft).toBe(DRAFT_TEXT);
+    expect(await admin.auditLog.count({ where: { action: 'engineer.update', targetId: HOST_ENGINEER } })).toBe(0);
+  });
+
+  it('🔴 同じ入力の未決の下書きがあれば、失敗・見送りで下書きと出所を消さない（§12.3）', async () => {
+    const { state } = await writeDraft();
+    const before = await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER } });
+    for (const kind of ['FAILED', 'SKIPPED_QUOTA', 'SKIPPED_COST_LIMIT'] as const) {
+      const result = await writeCareerSummaryJobResult(jobCtx(), {
+        engineerId: HOST_ENGINEER, inputHash: state.inputHash, now: new Date('2026-12-02T05:00:00.000Z'), result: { kind },
+      });
+      expect(result).toBe('KEPT_DRAFT');
+    }
+    const after = await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER } });
+    expect(after).toMatchObject({
+      careerSummaryDraft: DRAFT_TEXT,
+      careerSummaryAiOutcome: 'DRAFT',
+      careerSummaryAiRole: 'proposal-drafter',
+      careerSummaryAiPromptVersion: 'proposal-drafter.v1',
+      careerSummaryAiModel: 'model-isolation',
+      careerSummaryAiInputHash: state.inputHash,
+    });
+    expect(after.careerSummaryAiGeneratedAt?.getTime()).toBe(NOW.getTime());
+    expect(after.careerSummaryAiOutcomeAt?.getTime()).toBe(before.careerSummaryAiOutcomeAt?.getTime());
+  });
+
+  it('入力が変わった後の古い下書きは、失敗の記録で消す（出所の列は最後の生成物の記録として残す）', async () => {
+    const { state } = await writeDraft();
+    await admin.engineer.update({ where: { id: HOST_ENGINEER }, data: { careerSummaryAiInputHash: 'e'.repeat(64) } });
+    const result = await writeCareerSummaryJobResult(jobCtx(), {
+      engineerId: HOST_ENGINEER, inputHash: state.inputHash, now: NOW, result: { kind: 'FAILED' },
+    });
     expect(result).toBe('SAVED');
     const after = await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER } });
-    expect(after.careerSummary).toBe(DRAFT_TEXT);
-    expect(after.careerSummaryAiPrevious).toBe('手で書いた旧い要約');
     expect(after.careerSummaryDraft).toBeNull();
-    const audits = await admin.auditLog.findMany({ where: { action: 'engineer.update', targetId: HOST_ENGINEER } });
-    expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({ actorKind: 'SYSTEM', actorId: null });
-    const raw = JSON.stringify(audits[0]);
-    expect(raw).toContain('CAREER_SUMMARY_AUTO_APPLY');
-    expect(raw).not.toContain('業務システム');
-    expect(raw).not.toContain('手で書いた');
+    expect(after.careerSummaryAiOutcome).toBe('FAILED');
+    expect(after.careerSummaryAiInputHash).toBe(state.inputHash);
+    expect(after.careerSummaryAiPromptVersion).toBe('proposal-drafter.v1');
   });
 
   it('上限で止めた帰結は下書きを残さず理由だけを書く', async () => {
@@ -249,6 +277,13 @@ describe('採用・破棄（POST /api/engineers/{id}/career-summary-draft）', (
     const raw = JSON.stringify(audits);
     expect(raw).toContain('CAREER_SUMMARY_DRAFT_ADOPT');
     expect(raw).toContain('careerSummary');
+    // 🔴 AI の生成物を扱う操作なので出所を添える（本文は載せない）。
+    expect(audits[0]?.summary).toMatchObject({
+      role: 'proposal-drafter',
+      promptVersion: 'proposal-drafter.v1',
+      modelId: 'model-isolation',
+      generatedAt: NOW.toISOString(),
+    });
     expect(raw).not.toContain('業務システム');
   });
 
@@ -314,6 +349,6 @@ describe('漏れない', () => {
 
   it('保持期間の削除と同じく下書きだけを消しても CHECK に落ちない', async () => {
     await writeDraft();
-    await expect(admin.engineer.update({ where: { id: HOST_ENGINEER }, data: { careerSummaryDraft: null, careerSummaryAiPrevious: null } })).resolves.toBeTruthy();
+    await expect(admin.engineer.update({ where: { id: HOST_ENGINEER }, data: { careerSummaryDraft: null } })).resolves.toBeTruthy();
   });
 });

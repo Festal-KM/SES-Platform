@@ -8,7 +8,7 @@ import {
   type AiRuntime,
 } from '@ses/ai';
 import type { CareerSummaryJobState, CareerSummaryJobWrite } from '@ses/db';
-import { buildCareerSummaryInput, careerSummaryHashSource, type RoleApprovalModeValue } from '@ses/domain';
+import { buildCareerSummaryInput, careerSummaryHashSource } from '@ses/domain';
 import { createHash } from 'node:crypto';
 import {
   createEngineerCareerSummaryHandler,
@@ -72,10 +72,10 @@ type Harness = {
 function harness(options: {
   readonly state?: CareerSummaryJobState | null;
   readonly quota?: { used: number; quota: number };
-  readonly mode?: RoleApprovalModeValue | null;
+  readonly mode?: 'PER_ITEM' | 'AUTO' | null;
   readonly output?: unknown;
   readonly costLimit?: boolean;
-  readonly writeResult?: 'SAVED' | 'STALE';
+  readonly writeResult?: 'SAVED' | 'STALE' | 'KEPT_DRAFT';
 } = {}): Harness {
   const writes: CareerSummaryJobWrite[] = [];
   const requests: unknown[] = [];
@@ -154,12 +154,20 @@ describe('engineer.career-summary（経歴サマリの AI 下書き）', () => {
     }]);
   });
 
-  it('🔴 自動承認のときだけ直接適用する', async () => {
+  it('🔴 承認モードが AUTO でも下書きにする（巻き戻す画面ができるまで経歴サマリを直接書かない。決定 A）', async () => {
     const h = harness({ mode: 'AUTO' });
-    await expect(h.handler(payload(), 'job-1')).resolves.toBe('AUTO_APPLIED');
-    expect(h.writes[0]?.kind).toBe('AUTO_APPLIED');
+    await expect(h.handler(payload(), 'job-1')).resolves.toBe('DRAFT');
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0]?.kind).toBe('DRAFT');
     const perItem = harness({ mode: 'PER_ITEM' });
     await expect(perItem.handler(payload(), 'job-2')).resolves.toBe('DRAFT');
+  });
+
+  it('🔴 同じ入力の未決の下書きがあれば、失敗・見送りは下書きを残したと返す', async () => {
+    const failed = harness({ output: { text: '自由文' }, writeResult: 'KEPT_DRAFT' });
+    await expect(failed.handler(payload({ trigger: 'REQUEST' }), 'job-1')).resolves.toBe('KEPT_DRAFT');
+    const quota = harness({ quota: { used: 1, quota: 1 }, writeResult: 'KEPT_DRAFT' });
+    await expect(quota.handler(payload({ trigger: 'REQUEST' }), 'job-2')).resolves.toBe('KEPT_DRAFT');
   });
 
   it('🔴 冪等: 保存の契機で前回と同じ入力なら AI を呼ばず何も書かない', async () => {
@@ -207,7 +215,7 @@ describe('engineer.career-summary（経歴サマリの AI 下書き）', () => {
   it('🔴 構造化出力の違反を握り潰さず FAILED を記録する（下書きは書かない）', async () => {
     const h = harness({ output: { text: '自由文' } });
     await expect(h.handler(payload(), 'job-1')).resolves.toBe('FAILED');
-    expect(h.writes).toEqual([{ kind: 'FAILED', provenance: { promptVersion: 'proposal-drafter.v1', modelId: 'model-default' } }]);
+    expect(h.writes).toEqual([{ kind: 'FAILED' }]);
   });
 
   it('書く直前に入力が変わっていたら（STALE）下書きを残さない', async () => {

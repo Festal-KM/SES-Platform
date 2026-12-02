@@ -245,7 +245,6 @@ const FORBIDDEN_KEYS_IN_ANONYMOUS: readonly string[] = [
   'internalMemo', // ✅ 2026-12-02
   'careerSummary', // ✅ 2026-12-02
   'careerSummaryDraft', // ✅ 2026-12-02
-  'careerSummaryAiPrevious', // ✅ 2026-12-02
   'initials', // ✅ 2026-12-02
   'gender', // ✅ 2026-12-02
   'ownerPartnerCompanyId',

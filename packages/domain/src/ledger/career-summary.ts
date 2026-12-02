@@ -173,15 +173,15 @@ export function shouldEnqueueCareerSummaryOnSave(input: {
 /**
  * `engineers.career_summary_ai_outcome`（TEXT + CHECK）。最後の生成の帰結。
  *
- * - `DRAFT`        … 都度承認（既定）。下書きとして保存し、`career_summary` には書かない
- * - `AUTO_APPLIED` … 自動承認。`career_summary` に書き、直前の値を `career_summary_ai_previous` に残す（巻き戻せる）
+ * - `DRAFT`        … 下書きとして保存した（`career_summary` には書かない）
  * - `ADOPTED` / `DISCARDED` … 利用者が下書きを採用 / 破棄した
  * - `SKIPPED_QUOTA` / `SKIPPED_COST_LIMIT` … 上限のため AI を呼ばなかった（または呼べなかった）
  * - `FAILED`       … AI が失敗した（`AiUsage` に失敗種別が残る）
+ *
+ * 🔴 「自動で経歴サマリに反映した」帰結は無い（下の `careerSummaryWriteKind`）。
  */
 export const CAREER_SUMMARY_AI_OUTCOMES = [
   'DRAFT',
-  'AUTO_APPLIED',
   'ADOPTED',
   'DISCARDED',
   'SKIPPED_QUOTA',
@@ -189,3 +189,19 @@ export const CAREER_SUMMARY_AI_OUTCOMES = [
   'FAILED',
 ] as const;
 export type CareerSummaryAiOutcome = (typeof CAREER_SUMMARY_AI_OUTCOMES)[number];
+
+/**
+ * 🔴 生成物の書き先（2026-12-02 レビューの決定 A）。**承認モードが `AUTO` でも下書き（`DRAFT`）にする。**
+ *
+ * `CLAUDE.md` §12.4 は自動承認を「後から遡って確認・巻き戻しができる」ことを条件にしているが、経歴サマリを
+ * 巻き戻す画面がまだ無い。巻き戻せないまま AI が `career_summary` を直接書き換える経路を作らないため、
+ * それができるまで `AUTO` は都度承認として扱う（引数で受けるのは、巻き戻しができたときにここだけを変えるため）。
+ */
+export function careerSummaryWriteKind(mode: 'PER_ITEM' | 'AUTO' | null): 'DRAFT' {
+  switch (mode) {
+    case 'AUTO': // 巻き戻す画面が無いので都度承認として扱う（§12.4）。
+    case 'PER_ITEM':
+    case null:
+      return 'DRAFT';
+  }
+}

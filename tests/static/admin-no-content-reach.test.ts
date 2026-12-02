@@ -132,9 +132,8 @@ const FORBIDDEN_SELECT_KEYS: ReadonlySet<string> = new Set([
   'careerSummary',
   'initials',
   'gender',
-  // ✅ 2026-12-02: 経歴サマリの AI 下書きと、自動適用前の値（自由記述）。
+  // ✅ 2026-12-02: 経歴サマリの AI 下書き（自由記述）。
   'careerSummaryDraft',
-  'careerSummaryAiPrevious',
   'skills',
   'careers',
   // engineer_careers.role（業務内容）は列名が招待・所属の `role`（列挙値）と同じため ① のモデル単位で塞ぐ。

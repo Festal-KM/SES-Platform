@@ -89,9 +89,8 @@ export const PURGE_SPEC = {
         'career_summary',
         'initials',
         'gender',
-        // ✅ 2026-12-02: 経歴サマリの AI 下書きと、自動適用前の値（経歴サマリと同じ自由記述）。
+        // ✅ 2026-12-02: 経歴サマリの AI 下書き（経歴サマリと同じ自由記述）。
         'career_summary_draft',
-        'career_summary_ai_previous',
         // 現所属会社名（PII 扱い。`CLAUDE.md` §3.2 / §3.3 PII 層）。
         'affiliation_label',
         // ⚠️ 氏名。`CLAUDE.md` §3.5 / `BR-29` の列挙（連絡先・スキルシート原本）に無いが、個人情報そのもの。

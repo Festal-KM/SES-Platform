@@ -1,13 +1,15 @@
 // apps/worker/src/jobs/engineer-career-summary.ts
 // ✅ 2026-12-02（宮田の指示）: `engineer.career-summary` — 人材の経歴サマリの AI 下書き（`proposal-drafter`）。
 //
-// 🔴 起動と配線だけ。判定は `@ses/domain`（`decideCareerSummaryRun` / `decideRoleHandoff`）、
+// 🔴 起動と配線だけ。判定は `@ses/domain`（`decideCareerSummaryRun` / `careerSummaryWriteKind`）、
 //    読み書きは `@ses/db`（`engineer-career-summary.ts`）、AI 呼び出しは `@ses/ai` の `runRole` だけ。
 // 🔴 LLM に渡すのは経歴の行（期間・役割・業務内容・技術）とスキル名・年数だけ。それも `mask()` を通す
 //    （氏名・イニシャル・連絡先・所属・単価・企業名を既知値として伏せる）。
 // 🔴 冪等: ジョブ ID = 人材 × 入力のハッシュ。実行時にも入力を読み直し、enqueue 時と違えば何もしない（`STALE`）。
 //    保存の契機（`SAVE`）では前回生成と同じ入力なら呼ばない（`UNCHANGED`）。
 // 🔴 月の件数の枠が尽きている / 日次の原価上限に達しているときは AI を呼ばず、理由を記録して終える（画面は壊さない）。
+// 🔴 書くのは常に下書き（2026-12-02 レビューの決定 A）。承認モードが `AUTO` でも `career_summary` を直接書かない
+//    （巻き戻す画面ができるまで。`careerSummaryWriteKind`）。
 // 🔴 AI の失敗（スキーマ違反・API エラー）を握り潰さない: `FAILED` を記録して終える。ジョブ自体は再試行しない
 //    （`runRole` の内部の再試行で完結する。外部への送信ではないので応答不明の隔離は要らない）。
 import {
@@ -36,9 +38,8 @@ import {
 import {
   CAREER_SUMMARY_TEXT_MAX,
   careerSummaryFactsJson,
+  careerSummaryWriteKind,
   decideCareerSummaryRun,
-  decideRoleHandoff,
-  type RoleApprovalModeValue,
 } from '@ses/domain';
 import { createAiCostGuard } from '../ai/cost-guard.js';
 import { createAiUsageRecorder } from '../ai/usage-recorder.js';
@@ -71,7 +72,7 @@ export type EngineerCareerSummaryStore = {
   readState(ctx: SystemTenantCtx, engineerId: string): Promise<CareerSummaryJobState | null>;
   /** 当月の `AI_UNIT_PROPOSAL_DRAFT` の使用数と上限。 */
   readQuota(ctx: SystemTenantCtx, now: Date): Promise<{ readonly used: number; readonly quota: number }>;
-  readApprovalMode(ctx: SystemTenantCtx): Promise<RoleApprovalModeValue | null>;
+  readApprovalMode(ctx: SystemTenantCtx): Promise<'PER_ITEM' | 'AUTO' | null>;
   write(
     ctx: SystemTenantCtx,
     input: { readonly engineerId: string; readonly inputHash: string; readonly now: Date; readonly result: CareerSummaryJobWrite },
@@ -102,7 +103,8 @@ export type EngineerCareerSummaryOutcome =
   | 'SKIPPED_COST_LIMIT'
   | 'FAILED'
   | 'DRAFT'
-  | 'AUTO_APPLIED';
+  /** 同じ入力の未決の下書きがあるので、失敗・見送りを書かずに残した。 */
+  | 'KEPT_DRAFT';
 
 export function createEngineerCareerSummaryHandler(deps: {
   readonly now: () => Date;
@@ -126,15 +128,18 @@ export function createEngineerCareerSummaryHandler(deps: {
     });
     if (decision.kind === 'SKIP') return `SKIPPED_${decision.reason}`;
 
-    const write = async (result: CareerSummaryJobWrite): Promise<void> => {
-      await deps.store.write(ctx, { engineerId: payload.engineerId, inputHash: state.inputHash, now: deps.now(), result });
+    // 失敗・見送りの記録。同じ入力の未決の下書きがあれば書かずに残す（`KEPT_DRAFT`。出所ごと保つ。§12.3）。
+    const record = async (
+      result: Extract<CareerSummaryJobWrite, { kind: 'FAILED' | 'SKIPPED_QUOTA' | 'SKIPPED_COST_LIMIT' }>,
+    ): Promise<EngineerCareerSummaryOutcome> => {
+      const saved = await deps.store.write(ctx, { engineerId: payload.engineerId, inputHash: state.inputHash, now: deps.now(), result });
+      return saved === 'KEPT_DRAFT' ? 'KEPT_DRAFT' : result.kind;
     };
 
     // 🔴 月の件数の枠（`AI_UNIT_PROPOSAL_DRAFT`）が尽きていたら呼ばない（利用者の意図しない自動生成で超過させない）。
     const quota = await deps.store.readQuota(ctx, deps.now());
     if (quota.used >= quota.quota) {
-      await write({ kind: 'SKIPPED_QUOTA' });
-      return 'SKIPPED_QUOTA';
+      return record({ kind: 'SKIPPED_QUOTA' });
     }
 
     const masked = mask(careerSummaryFactsJson(state.input), state.maskValues);
@@ -147,20 +152,18 @@ export function createEngineerCareerSummaryHandler(deps: {
       );
     } catch (error) {
       if (error instanceof AiCostLimitExceededError) {
-        await write({ kind: 'SKIPPED_COST_LIMIT' });
-        return 'SKIPPED_COST_LIMIT';
+        return record({ kind: 'SKIPPED_COST_LIMIT' });
       }
       throw error;
     }
-    const provenance = { promptVersion: result.provenance.promptVersion, modelId: result.provenance.modelId };
     const text = result.ok ? careerSummaryTextFromOutput(result.output) : '';
     if (!result.ok || text.length === 0 || text.length > CAREER_SUMMARY_TEXT_MAX) {
-      await write({ kind: 'FAILED', provenance });
-      return 'FAILED';
+      return record({ kind: 'FAILED' });
     }
+    const provenance = { promptVersion: result.provenance.promptVersion, modelId: result.provenance.modelId };
 
-    const handoff = decideRoleHandoff({ role: 'proposal-drafter', mode: (await deps.store.readApprovalMode(ctx)) ?? 'PER_ITEM' });
-    const kind = handoff === 'PROCEED' ? 'AUTO_APPLIED' : 'DRAFT';
+    // 🔴 `AUTO` でも下書き（決定 A）。承認モードは読むが、書き先は `careerSummaryWriteKind` が `DRAFT` に固定する。
+    const kind = careerSummaryWriteKind(await deps.store.readApprovalMode(ctx));
     const saved = await deps.store.write(ctx, {
       engineerId: payload.engineerId,
       inputHash: state.inputHash,

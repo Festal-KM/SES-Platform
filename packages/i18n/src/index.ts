@@ -2510,7 +2510,6 @@ const ja = {
   'engineers.careerSummaryDraft.skippedQuota': '今月の AI 下書きの件数の上限に達したため、前回は下書きを作りませんでした。',
   'engineers.careerSummaryDraft.skippedCostLimit': '本日の AI の利用上限に達したため、前回は下書きを作りませんでした。',
   'engineers.careerSummaryDraft.failed': '前回は AI の下書きを作れませんでした。もう一度お試しください。',
-  'engineers.careerSummaryDraft.autoApplied': '前回は AI の下書きを自動で経歴サマリに反映しました（自動承認の設定）。',
   'engineers.careerSummaryDraft.unsavedNote': '採用すると、編集中の経歴サマリの欄は下書きの内容に置き換わります。',
   'engineers.value.unset': '指定しない',
 

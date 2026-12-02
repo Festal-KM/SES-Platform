@@ -19,7 +19,6 @@ const OUTCOME_NOTICE: Readonly<Record<string, MessageKey>> = {
   SKIPPED_QUOTA: 'engineers.careerSummaryDraft.skippedQuota',
   SKIPPED_COST_LIMIT: 'engineers.careerSummaryDraft.skippedCostLimit',
   FAILED: 'engineers.careerSummaryDraft.failed',
-  AUTO_APPLIED: 'engineers.careerSummaryDraft.autoApplied',
 };
 
 type Busy = 'none' | 'adopt' | 'discard' | 'request';

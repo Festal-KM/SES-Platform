@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { decideRoleHandoff } from '../ai/approval-gate.js';
 import {
   buildCareerSummaryInput,
+  CAREER_SUMMARY_AI_OUTCOMES,
+  careerSummaryWriteKind,
   careerSummaryFactsJson,
   careerSummaryHashSource,
   CAREER_SUMMARY_DESCRIPTION_MAX,
@@ -80,6 +82,17 @@ describe('decideCareerSummaryRun（冪等性）', () => {
     expect(shouldEnqueueCareerSummaryOnSave({ empty: true, currentHash: 'h', storedHash: null })).toBe(false);
     expect(shouldEnqueueCareerSummaryOnSave({ empty: false, currentHash: 'h', storedHash: 'h' })).toBe(false);
     expect(shouldEnqueueCareerSummaryOnSave({ empty: false, currentHash: 'h', storedHash: null })).toBe(true);
+  });
+});
+
+describe('careerSummaryWriteKind（2026-12-02 レビューの決定 A）', () => {
+  it('🔴 承認モードが AUTO でも下書きにする（巻き戻す画面ができるまで career_summary を AI が直接書かない）', () => {
+    expect(careerSummaryWriteKind('AUTO')).toBe('DRAFT');
+    expect(careerSummaryWriteKind('PER_ITEM')).toBe('DRAFT');
+    expect(careerSummaryWriteKind(null)).toBe('DRAFT');
+  });
+  it('🔴 自動反映の帰結は値集合に無い', () => {
+    expect(CAREER_SUMMARY_AI_OUTCOMES).not.toContain('AUTO_APPLIED');
   });
 });
 

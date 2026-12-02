@@ -431,11 +431,9 @@ model Engineer {
   careerSummaryAiGeneratedAt   DateTime? @map("career_summary_ai_generated_at") @db.Timestamptz(3)
   /// ✅ 2026-12-02: 生成に使った入力（経歴の行 + スキル名・年数）の sha256。同じ入力で 2 度呼ばないための鍵
   careerSummaryAiInputHash     String?   @map("career_summary_ai_input_hash")
-  /// ✅ 2026-12-02: CareerSummaryAiOutcome（DRAFT / AUTO_APPLIED / ADOPTED / DISCARDED / SKIPPED_QUOTA / SKIPPED_COST_LIMIT / FAILED。CHECK）
+  /// ✅ 2026-12-02: CareerSummaryAiOutcome（DRAFT / ADOPTED / DISCARDED / SKIPPED_QUOTA / SKIPPED_COST_LIMIT / FAILED。CHECK）
   careerSummaryAiOutcome       String?   @map("career_summary_ai_outcome")
   careerSummaryAiOutcomeAt     DateTime? @map("career_summary_ai_outcome_at") @db.Timestamptz(3)
-  /// ✅ 2026-12-02: 自動承認で `career_summary` を上書きしたときの直前の値（巻き戻し用。CLAUDE.md §12.4）。🔴 内容は社外・運営者に出さない
-  careerSummaryAiPrevious      String?   @map("career_summary_ai_previous")
   retentionExpiresAt    DateTime? @map("retention_expires_at") @db.Timestamptz(3) // F-046。稼働/提案終了のたびに再計算
   piiPurgedAt           DateTime? @map("pii_purged_at") @db.Timestamptz(3) // 削除済みの表示（S-006 の 404 文言）
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
