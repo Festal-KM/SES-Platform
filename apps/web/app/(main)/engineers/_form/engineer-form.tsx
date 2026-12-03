@@ -142,6 +142,8 @@ export type EngineerFormValues = {
   readonly availableFrom: string;
   readonly utilizationRate?: string;
   readonly residencePrefecture?: string;
+  /** ✅ 2026-12-03: 最寄り駅（自由記述。自社人材だけ）。 */
+  readonly nearestStation?: string;
   /** ✅ 2026-12-02: 所属区分（`PROPER` / `FREELANCE`。自社人材だけ）。 */
   readonly employmentType?: string;
   /**
@@ -386,6 +388,7 @@ export function toRequestBody(values: EngineerFormValues, canUseResidence: boole
     availableFrom: emptyToNull(values.availableFrom),
     utilizationRate: numberOrNull(values.utilizationRate ?? ''),
     ...(canUseResidence ? { residencePrefecture: emptyToNull(values.residencePrefecture ?? '') } : {}),
+    ...(canUseResidence ? { nearestStation: emptyToNull(values.nearestStation ?? '') } : {}),
     ...(canUseResidence ? { employmentType: values.employmentType || 'PROPER' } : {}),
     unitPriceMin: numberOrNull(values.unitPrice),
     unitPriceMax: numberOrNull(values.unitPrice),
@@ -1433,6 +1436,9 @@ export function EngineerForm({
             <option value="">{messages.valueUnset}</option>
             {prefectureOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
+        </Field> : null}
+        {canUseResidence ? <Field className="mb-4" label={t('engineers.nearestStation.label')}>
+          <Input name="nearestStation" value={values.nearestStation ?? ''} maxLength={50} placeholder={t('engineers.nearestStation.placeholder')} onChange={(event) => update({ nearestStation: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-nearest-station" />
         </Field> : null}
         <Field className="mb-4" label={messages.prefectureLabel}>
           <Select

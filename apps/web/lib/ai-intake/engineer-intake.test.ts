@@ -58,11 +58,18 @@ describe('engineerIntakeFromText', () => {
     expect(result.values.gender).toBe('MALE');
     expect(result.ageText).toBe('35歳');
     expect(result.values.residencePrefecture).toBe('14');
+    expect(result.values.nearestStation).toBe('横浜駅(神奈川県)');
     expect(result.values.availableFrom).toBe(TODAY);
     expect(result.values.unitPrice).toBe('750000');
     expect(result.values.contactEmail).toBe('yamada@example.com');
     expect(result.values.contactPhone).toBe('090-1234-5678');
     expect(result.skillYears).toEqual({ typescript: 4, react: 3 });
+  });
+
+  it('reads the nearest station from its own line or from the residence line', () => {
+    expect(engineerIntakeFromText('【在住】東京都\n【最寄駅】JR 渋谷駅', TODAY, DICTIONARY).values).toMatchObject({ residencePrefecture: '13', nearestStation: 'JR 渋谷駅' });
+    expect(engineerIntakeFromText('【在住】神奈川県（最寄: 武蔵小杉駅）', TODAY, DICTIONARY).values).toMatchObject({ residencePrefecture: '14', nearestStation: '武蔵小杉駅' });
+    expect(engineerIntakeFromText('【在住】東京都', TODAY, DICTIONARY).values.nearestStation).toBeUndefined();
   });
 
   it('does not invent values it cannot read', () => {

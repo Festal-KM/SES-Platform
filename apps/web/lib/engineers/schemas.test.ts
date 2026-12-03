@@ -133,6 +133,7 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'officeDaysPerWeek', // ✅ 2026-12-02: 週○回まで出社可能の回数
         'remoteMode',
         'residencePrefecture',
+        'nearestStation', // ✅ 2026-12-03: 最寄り駅（宮田の指示。通勤の判断に使う）
         'skills',
         'unitPriceMax',
         'unitPriceMin',

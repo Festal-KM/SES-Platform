@@ -219,6 +219,12 @@ export function engineerBasicRows(
       label: t('engineers.list.column.residence'),
       value: view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : none(),
     },
+    // ✅ 2026-12-03: 最寄り駅（自社人材だけが持つ。取引先の人材は常に未設定）。
+    {
+      key: 'nearestStation',
+      label: t('engineers.nearestStation.label'),
+      value: view.nearestStation ? view.nearestStation : none(),
+    },
     {
       key: 'remoteMode',
       label: t('engineers.workStyle.label'),

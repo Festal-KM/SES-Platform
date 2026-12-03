@@ -66,6 +66,7 @@ export const EMPTY_ENGINEER_FORM_VALUES: EngineerFormValues = {
   availableFrom: '',
   utilizationRate: '',
   residencePrefecture: '',
+  nearestStation: '',
   employmentType: '',
   unitPrice: '',
   prefecture: '',
@@ -93,6 +94,7 @@ export function toEngineerFormValues(view: EngineerEditView): EngineerFormValues
     availableFrom: view.availableFrom ?? '',
     utilizationRate: view.utilizationRate == null ? '' : String(view.utilizationRate),
     residencePrefecture: view.residencePrefecture ?? '',
+    nearestStation: view.nearestStation ?? '',
     employmentType: view.employmentType ?? '',
     // ✅ 2026-12-02: 単価は 1 つの値（既存のレンジは上限、無ければ下限）。
     unitPrice: String(view.unitPriceMax ?? view.unitPriceMin ?? ''),

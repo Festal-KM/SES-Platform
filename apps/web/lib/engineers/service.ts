@@ -115,6 +115,7 @@ export type EngineerBaseView = {
   readonly availableFrom: string | null;
   readonly utilizationRate?: number | null;
   readonly residencePrefecture?: PrefectureCode | null;
+  readonly nearestStation?: string | null;
   readonly unitPriceMin: number | null;
   readonly unitPriceMax: number | null;
   readonly prefecture: PrefectureCode | null;
@@ -300,6 +301,13 @@ async function proposeSkillAliases(
   return created.count;
 }
 
+/** ✅ 2026-12-03: 空の自由記述は保存しない（`null`）。 */
+function emptyToNullText(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 /**
  * `POST /api/engineers`（#16）。
  *
@@ -330,6 +338,7 @@ export async function createEngineer(
         availableFrom: toDateOnly(input.availableFrom),
         utilizationRate: input.utilizationRate ?? null,
         residencePrefecture: input.residencePrefecture ?? null,
+        nearestStation: emptyToNullText(input.nearestStation),
         unitPriceMin: input.unitPriceMin,
         unitPriceMax: input.unitPriceMax,
         prefecture: input.prefecture,
@@ -412,6 +421,7 @@ export async function updateEngineer(
         : { availableFrom: toDateOnly(patch.availableFrom) }),
       ...(patch.utilizationRate === undefined ? {} : { utilizationRate: patch.utilizationRate }),
       ...(patch.residencePrefecture === undefined ? {} : { residencePrefecture: patch.residencePrefecture }),
+      ...(patch.nearestStation === undefined ? {} : { nearestStation: emptyToNullText(patch.nearestStation) }),
       ...(patch.unitPriceMin === undefined ? {} : { unitPriceMin: patch.unitPriceMin }),
       ...(patch.unitPriceMax === undefined ? {} : { unitPriceMax: patch.unitPriceMax }),
       ...(patch.prefecture === undefined ? {} : { prefecture: patch.prefecture }),
@@ -466,6 +476,7 @@ const ENGINEER_BASE_SELECT = {
   availableFrom: true,
   utilizationRate: true,
   residencePrefecture: true,
+  nearestStation: true,
   unitPriceMin: true,
   unitPriceMax: true,
   prefecture: true,
@@ -493,6 +504,7 @@ type EngineerBaseRow = {
   readonly availableFrom: Date | null;
   readonly utilizationRate: number | null;
   readonly residencePrefecture: string | null;
+  readonly nearestStation: string | null;
   readonly unitPriceMin: { toString(): string } | null;
   readonly unitPriceMax: { toString(): string } | null;
   readonly prefecture: string | null;
@@ -520,6 +532,7 @@ function toEngineerBaseView(
     availableFrom: toDateOnlyString(row.availableFrom),
     utilizationRate: row.utilizationRate,
     residencePrefecture: row.residencePrefecture as PrefectureCode | null,
+    nearestStation: row.nearestStation,
     unitPriceMin: decimalToNumber(row.unitPriceMin),
     unitPriceMax: decimalToNumber(row.unitPriceMax),
     prefecture: row.prefecture as PrefectureCode | null,

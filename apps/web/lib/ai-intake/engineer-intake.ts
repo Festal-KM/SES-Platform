@@ -20,6 +20,7 @@ export const ENGINEER_INTAKE_FIELDS = [
   'gender',
   'employmentType',
   'residencePrefecture',
+  'nearestStation',
   'availableFrom',
   'availability',
   'unitPrice',
@@ -54,7 +55,8 @@ const LABELS = {
   name: ['氏名', '名前', '要員名', '氏名(イニシャル)', 'イニシャル', '名前(イニシャル)', '要員'],
   gender: ['性別'],
   age: ['年齢'],
-  residence: ['在住', '住所', '居住地', '現住所', '在住地', '最寄', '最寄駅', '最寄り駅', '最寄り'],
+  residence: ['在住', '住所', '居住地', '現住所', '在住地'],
+  station: ['最寄り駅', '最寄駅', '最寄り', '最寄'],
   available: ['稼働', '稼働可能日', '稼働開始', '稼働開始日', '稼働時期', '稼働可能時期', '参画可能日', '参画時期', '開始可能日', '入場可能日', '稼働日'],
   price: ['単金', '単価', '希望単価', '希望金額', '金額'],
   workStyle: ['勤務形態', '希望勤務形態', 'リモート', '働き方', '勤務', 'リモート可否'],
@@ -159,6 +161,14 @@ function parseName(raw: string): { initials?: string; displayName?: string; age?
   else if (/^[A-Z]{2}$/.test(upper)) result.initials = `${upper[0]}.${upper[1]}`;
   else if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(core) && core.length <= 40) result.displayName = core;
   return result;
+}
+
+/** 最寄り駅の表記（50 文字まで）。 */
+export function stationOf(stationValue: string | undefined, residenceValue: string | undefined): string | undefined {
+  const inResidence = residenceValue === undefined ? undefined : /最寄り?駅?\s*[:：]?\s*([^）)、,，]+)/u.exec(residenceValue)?.[1];
+  const raw = (stationValue ?? inResidence)?.trim();
+  if (raw === undefined || raw === '') return undefined;
+  return raw.slice(0, 50);
 }
 
 function prefectureOf(text: string): PrefectureCode | undefined {
@@ -293,6 +303,14 @@ export function engineerIntakeFromText(text: string, today: string, skillDiction
   const residence = labeledValue(lines, LABELS.residence);
   if (residence !== undefined) {
     const code = prefectureOf(residence);
+    if (code) values.residencePrefecture = code;
+  }
+  // ✅ 2026-12-03: 最寄り駅（見出しの行、または在住の行の「（最寄: 渋谷駅）」）。原文の表記のまま入れる。
+  const station = stationOf(labeledValue(lines, LABELS.station), residence);
+  if (station) {
+    values.nearestStation = station;
+    // 在住の見出しが無く、最寄り駅に都道府県が書いてあれば在住地にする（例: 「横浜駅（神奈川県）」）。
+    const code = values.residencePrefecture === undefined ? prefectureOf(station) : undefined;
     if (code) values.residencePrefecture = code;
   }
   const available = labeledValue(lines, LABELS.available);

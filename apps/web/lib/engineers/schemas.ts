@@ -48,6 +48,8 @@ const DISPLAY_NAME_MAX_LENGTH = 100;
 const PREFERENCE_NOTE_MAX_LENGTH = 1000;
 /** ✅ 2026-12-02: 公開メモ・内部メモ・経歴サマリ（DB の CHECK `char_length <= 2000` と同じ値）。 */
 export const ENGINEER_MEMO_MAX_LENGTH = 2000;
+/** ✅ 2026-12-03: 最寄り駅の上限（DB の CHECK と同じ）。 */
+export const NEAREST_STATION_MAX_LENGTH = 50;
 /** ✅ 2026-12-02: イニシャル（大文字に揃えた後の形。英字・ドット・空白で 1〜10 文字）。 */
 // 🔴 頭文字だけを受け付ける（1 文字ずつ `.` か空白で区切る。最大 4 文字。`YY` のような続け書きは `SATO` と区別できないので受け付けない）。`YAMADA` のような
 //    名字そのものが社外へ貼る【氏名】行に載らないようにする（コードレビューの指摘。DB の CHECK と同じ式）。
@@ -127,6 +129,8 @@ const engineerFields = {
   unitPriceMin: z.number().int().min(0).max(UNIT_PRICE_MAX).nullable(),
   unitPriceMax: z.number().int().min(0).max(UNIT_PRICE_MAX).nullable(),
   residencePrefecture: z.enum(PREFECTURE_CODES).nullable(),
+  /** ✅ 2026-12-03: 最寄り駅（自由記述）。 */
+  nearestStation: z.string().trim().max(NEAREST_STATION_MAX_LENGTH).nullable(),
   prefecture: z.enum(PREFECTURE_CODES).nullable(),
   remoteMode: z.enum(REMOTE_MODES).nullable(),
   /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
@@ -186,6 +190,7 @@ export const createEngineerBodySchema = z.object({
   unitPriceMin: engineerFields.unitPriceMin.default(null),
   unitPriceMax: engineerFields.unitPriceMax.default(null),
   residencePrefecture: engineerFields.residencePrefecture.optional(),
+  nearestStation: engineerFields.nearestStation.optional(),
   prefecture: engineerFields.prefecture.default(null),
   remoteMode: engineerFields.remoteMode.default(null),
   employmentType: engineerFields.employmentType.optional(),
@@ -223,6 +228,7 @@ export const updateEngineerBodySchema = z.object({
   unitPriceMin: engineerFields.unitPriceMin.optional(),
   unitPriceMax: engineerFields.unitPriceMax.optional(),
   residencePrefecture: engineerFields.residencePrefecture.optional(),
+  nearestStation: engineerFields.nearestStation.optional(),
   prefecture: engineerFields.prefecture.optional(),
   remoteMode: engineerFields.remoteMode.optional(),
   employmentType: engineerFields.employmentType.optional(),
