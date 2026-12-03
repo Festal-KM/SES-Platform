@@ -1,31 +1,83 @@
 'use client';
 // apps/web/app/(main)/engineers/new/engineer-registration.tsx
-// ✅ 2026-12-03（宮田の指示）: 人材の登録を「AI で自動入力 / 手動で入力」の 2 通りにする。
-//    参考 UI: 左に方法の切り替えと「① 情報の取り込み」（テキストの貼り付け / ファイル）、
-//    右に「② 人材情報（AI 解析結果の確認・編集）」、上に「基本情報の入力 → 内容の確認 → 登録完了」の帯。
-//    流れは「貼り付け（またはファイル）→ 解析してフォームに反映 → 右で微修正 → 確認画面 → 登録」。
+// ✅ 2026-12-03（宮田の指示「人材登録画面の UI 改善指示」と参考 UI）: 自社人材の登録画面。
 //
-// 🔴 **元の文章・ファイルの中身はブラウザの中だけで読む**（`lib/ai-intake/engineer-intake.ts` /
-//    `file-text.ts`）。AI（`POST /api/ai-intake`）に送るのは辞書と一致した技術名だけ（`CLAUDE.md` §3.2）。
-// 🔴 **反映は空の欄だけ**（手で入れた値を上書きしない。`EngineerForm` の `intake`）。
-// 🔴 読み取りに使ったファイルは、登録と同時にスキルシートの 1 版目として保存する（既存の経路・ウイルス検査つき）。
-import { useCallback, useRef, useState, type DragEvent } from 'react';
-import { t } from '@ses/i18n';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Icon, Skeleton, Textarea, cn } from '@ses/ui';
-import { Tabs } from '@ses/ui/client';
+//   ┌ 人材の登録 ───────────── [基本情報の入力 → 内容の確認 → 登録完了] ┐
+//   │ [AI で自動入力][手動で入力]                                          │
+//   │ ① 情報の取り込み（左・独立スクロール） │ ② 人材情報（右・項目を横に並べる）│
+//   └──────────────── 固定のアクションバー（状況 ｜ キャンセル・確認画面へ）┘
+//
+// 🔴 **原文・ファイルの中身はブラウザの中だけで読む**（`lib/ai-intake/engineer-intake.ts` / `file-text.ts`）。
+//    AI（`POST /api/ai-intake`）に送るのは辞書と一致した技術名だけ（`CLAUDE.md` §3.2）。
+// 🔴 **入力済みの値を無断で上書きしない**（`lib/ai-intake/merge.ts`）。違う値は「候補」として要確認に出す。
+// 🔴 送信先・検証は既存のまま（`POST /api/engineers` + `toRequestBody` / `validateCareers`）。
+//    ファイルは登録後に既存の経路（`uploadSkillSheet`。ウイルス検査つき）で 1 版ずつ保存する。
+// 🔴 「下書き保存」は置かない（保存先が無い。押して何も起きないボタンを作らない。UI_GUIDELINES §7）。
+// 🔴 右カラムの項目の並びは**右カラム自身の幅**（コンテナクエリ `@container`）で 2〜4 列に変える
+//    （AI / 手動で右カラムの幅が変わるため、画面幅のブレークポイントでは決められない）。
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import Link from 'next/link';
+import { t, type MessageKey } from '@ses/i18n';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Field,
+  Icon,
+  Input,
+  SECONDARY_LINK_CLASSES,
+  Select,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+  cn,
+  type IconName,
+} from '@ses/ui';
+import { Tooltip } from '@ses/ui/client';
 import { engineerIntakeFromText, jstToday } from '../../../../lib/ai-intake/engineer-intake';
 import { extractTextFromFile, INTAKE_FILE_ACCEPT, INTAKE_TEXT_MAX_LENGTH, type FileTextOutcome } from '../../../../lib/ai-intake/file-text';
+import { mergeIntake, type IntakeCandidate, type IntakeSourceResult } from '../../../../lib/ai-intake/merge';
+import { ENGINEER_GENDER_MESSAGE_KEYS, ENGINEER_GENDER_OPTIONS } from '../../../../lib/engineers/labels';
+import { SKILL_SHEET_CONTENT_TYPES } from '../../../../lib/skill-sheets/schemas';
+import { uploadSkillSheet } from '../../../../lib/skill-sheets/upload-client';
 import {
-  EngineerForm,
-  type EngineerFormProps,
+  toRequestBody,
+  validateCareers,
+  type CareerRowErrors,
+  type EngineerFormCareer,
+  type EngineerFormMessages,
   type EngineerFormSkill,
-  type EngineerFormStage,
-  type EngineerIntakeApply,
+  type EngineerFormValues,
+  type SelectOption,
+  type SkillDictionaryOption,
 } from '../_form/engineer-form';
 
 type Mode = 'AI' | 'MANUAL';
-type SourceTab = 'TEXT' | 'FILE';
+type Stage = 'input' | 'confirm';
 type FileErrorReason = Extract<FileTextOutcome, { ok: false }>['reason'];
+
+type IntakeFile = {
+  readonly id: number;
+  readonly file: File;
+  readonly status: 'reading' | 'ready' | 'error';
+  readonly reason?: FileErrorReason;
+  readonly text?: string;
+};
+
+export type EngineerRegistrationProps = {
+  readonly initial: EngineerFormValues;
+  readonly skillDictionary: readonly SkillDictionaryOption[];
+  readonly availabilityOptions: readonly SelectOption[];
+  readonly remoteModeOptions: readonly SelectOption[];
+  readonly prefectureOptions: readonly SelectOption[];
+  readonly cancelHref: string;
+  readonly messages: EngineerFormMessages;
+};
 
 const FILE_ERROR_KEYS = {
   UNSUPPORTED: 'engineers.intake.file.error.UNSUPPORTED',
@@ -33,12 +85,44 @@ const FILE_ERROR_KEYS = {
   TOO_LARGE: 'engineers.intake.file.error.TOO_LARGE',
   EMPTY: 'engineers.intake.file.error.EMPTY',
   BROKEN: 'engineers.intake.file.error.BROKEN',
-} as const satisfies Record<FileErrorReason, string>;
+} as const satisfies Record<FileErrorReason, MessageKey>;
 
-export type EngineerRegistrationProps = Omit<
-  EngineerFormProps,
-  'mode' | 'engineerId' | 'intake' | 'pendingSkillSheet' | 'confirmStep' | 'onStageChange'
->;
+const SKILL_CATEGORY_KEYS: Readonly<Record<string, MessageKey>> = {
+  LANGUAGE: 'engineers.intake.category.LANGUAGE',
+  FRAMEWORK: 'engineers.intake.category.FRAMEWORK',
+  DATABASE: 'engineers.intake.category.DATABASE',
+  CLOUD: 'engineers.intake.category.CLOUD',
+  INFRA: 'engineers.intake.category.INFRA',
+  AI: 'engineers.intake.category.AI',
+  PROCESS: 'engineers.intake.category.PROCESS',
+  SECURITY: 'engineers.intake.category.SECURITY',
+  TOOL: 'engineers.intake.category.TOOL',
+};
+
+function categoryLabel(category: string): string {
+  const key = SKILL_CATEGORY_KEYS[category];
+  return key === undefined ? category : t(key);
+}
+
+function isSkillSheetType(contentType: string): boolean {
+  return (SKILL_SHEET_CONTENT_TYPES as readonly string[]).includes(contentType);
+}
+
+function fileSize(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
+}
+
+/** 単価（円の文字列）⇄ 万円の入力。 */
+function yenToMan(yen: string): string {
+  if (yen.trim() === '') return '';
+  const value = Number(yen);
+  return Number.isFinite(value) ? String(Math.round(value / 1000) / 10) : '';
+}
+function manToYen(man: string): string {
+  if (man.trim() === '') return '';
+  const value = Number(man);
+  return Number.isFinite(value) ? String(Math.round(value * 10_000)) : '';
+}
 
 /** 技術名の AI 確認（既存の `POST /api/ai-intake`）。使えなければ `null`（辞書の一致をそのまま使う）。 */
 async function confirmSkillsWithAi(skills: readonly string[]): Promise<readonly string[] | null> {
@@ -46,11 +130,10 @@ async function confirmSkillsWithAi(skills: readonly string[]): Promise<readonly 
     const response = await fetch('/api/ai-intake', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'ENGINEER', skills }),
+      body: JSON.stringify({ kind: 'ENGINEER', skills: skills.slice(0, 50) }),
     });
     if (!response.ok) return null;
     const { runId } = (await response.json()) as { runId: string };
-    // 長く待たせない（約 12 秒で諦め、辞書の一致をそのまま使う）。
     for (let attempt = 0; attempt < 12; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       const poll = await fetch(`/api/ai-intake?runId=${encodeURIComponent(runId)}`, { cache: 'no-store' });
@@ -65,26 +148,32 @@ async function confirmSkillsWithAi(skills: readonly string[]): Promise<readonly 
   }
 }
 
-function StageBar({ stage }: { readonly stage: EngineerFormStage }) {
+// ============================================================================
+// 小さな部品（画面の中だけ。🔴 本体の外で定義する —— 中で定義すると描くたびに別部品になり、入力中に欄が作り直される）
+// ============================================================================
+
+function StageBar({ stage }: { readonly stage: Stage }) {
   const steps = [
-    { key: 'input', label: t('engineers.intake.step.input'), icon: 'pencil' },
-    { key: 'confirm', label: t('engineers.intake.step.confirm'), icon: 'circle-check' },
-    { key: 'done', label: t('engineers.intake.step.done'), icon: 'circle-check' },
+    { key: 'input', label: t('engineers.intake.step.input') },
+    { key: 'confirm', label: t('engineers.intake.step.confirm') },
+    { key: 'done', label: t('engineers.intake.step.done') },
   ] as const;
   const current = stage === 'confirm' ? 1 : 0;
   return (
-    <ol className="m-0 flex list-none flex-wrap items-center gap-1 rounded-full border border-border bg-bg p-1" aria-label={t('engineers.intake.steps.label')} data-testid="engineer-registration-steps">
+    <ol className="m-0 flex list-none items-center gap-1 p-0" aria-label={t('engineers.intake.steps.label')} data-testid="engineer-registration-steps">
       {steps.map((step, index) => (
         <li
           key={step.key}
           aria-current={index === current ? 'step' : undefined}
           data-state={index < current ? 'DONE' : index === current ? 'CURRENT' : 'TODO'}
           className={cn(
-            'flex items-center gap-2 rounded-full px-4 py-1.5 text-cell',
-            index === current ? 'bg-brand font-semibold text-fg-on-brand' : 'text-fg-muted',
+            'flex items-center gap-1.5 rounded-full px-3 py-1 text-cell',
+            index === current ? 'bg-brand font-semibold text-brand-fg' : index < current ? 'text-brand' : 'text-fg-muted',
           )}
         >
-          <Icon name={index < current ? 'circle-check' : step.icon} size="sm" />
+          {index < current ? <Icon name="circle-check" size="sm" /> : (
+            <span className={cn('inline-flex size-4 items-center justify-center rounded-full border text-xs leading-none', index === current ? 'border-brand-fg' : 'border-fg-muted')} aria-hidden="true">{index + 1}</span>
+          )}
           {step.label}
         </li>
       ))}
@@ -92,237 +181,899 @@ function StageBar({ stage }: { readonly stage: EngineerFormStage }) {
   );
 }
 
-export function EngineerRegistration(props: EngineerRegistrationProps) {
+function SectionTitle({ icon, title, aside }: { readonly icon: IconName; readonly title: string; readonly aside?: ReactNode }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h3 className="m-0 flex items-center gap-2 text-body font-semibold text-fg">
+        <Icon name={icon} size="sm" className="text-fg-muted" />
+        {title}
+      </h3>
+      {aside}
+    </div>
+  );
+}
+
+function Help({ text }: { readonly text: string }) {
+  return (
+    <Tooltip content={text}>
+      <span className="inline-flex text-fg-muted" tabIndex={0} aria-label={text}>
+        <Icon name="circle-help" size="sm" />
+      </span>
+    </Tooltip>
+  );
+}
+
+function WithUnit({ unit, children }: { readonly unit: string; readonly children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2">
+      {children}
+      <span className="shrink-0 text-cell text-fg-muted">{unit}</span>
+    </span>
+  );
+}
+
+type ReviewState = {
+  readonly aiFilled: ReadonlySet<string>;
+  readonly candidates: Readonly<Record<string, readonly IntakeCandidate[]>>;
+  /** 候補の値を画面の表記にする（単価は万円、選択肢はラベル）。 */
+  readonly display: (field: string, value: string) => string;
+};
+
+/** ラベル（AI の印・ヘルプ）と、候補（要確認）を持つ欄。 */
+function Item({ review, field, label, help, className, children }: {
+  readonly review: ReviewState;
+  readonly field?: string;
+  readonly label: string;
+  readonly help?: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const pending = field === undefined ? undefined : review.candidates[field];
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1', pending !== undefined ? 'rounded-md bg-warning-bg ring-4 ring-warning-bg' : null, className)} data-review={pending !== undefined ? 'true' : undefined}>
+      <Field
+        as="div"
+        className="gap-1.5"
+        label={
+          <span className="inline-flex items-center gap-1.5">
+            {label}
+            {field !== undefined && review.aiFilled.has(field) ? (
+              <Tooltip content={t('engineers.intake.aiFilledTip')}>
+                <span className="inline-flex text-brand" data-testid={`engineer-ai-filled-${field}`} tabIndex={0} aria-label={t('engineers.intake.aiFilledTip')}>
+                  <Icon name="sparkles" size="sm" />
+                </span>
+              </Tooltip>
+            ) : null}
+            {pending !== undefined ? <Icon name="circle-help" size="sm" className="text-warning" /> : null}
+            {help === undefined ? null : <Help text={help} />}
+          </span>
+        }
+      >
+        {children}
+      </Field>
+      {pending !== undefined && field !== undefined ? (
+        <p className="m-0 truncate text-xs text-fg" data-testid={`engineer-candidate-${field}`}>
+          {t('engineers.intake.candidateInline').replace('{values}', pending.map((candidate) => review.display(field, candidate.value)).join(' / '))}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+// ============================================================================
+// 本体
+// ============================================================================
+
+export function EngineerRegistration({
+  initial,
+  skillDictionary,
+  availabilityOptions,
+  remoteModeOptions,
+  prefectureOptions,
+  cancelHref,
+  messages,
+}: EngineerRegistrationProps) {
   const [mode, setMode] = useState<Mode>('AI');
-  const [tab, setTab] = useState<SourceTab>('TEXT');
+  const [stage, setStage] = useState<Stage>('input');
+  const [values, setValues] = useState<EngineerFormValues>(initial);
+  const [dirty, setDirty] = useState(false);
+  const [aiFilled, setAiFilled] = useState<ReadonlySet<string>>(() => new Set());
+  const [candidates, setCandidates] = useState<Readonly<Record<string, readonly IntakeCandidate[]>>>({});
+  const [summary, setSummary] = useState<{ readonly ageText: string | null; readonly skillCheckUnavailable: boolean } | null>(null);
   const [text, setText] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [fileReading, setFileReading] = useState(false);
-  const [fileError, setFileError] = useState<FileErrorReason | null>(null);
-  const [fileNotice, setFileNotice] = useState<string | null>(null);
+  const [files, setFiles] = useState<readonly IntakeFile[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [apply, setApply] = useState<EngineerIntakeApply | null>(null);
-  const [stage, setStage] = useState<EngineerFormStage>('input');
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [missingName, setMissingName] = useState(false);
+  const [careerErrors, setCareerErrors] = useState<Readonly<Record<string, CareerRowErrors>>>({});
+  const [createdWithoutSheet, setCreatedWithoutSheet] = useState<string | null>(null);
+  const [skillCategory, setSkillCategory] = useState('');
+  const [skillDraftId, setSkillDraftId] = useState('');
+  const [skillDraftYears, setSkillDraftYears] = useState('');
+  const [aliasDraft, setAliasDraft] = useState('');
+  const fileSeq = useRef(0);
+  const careerSeq = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const onStageChange = useCallback((next: EngineerFormStage) => setStage(next), []);
 
-  async function pickFile(picked: File | null): Promise<void> {
-    if (picked === null) return;
-    setFileError(null);
-    setFileNotice(null);
-    setFileReading(true);
-    const outcome = await extractTextFromFile(picked);
-    setFileReading(false);
-    if (fileInputRef.current !== null) fileInputRef.current.value = '';
-    if (!outcome.ok) {
-      setFileError(outcome.reason);
-      return;
+  // 未保存の離脱確認（既存の登録フォームと同じ）。
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const handler = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+      event.returnValue = messages.leaveConfirm;
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty, messages.leaveConfirm]);
+
+  const update = useCallback((patch: Partial<EngineerFormValues>) => {
+    setValues((current) => ({ ...current, ...patch }));
+    setDirty(true);
+    const touched = Object.keys(patch).map((key) => (key === 'newSkillLabels' ? 'skills' : key));
+    setAiFilled((current) => (touched.some((key) => current.has(key)) ? new Set([...current].filter((key) => !touched.includes(key))) : current));
+  }, []);
+
+  const display = useCallback((field: string, value: string): string => {
+    const label = (options: readonly SelectOption[]): string => options.find((option) => option.value === value)?.label ?? value;
+    switch (field) {
+      case 'unitPrice': return value === '' ? '' : `${yenToMan(value)}${t('engineers.intake.manYen')}`;
+      case 'availability': return label(availabilityOptions);
+      case 'remoteMode': return label(remoteModeOptions);
+      case 'prefecture':
+      case 'residencePrefecture': return label(prefectureOptions);
+      case 'employmentType': return t(value === 'FREELANCE' ? 'engineers.employmentType.FREELANCE' : 'engineers.employmentType.PROPER');
+      case 'gender': return value in ENGINEER_GENDER_MESSAGE_KEYS ? t(ENGINEER_GENDER_MESSAGE_KEYS[value as keyof typeof ENGINEER_GENDER_MESSAGE_KEYS]) : value;
+      case 'utilizationRate': return `${value}%`;
+      default: return value;
     }
-    setFile(picked);
-    setText(outcome.text);
-    setTab('TEXT');
-    setFileNotice(
-      t('engineers.intake.fileLoaded').replace('{name}', picked.name) + (outcome.truncated ? ` ${t('engineers.intake.file.truncated')}` : ''),
-    );
+  }, [availabilityOptions, remoteModeOptions, prefectureOptions]);
+  const review: ReviewState = useMemo(() => ({ aiFilled, candidates, display }), [aiFilled, candidates, display]);
+  function adoptCandidate(field: string, candidate: IntakeCandidate): void {
+    setValues((current) => ({ ...current, [field]: candidate.value }));
+    setAiFilled((current) => new Set([...current, field]));
+    dismissCandidate(field);
+  }
+  function dismissCandidate(field: string): void {
+    setCandidates((current) => { const next = { ...current }; delete next[field]; return next; });
+  }
+
+  // ---------------------------------------------------------------- 取り込み
+  async function addFiles(list: FileList | null): Promise<void> {
+    if (list === null) return;
+    const picked = Array.from(list);
+    if (fileInputRef.current !== null) fileInputRef.current.value = '';
+    for (const file of picked) {
+      fileSeq.current += 1;
+      const id = fileSeq.current;
+      setFiles((current) => [...current, { id, file, status: 'reading' }]);
+      const outcome = await extractTextFromFile(file);
+      setFiles((current) => current.map((entry) => {
+        if (entry.id !== id) return entry;
+        return outcome.ok ? { ...entry, status: 'ready', text: outcome.text } : { ...entry, status: 'error', reason: outcome.reason };
+      }));
+    }
+    setDirty(true);
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>): void {
     event.preventDefault();
     setDragging(false);
-    void pickFile(event.dataTransfer.files.item(0));
+    void addFiles(event.dataTransfer.files);
   }
 
+  const readyFiles = files.filter((entry) => entry.status === 'ready' && entry.text !== undefined);
+  const canAnalyze = !busy && (text.trim() !== '' || readyFiles.length > 0);
+
   async function analyze(): Promise<void> {
-    if (busy || text.trim() === '') return;
+    if (!canAnalyze) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    setAnalyzeError(null);
     try {
-      const dictionaryNames = props.skillDictionary.map((entry) => entry.name);
-      const result = engineerIntakeFromText(text, jstToday(), dictionaryNames);
-      if (Object.keys(result.values).length === 0 && result.skillNames.length === 0) {
-        setError(t('engineers.intake.nothingRead'));
+      const today = jstToday();
+      const names = skillDictionary.map((entry) => entry.name);
+      const parsed = [
+        ...(text.trim() === '' ? [] : [{ source: t('engineers.intake.sourceText'), intake: engineerIntakeFromText(text, today, names) }]),
+        ...readyFiles.map((entry) => ({ source: entry.file.name, intake: engineerIntakeFromText(entry.text ?? '', today, names) })),
+      ];
+      if (parsed.every(({ intake }) => Object.keys(intake.values).length === 0 && intake.skillNames.length === 0)) {
+        setAnalyzeError(t('engineers.intake.nothingRead'));
         return;
       }
-      let names = result.skillNames;
-      let skillCheckUnavailable = false;
-      if (names.length > 0) {
-        const confirmed = await confirmSkillsWithAi(names);
-        if (confirmed === null) skillCheckUnavailable = true;
-        else {
-          const kept = new Set(confirmed.map((name) => name.normalize('NFKC').trim()));
-          names = names.filter((name) => kept.has(name.normalize('NFKC').trim()));
-        }
+      const allSkills = [...new Set(parsed.flatMap(({ intake }) => intake.skillNames))];
+      let kept: ReadonlySet<string> | null = null;
+      if (allSkills.length > 0) {
+        const confirmed = await confirmSkillsWithAi(allSkills);
+        if (confirmed !== null) kept = new Set(confirmed.map((name) => name.normalize('NFKC').trim()));
       }
-      const byName = new Map(props.skillDictionary.map((entry) => [entry.name.normalize('NFKC').trim(), entry]));
-      const skills: EngineerFormSkill[] = [];
-      for (const name of names) {
-        const entry = byName.get(name.normalize('NFKC').trim());
-        if (entry === undefined) continue;
-        const years = result.skillYears[name.normalize('NFKC').trim().toLowerCase()];
-        skills.push({ skillId: entry.id, name: entry.name, yearsOfExperience: years === undefined ? '' : String(years), level: '' });
-      }
-      setApply((current) => ({
-        seq: (current?.seq ?? 0) + 1,
-        values: result.values,
-        skills,
-        ageText: result.ageText,
-        skillCheckUnavailable,
+      const byName = new Map(skillDictionary.map((entry) => [entry.name.normalize('NFKC').trim(), entry]));
+      const sources: IntakeSourceResult[] = parsed.map(({ source, intake }) => ({
+        source,
+        values: intake.values as Record<string, string>,
+        skills: intake.skillNames
+          .filter((name) => kept === null || kept.has(name.normalize('NFKC').trim()))
+          .flatMap((name) => {
+            const entry = byName.get(name.normalize('NFKC').trim());
+            if (entry === undefined) return [];
+            const years = intake.skillYears[name.normalize('NFKC').trim().toLowerCase()];
+            return [{ skillId: entry.id, name: entry.name, years: years ?? null }];
+          }),
       }));
-      setNotice(t('engineers.intake.applied'));
+      const merged = mergeIntake(
+        { values: values as unknown as Record<string, string>, skills: values.skills, candidates },
+        sources,
+      );
+      setValues((current) => ({ ...current, ...(merged.values as unknown as Partial<EngineerFormValues>), skills: merged.skills }));
+      setCandidates(merged.candidates);
+      setAiFilled((current) => new Set([...current, ...merged.filled]));
+      setSummary({
+        ageText: parsed.find(({ intake }) => intake.ageText !== null)?.intake.ageText ?? null,
+        skillCheckUnavailable: allSkills.length > 0 && kept === null,
+      });
+      setDirty(true);
     } finally {
       setBusy(false);
     }
   }
 
-  const modeCard = (value: Mode, icon: 'sparkles' | 'pencil', title: string, body: string) => (
-    <button
-      type="button"
-      aria-pressed={mode === value}
-      onClick={() => setMode(value)}
-      data-testid={`engineer-registration-mode-${value.toLowerCase()}`}
-      className={cn(
-        'flex min-w-0 flex-1 items-center gap-3 rounded-md border bg-bg p-3 text-left',
-        mode === value ? 'border-brand ring-1 ring-brand' : 'border-border',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn('size-4 shrink-0 rounded-full border-2', mode === value ? 'border-brand bg-brand ring-2 ring-inset ring-bg' : 'border-border-strong')}
-      />
-      <Icon name={icon} size="sm" className={mode === value ? 'text-brand' : 'text-fg-muted'} />
-      <span className="flex min-w-0 flex-col">
-        <span className={cn('text-body font-semibold', mode === value ? 'text-brand' : 'text-fg')}>{title}</span>
-        <span className="text-xs text-fg-muted">{body}</span>
-      </span>
-    </button>
-  );
+  // ---------------------------------------------------------------- スキル・経歴
+  const categories = useMemo(() => [...new Set(skillDictionary.map((entry) => entry.category))], [skillDictionary]);
+  const categoryOf = useMemo(() => new Map(skillDictionary.map((entry) => [entry.id, entry.category])), [skillDictionary]);
+  const skillChoices = skillDictionary.filter((entry) => (skillCategory === '' || entry.category === skillCategory) && !values.skills.some((skill) => skill.skillId === entry.id));
 
-  const textPane = (
-    <div className="flex flex-col gap-3">
-      <Textarea
-        aria-label={t('engineers.intake.text.label')}
-        placeholder={t('engineers.intake.textPlaceholder')}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        rows={12}
-        maxLength={INTAKE_TEXT_MAX_LENGTH}
-        data-testid="intake-text"
-      />
-      <p className="m-0 text-right text-xs text-fg-muted tabular-nums">
-        {t('engineers.intake.charCount').replace('{count}', text.length.toLocaleString('ja-JP')).replace('{max}', INTAKE_TEXT_MAX_LENGTH.toLocaleString('ja-JP'))}
+  function addSkill(): void {
+    const entry = skillDictionary.find((candidate) => candidate.id === skillDraftId);
+    if (entry === undefined || values.skills.some((skill) => skill.skillId === entry.id)) return;
+    update({ skills: [...values.skills, { skillId: entry.id, name: entry.name, yearsOfExperience: skillDraftYears.trim() === '' ? '0' : skillDraftYears.trim(), level: '' }] });
+    setSkillDraftId('');
+    setSkillDraftYears('');
+  }
+  function updateSkill(skillId: string, patch: Partial<EngineerFormSkill>): void {
+    update({ skills: values.skills.map((skill) => (skill.skillId === skillId ? { ...skill, ...patch } : skill)) });
+  }
+  function addAlias(): void {
+    const label = aliasDraft.trim();
+    if (label === '' || values.newSkillLabels.includes(label)) return;
+    update({ newSkillLabels: [...values.newSkillLabels, label] });
+    setAliasDraft('');
+  }
+  function addCareer(): void {
+    careerSeq.current += 1;
+    update({ careers: [...values.careers, { key: `new-${String(careerSeq.current)}`, id: null, periodFrom: '', periodTo: '', ongoing: false, role: '', description: '', technologies: '', removed: false }] });
+  }
+  function updateCareer(key: string, patch: Partial<EngineerFormCareer>): void {
+    update({ careers: values.careers.map((career) => (career.key === key ? { ...career, ...patch } : career)) });
+  }
+
+  // ---------------------------------------------------------------- 確認・登録
+  const careers = values.careers.filter((career) => !career.removed);
+  const nameFilled = values.displayName.trim() !== '';
+  const reviewCount = Object.keys(candidates).length;
+
+  function toConfirm(): void {
+    const errors = validateCareers(values.careers, messages);
+    setCareerErrors(errors);
+    if (!nameFilled) {
+      setMissingName(true);
+      document.querySelector<HTMLElement>('[data-testid="engineer-display-name"]')?.focus();
+      return;
+    }
+    if (Object.keys(errors).length > 0) return;
+    setMissingName(false);
+    setStage('confirm');
+    window.scrollTo({ top: 0 });
+  }
+
+  async function register(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (stage !== 'confirm') { toConfirm(); return; }
+    if (submitting) return;
+    setSubmitting(true);
+    setSaveError(false);
+    try {
+      const response = await fetch('/api/engineers', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(toRequestBody(values, true)),
+      });
+      if (!response.ok) { setSaveError(true); return; }
+      const created = (await response.json()) as { readonly id: string };
+      setDirty(false);
+      // 読み取りに使ったファイル（保存できる形式のもの）を 1 版ずつ保存する。失敗しても登録は取り消さない。
+      for (const entry of files.filter((item) => isSkillSheetType(item.file.type))) {
+        const uploaded = await uploadSkillSheet(
+          { engineerId: created.id, fileName: entry.file.name, contentType: entry.file.type, byteSize: entry.file.size, note: null, body: entry.file },
+          { fetch: globalThis.fetch.bind(globalThis) },
+        ).catch(() => ({ ok: false as const, code: null }));
+        if (!uploaded.ok) { setCreatedWithoutSheet(created.id); return; }
+      }
+      window.location.assign(`/engineers/${created.id}`);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const fieldLabels: Readonly<Record<string, string>> = {
+    displayName: messages.displayNameLabel,
+    initials: t('engineers.initials.label'),
+    gender: t('engineers.gender.label'),
+    residencePrefecture: t('engineers.searchPanel.residence'),
+    availability: messages.availabilityLabel,
+    availableFrom: messages.availableFromLabel,
+    utilizationRate: t('engineers.intake.utilization'),
+    unitPrice: t('engineers.intake.unitPriceMonthly'),
+    employmentType: t('engineers.employmentType.label'),
+    prefecture: messages.prefectureLabel,
+    remoteMode: t('engineers.workStyle.label'),
+    officeDaysPerWeek: t('engineers.officeDays.label'),
+    preferenceNote: messages.preferenceNoteLabel,
+    careerSummary: t('engineers.careerSummary.label'),
+    publicMemo: t('engineers.publicMemo.label'),
+    internalMemo: t('engineers.internalMemo.label'),
+    contactEmail: messages.contactEmailLabel,
+    contactPhone: messages.contactPhoneLabel,
+  };
+  const currentOf = (field: string): string => String((values as unknown as Record<string, unknown>)[field] ?? '');
+  /** 要確認（食い違い）の一覧。右カラムの上に出し、欄ごとに「採用 / 今の値のまま」を選ぶ。 */
+  const reviewPanel = reviewCount === 0 ? null : (
+    <div className="flex flex-col gap-2 rounded-md border border-warning-border bg-warning-bg px-3 py-2" data-testid="engineer-review-panel">
+      <p className="m-0 flex items-center gap-1.5 text-cell font-semibold text-fg">
+        <Icon name="circle-help" size="sm" className="text-warning" />
+        {t('engineers.intake.reviewLead')}
       </p>
-      {fileNotice !== null ? <p className="m-0 text-cell text-fg-muted" data-testid="engineer-intake-file-loaded">{fileNotice}</p> : null}
-      <Button type="button" onClick={() => void analyze()} disabled={busy || text.trim() === ''} data-testid="intake-analyze">
-        <Icon name="sparkles" size="sm" />
-        {busy ? t('engineers.intake.analyzing') : t('engineers.intake.analyzeToForm')}
-      </Button>
-      {busy ? <div role="status"><Skeleton lines={2} className="motion-reduce:animate-none" /></div> : null}
-      {error !== null ? <p role="alert" className="m-0 text-body text-danger">{error}</p> : null}
-      {notice !== null ? <p role="status" className="m-0 text-cell text-success" data-testid="engineer-intake-applied">{notice}</p> : null}
-      <p className="m-0 text-xs text-fg-muted">{t('engineers.intake.privacy')}</p>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {Object.entries(candidates).map(([field, list]) => (
+          <li key={field} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-cell" data-testid={`engineer-review-${field}`}>
+            <span className="w-28 shrink-0 font-semibold text-fg">{fieldLabels[field] ?? field}</span>
+            <span className="text-fg-muted">{t('engineers.intake.reviewCurrent').replace('{value}', display(field, currentOf(field)) || messages.reviewNotEntered)}</span>
+            {list.map((candidate) => (
+              <Button key={`${candidate.source}-${candidate.value}`} type="button" size="sm" variant="secondary" onClick={() => adoptCandidate(field, candidate)} data-testid={`engineer-review-adopt-${field}`}>
+                {t('engineers.intake.adopt').replace('{value}', display(field, candidate.value)).replace('{source}', candidate.source)}
+              </Button>
+            ))}
+            <Button type="button" size="sm" variant="ghost" onClick={() => dismissCandidate(field)} data-testid={`engineer-review-keep-${field}`}>{t('engineers.intake.keep')}</Button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 
-  const filePane = (
-    <div className="flex flex-col gap-3">
+  // ---------------------------------------------------------------- 左カラム（取り込み）
+  const fileArea = (
+    <div className="flex flex-col gap-2">
       <div
         data-testid="engineer-intake-dropzone"
         data-dragging={dragging ? 'true' : undefined}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={cn(
-          'flex flex-col items-center gap-2 rounded-md border border-dashed p-6 text-center',
-          dragging ? 'border-brand bg-brand-bg' : 'border-border-strong bg-bg-subtle',
-        )}
+        className={cn('flex items-center gap-3 rounded-md border border-dashed px-3 py-3', dragging ? 'border-brand bg-brand-bg' : 'border-border-strong bg-bg-subtle')}
       >
-        <Icon name="file-text" size="lg" className="text-fg-muted" />
-        <p className="m-0 text-body font-semibold text-fg">{t('engineers.intake.fileTitle')}</p>
-        <p className="m-0 text-xs text-fg-muted">{t('engineers.intake.fileFormats')}</p>
+        <Icon name="upload" className="shrink-0 text-fg-muted" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-cell font-semibold text-fg">{t('engineers.intake.fileTitle')}</span>
+          <span className="text-xs text-fg-muted">{t('engineers.intake.fileFormats')}</span>
+        </span>
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           accept={INTAKE_FILE_ACCEPT}
           className="sr-only"
           aria-label={t('engineers.intake.file.label')}
-          onChange={(event) => void pickFile(event.target.files?.item(0) ?? null)}
+          onChange={(event) => void addFiles(event.target.files)}
           data-testid="engineer-intake-file"
         />
-        <Button type="button" variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()} disabled={fileReading}>
-          {fileReading ? t('engineers.intake.file.reading') : t('engineers.intake.fileSelect')}
-        </Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>{t('engineers.intake.fileSelect')}</Button>
       </div>
-      {fileError !== null ? <p role="alert" className="m-0 text-body text-danger" data-testid="engineer-intake-file-error">{t(FILE_ERROR_KEYS[fileError])}</p> : null}
-      {file !== null ? <p className="m-0 break-all text-cell text-fg-muted">{t('engineers.intake.attachPending').replace('{name}', file.name)}</p> : null}
+      {files.length === 0 ? null : (
+        <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0" data-testid="engineer-intake-files">
+          {files.map((entry) => (
+            <li key={entry.id} className="flex items-center gap-2 px-3 py-2">
+              <Icon name="file-text" size="sm" className="shrink-0 text-fg-muted" />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-cell text-fg" title={entry.file.name}>{entry.file.name}</span>
+                <span className="text-xs text-fg-muted">
+                  {fileSize(entry.file.size)}
+                  {' ・ '}
+                  {entry.status === 'reading' ? t('engineers.intake.file.reading')
+                    : entry.status === 'error' ? <span className="text-danger">{t(FILE_ERROR_KEYS[entry.reason ?? 'BROKEN'])}</span>
+                    : t('engineers.intake.file.ready')}
+                  {entry.status !== 'reading' ? (
+                    <>{' ・ '}{isSkillSheetType(entry.file.type) ? t('engineers.intake.file.willSave') : t('engineers.intake.file.notSaved')}</>
+                  ) : null}
+                </span>
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={t('engineers.intake.file.remove').replace('{name}', entry.file.name)}
+                onClick={() => setFiles((current) => current.filter((item) => item.id !== entry.id))}
+                data-testid={`engineer-intake-file-remove-${String(entry.id)}`}
+              >
+                <Icon name="x" size="sm" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 
-  return (
+  const sourceColumn = (
+    <aside
+      className="flex w-full flex-col gap-4 rounded-md border border-border bg-bg p-4 xl:sticky xl:top-28 xl:max-h-[calc(100dvh-13rem)] xl:w-96 2xl:w-md xl:shrink-0 xl:self-start xl:overflow-y-auto"
+      data-testid="intake-start"
+      aria-labelledby="engineer-intake-title"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="engineer-intake-title" className="m-0 text-body font-semibold text-fg">{t('engineers.intake.sourceStep')}</h2>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setText('')} disabled={text === ''} data-testid="engineer-intake-clear">
+          {t('engineers.intake.clearText')}
+        </Button>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Textarea
+          aria-label={t('engineers.intake.text.label')}
+          placeholder={t('engineers.intake.textPlaceholder')}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          rows={13}
+          maxLength={INTAKE_TEXT_MAX_LENGTH}
+          data-testid="intake-text"
+        />
+        <p className="m-0 text-right text-xs text-fg-muted tabular-nums">
+          {t('engineers.intake.charCount').replace('{count}', text.length.toLocaleString('ja-JP')).replace('{max}', INTAKE_TEXT_MAX_LENGTH.toLocaleString('ja-JP'))}
+        </p>
+      </div>
+      {fileArea}
+      <Button type="button" onClick={() => void analyze()} disabled={!canAnalyze} data-testid="intake-analyze">
+        <Icon name="sparkles" size="sm" />
+        {busy ? t('engineers.intake.analyzing') : t('engineers.intake.analyzeToForm')}
+      </Button>
+      {busy ? <div role="status"><Skeleton lines={2} className="motion-reduce:animate-none" /></div> : null}
+      {analyzeError !== null ? <p role="alert" className="m-0 text-body text-danger">{analyzeError}</p> : null}
+      <details className="text-xs text-fg-muted">
+        <summary className="cursor-pointer">{t('engineers.intake.privacySummary')}</summary>
+        <p className="m-0 mt-1">{t('engineers.intake.privacy')}</p>
+      </details>
+    </aside>
+  );
+
+  // ---------------------------------------------------------------- 右カラム（フォーム）
+  const locked = submitting;
+  const form = (
     <div className="flex flex-col gap-6">
-      <div className="flex justify-center">
+      {/* 基本情報 */}
+      <section data-testid="engineer-section-basic">
+        <SectionTitle icon="users" title={t('engineers.intake.section.basic')} aside={<Badge variant="neutral" data-testid="engineer-ownership">{messages.ownershipValue}</Badge>} />
+        <div className="grid grid-cols-2 gap-x-4 gap-y-4 @2xl:grid-cols-6">
+          <Item review={review} field="displayName" label={`${messages.displayNameLabel} *`} help={t('engineers.intake.help.displayName')} className="@2xl:col-span-2">
+            <Input
+              value={values.displayName}
+              onChange={(event) => update({ displayName: event.target.value })}
+              placeholder={t('engineers.intake.placeholder.displayName')}
+              aria-invalid={missingName && !nameFilled ? true : undefined}
+              disabled={locked}
+              data-testid="engineer-display-name"
+            />
+            {missingName && !nameFilled ? <p role="alert" className="m-0 text-xs text-danger">{t('engineers.intake.nameRequired')}</p> : null}
+          </Item>
+          <Item review={review} field="initials" label={t('engineers.initials.label')} help={t('engineers.initials.hint')}>
+            <Input value={values.initials ?? ''} maxLength={10} placeholder="Y.Y" onChange={(event) => update({ initials: event.target.value })} disabled={locked} data-testid="engineer-initials" />
+          </Item>
+          <Item review={review} field="gender" label={t('engineers.gender.label')}>
+            <Select value={values.gender ?? ''} onChange={(event) => update({ gender: event.target.value })} disabled={locked} data-testid="engineer-gender">
+              <option value="">{t('engineers.gender.unset')}</option>
+              {ENGINEER_GENDER_OPTIONS.map((gender) => <option key={gender} value={gender}>{t(ENGINEER_GENDER_MESSAGE_KEYS[gender])}</option>)}
+            </Select>
+          </Item>
+          <Item review={review} field="residencePrefecture" label={t('engineers.searchPanel.residence')} className="@2xl:col-span-2">
+            <Select value={values.residencePrefecture ?? ''} onChange={(event) => update({ residencePrefecture: event.target.value })} disabled={locked} data-testid="engineer-residence-prefecture">
+              <option value="">{messages.valueUnset}</option>
+              {prefectureOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </Select>
+          </Item>
+        </div>
+        {summary?.ageText ? <p className="m-0 mt-2 text-xs text-fg-muted" data-testid="engineer-intake-age">{t('engineers.intake.review.age').replace('{age}', summary.ageText)}</p> : null}
+      </section>
+
+      {/* 稼働情報・営業条件 */}
+      <section className="border-t border-border pt-5" data-testid="engineer-section-conditions">
+        <SectionTitle icon="briefcase" title={t('engineers.intake.section.conditions')} />
+        <div className="grid grid-cols-2 gap-x-4 gap-y-4 @2xl:grid-cols-4">
+          <Item review={review} field="availability" label={messages.availabilityLabel}>
+            <Select value={values.availability} onChange={(event) => update({ availability: event.target.value })} disabled={locked} data-testid="engineer-availability">
+              {availabilityOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </Select>
+          </Item>
+          <Item review={review} field="availableFrom" label={messages.availableFromLabel}>
+            <Input type="date" value={values.availableFrom} onChange={(event) => update({ availableFrom: event.target.value })} disabled={locked} data-testid="engineer-available-from" />
+          </Item>
+          <Item review={review} field="utilizationRate" label={t('engineers.intake.utilization')}>
+            <WithUnit unit="%">
+              <Input type="number" inputMode="numeric" min={0} max={100} step={10} value={values.utilizationRate ?? ''} onChange={(event) => update({ utilizationRate: event.target.value })} disabled={locked} data-testid="engineer-utilization-rate" />
+            </WithUnit>
+          </Item>
+          <Item review={review} field="unitPrice" label={t('engineers.intake.unitPriceMonthly')}>
+            <WithUnit unit={t('engineers.intake.manYen')}>
+              <Input type="number" inputMode="decimal" min={0} step={1} placeholder="65" value={yenToMan(values.unitPrice)} onChange={(event) => update({ unitPrice: manToYen(event.target.value) })} disabled={locked} data-testid="engineer-unit-price" />
+            </WithUnit>
+          </Item>
+          <Item review={review} field="employmentType" label={t('engineers.employmentType.label')}>
+            <Select value={values.employmentType || 'PROPER'} onChange={(event) => update({ employmentType: event.target.value })} disabled={locked} data-testid="engineer-employment-type">
+              <option value="PROPER">{t('engineers.employmentType.PROPER')}</option>
+              <option value="FREELANCE">{t('engineers.employmentType.FREELANCE')}</option>
+            </Select>
+          </Item>
+          <Item review={review} field="prefecture" label={messages.prefectureLabel}>
+            <Select value={values.prefecture} onChange={(event) => update({ prefecture: event.target.value })} disabled={locked} data-testid="engineer-prefecture">
+              <option value="">{messages.valueUnset}</option>
+              {prefectureOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </Select>
+          </Item>
+          <Item review={review} field="remoteMode" label={t('engineers.workStyle.label')}>
+            <Select value={values.remoteMode} onChange={(event) => update({ remoteMode: event.target.value, ...(event.target.value === 'PARTIAL_REMOTE' ? {} : { officeDaysPerWeek: '' }) })} disabled={locked} data-testid="engineer-remote-mode">
+              <option value="">{messages.valueUnset}</option>
+              {remoteModeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </Select>
+          </Item>
+          {values.remoteMode === 'PARTIAL_REMOTE' ? (
+            <Item review={review} field="officeDaysPerWeek" label={t('engineers.officeDays.label')}>
+              <WithUnit unit={t('engineers.intake.perWeek')}>
+                <Input type="number" inputMode="numeric" min={1} max={5} step={1} value={values.officeDaysPerWeek ?? ''} onChange={(event) => update({ officeDaysPerWeek: event.target.value })} disabled={locked} data-testid="engineer-office-days" />
+              </WithUnit>
+            </Item>
+          ) : null}
+          <Item review={review} field="preferenceNote" label={messages.preferenceNoteLabel} className="col-span-2 @2xl:col-span-4">
+            <Textarea rows={2} value={values.preferenceNote} placeholder={t('engineers.intake.placeholder.preference')} onChange={(event) => update({ preferenceNote: event.target.value })} disabled={locked} data-testid="engineer-preference-note" />
+          </Item>
+        </div>
+      </section>
+
+      {/* スキル */}
+      <section className="border-t border-border pt-5" data-testid="engineer-section-skills">
+        <SectionTitle
+          icon="list-checks"
+          title={`${messages.sectionSkills}（${String(values.skills.length)}${messages.reviewUnit}）`}
+          aside={aiFilled.has('skills') ? <span className="inline-flex items-center gap-1 text-xs text-brand"><Icon name="sparkles" size="sm" />{t('engineers.intake.aiFilledTip')}</span> : null}
+        />
+        {values.skills.length === 0 ? (
+          <p className="m-0 mb-3 text-cell text-fg-muted" data-testid="engineer-skill-empty">{messages.skillEmpty}</p>
+        ) : (
+          <Table data-testid="engineer-skill-table" className="mb-3">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('engineers.intake.skillCategory')}</TableHead>
+                <TableHead>{messages.skillColumnSkill}</TableHead>
+                <TableHead>{messages.skillColumnYears}</TableHead>
+                <TableHead><span className="sr-only">{messages.skillColumnActions}</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {values.skills.map((skill) => (
+                <TableRow key={skill.skillId} data-testid={`engineer-skill-row-${skill.skillId}`}>
+                  <TableCell className="text-fg-muted">{categoryLabel(categoryOf.get(skill.skillId) ?? '')}</TableCell>
+                  <TableCell>{skill.name}</TableCell>
+                  <TableCell>
+                    <WithUnit unit={t('engineers.intake.yearsUnit')}>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={1}
+                        className="w-20"
+                        aria-label={`${skill.name} ${messages.skillColumnYears}`}
+                        value={skill.yearsOfExperience}
+                        onChange={(event) => updateSkill(skill.skillId, { yearsOfExperience: event.target.value })}
+                        disabled={locked}
+                        data-testid={`engineer-skill-years-${skill.skillId}`}
+                      />
+                    </WithUnit>
+                  </TableCell>
+                  <TableCell>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`${skill.name} ${messages.skillRemove}`} onClick={() => update({ skills: values.skills.filter((item) => item.skillId !== skill.skillId) })} disabled={locked} data-testid={`engineer-skill-remove-${skill.skillId}`}>
+                      <Icon name="trash" size="sm" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        <div className="flex flex-wrap items-end gap-2">
+          <Field as="div" width="auto" label={t('engineers.intake.skillCategory')}>
+            <Select value={skillCategory} onChange={(event) => { setSkillCategory(event.target.value); setSkillDraftId(''); }} disabled={locked} data-testid="engineer-skill-category">
+              <option value="">{t('engineers.intake.allCategories')}</option>
+              {categories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}
+            </Select>
+          </Field>
+          <Field as="div" width="auto" label={messages.skillColumnSkill}>
+            <Select value={skillDraftId} onChange={(event) => setSkillDraftId(event.target.value)} disabled={locked} data-testid="engineer-skill-select">
+              <option value="">{messages.valueUnset}</option>
+              {skillChoices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            </Select>
+          </Field>
+          <Field as="div" width="auto" label={messages.skillColumnYears}>
+            <WithUnit unit={t('engineers.intake.yearsUnit')}>
+              <Input type="number" inputMode="numeric" min={0} step={1} className="w-20" value={skillDraftYears} onChange={(event) => setSkillDraftYears(event.target.value)} disabled={locked} data-testid="engineer-skill-years" />
+            </WithUnit>
+          </Field>
+          <Button type="button" variant="secondary" onClick={addSkill} disabled={locked || skillDraftId === ''} data-testid="engineer-skill-add">
+            <Icon name="plus" size="sm" />
+            {messages.skillAdd}
+          </Button>
+        </div>
+        <details className="mt-3" open={values.newSkillLabels.length > 0 || undefined}>
+          <summary className="cursor-pointer text-cell text-fg-muted">{t('engineers.intake.newAliasToggle')}</summary>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <Field as="div" width="auto" label={messages.newAliasLabel}>
+              <Input value={aliasDraft} onChange={(event) => setAliasDraft(event.target.value)} disabled={locked} data-testid="engineer-new-alias-input" />
+            </Field>
+            <Button type="button" variant="secondary" onClick={addAlias} disabled={locked || aliasDraft.trim() === ''} data-testid="engineer-new-alias-add">{messages.newAliasAdd}</Button>
+            <Help text={messages.newAliasNote} />
+          </div>
+          {values.newSkillLabels.length > 0 ? (
+            <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0" data-testid="engineer-new-alias-list">
+              {values.newSkillLabels.map((label) => (
+                <li key={label} className="flex items-center gap-1">
+                  <Badge variant="neutral" shape="outline">{label}</Badge>
+                  <Button type="button" variant="ghost" size="sm" aria-label={`${label} ${messages.skillRemove}`} onClick={() => update({ newSkillLabels: values.newSkillLabels.filter((item) => item !== label) })}>
+                    <Icon name="x" size="sm" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </details>
+      </section>
+
+      {/* 経歴 */}
+      <details className="group border-t border-border pt-5" open data-testid="engineer-section-careers">
+        <summary className="cursor-pointer list-none">
+          <SectionTitle
+            icon="scroll-text"
+            title={`${messages.sectionCareers}（${String(careers.length)}${messages.reviewUnit}）`}
+            aside={<Icon name="chevron-down" size="sm" className="text-fg-muted group-open:rotate-180" />}
+          />
+        </summary>
+        <div className="flex flex-col gap-3">
+          {careers.length === 0 ? <p className="m-0 text-cell text-fg-muted" data-testid="engineer-career-empty">{messages.careerEmpty}</p> : null}
+          {careers.map((career) => {
+            const rowErrors = careerErrors[career.key] ?? {};
+            return (
+              <div key={career.key} className="flex flex-col gap-3 rounded-md border border-border p-3" data-testid={`engineer-career-row-${career.key}`}>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3 @2xl:grid-cols-6">
+                  <Field as="div" className="gap-1.5" label={messages.careerPeriodFromLabel} error={rowErrors.periodFrom}>
+                    <Input type="month" value={career.periodFrom} onChange={(event) => updateCareer(career.key, { periodFrom: event.target.value })} disabled={locked} data-testid={`engineer-career-period-from-${career.key}`} />
+                  </Field>
+                  <Field as="div" className="gap-1.5" label={messages.careerPeriodToLabel} error={rowErrors.periodTo}>
+                    <Input type="month" value={career.periodTo} onChange={(event) => updateCareer(career.key, { periodTo: event.target.value })} disabled={locked || career.ongoing} data-testid={`engineer-career-period-to-${career.key}`} />
+                    <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+                      <Checkbox checked={career.ongoing} onChange={(event) => updateCareer(career.key, { ongoing: event.target.checked, periodTo: event.target.checked ? '' : career.periodTo })} disabled={locked} data-testid={`engineer-career-ongoing-${career.key}`} />
+                      {messages.careerOngoingToggle}
+                    </label>
+                  </Field>
+                  <Field as="div" className="col-span-2 gap-1.5" label={messages.careerColumnRole} error={rowErrors.role}>
+                    <Input value={career.role} onChange={(event) => updateCareer(career.key, { role: event.target.value })} disabled={locked} data-testid={`engineer-career-role-${career.key}`} />
+                  </Field>
+                  <Field as="div" className="col-span-2 gap-1.5" label={messages.careerColumnTechnologies}>
+                    <Input value={career.technologies} onChange={(event) => updateCareer(career.key, { technologies: event.target.value })} disabled={locked} data-testid={`engineer-career-technologies-${career.key}`} />
+                  </Field>
+                </div>
+                <Field as="div" className="gap-1.5" label={messages.careerColumnDescription} error={rowErrors.description}>
+                  <Textarea rows={2} value={career.description} onChange={(event) => updateCareer(career.key, { description: event.target.value })} disabled={locked} data-testid={`engineer-career-description-${career.key}`} />
+                </Field>
+                <div className="flex justify-end">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => update({ careers: values.careers.filter((item) => item.key !== career.key) })} disabled={locked} data-testid={`engineer-career-remove-${career.key}`}>
+                    <Icon name="trash" size="sm" />
+                    {messages.careerRemove}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          <div>
+            <Button type="button" variant="secondary" size="sm" onClick={addCareer} disabled={locked} data-testid="engineer-career-add">
+              <Icon name="plus" size="sm" />
+              {messages.careerAdd}
+            </Button>
+          </div>
+          <Item review={review} field="careerSummary" label={t('engineers.careerSummary.label')} help={t('engineers.careerSummary.hint')}>
+            <Textarea rows={3} value={values.careerSummary ?? ''} placeholder={t('engineers.intake.placeholder.careerSummary')} onChange={(event) => update({ careerSummary: event.target.value })} disabled={locked} data-testid="engineer-career-summary" />
+          </Item>
+        </div>
+      </details>
+
+      {/* メモ */}
+      <section className="border-t border-border pt-5" data-testid="engineer-section-memo">
+        <SectionTitle icon="file-text" title={t('engineers.intake.section.memo')} />
+        <div className="grid grid-cols-1 gap-x-4 gap-y-4 @2xl:grid-cols-2">
+          <Item review={review} field="publicMemo" label={t('engineers.publicMemo.label')} help={t('engineers.publicMemo.hint')}>
+            <Textarea rows={3} value={values.publicMemo ?? ''} placeholder={t('engineers.intake.placeholder.publicMemo')} onChange={(event) => update({ publicMemo: event.target.value })} disabled={locked} data-testid="engineer-public-memo" />
+            <span className="inline-flex items-center gap-1 text-xs text-fg-muted"><Icon name="eye" size="sm" />{t('engineers.intake.publicMemoScope')}</span>
+          </Item>
+          <Item review={review} field="internalMemo" label={t('engineers.internalMemo.label')} help={t('engineers.internalMemo.hint')}>
+            <Textarea rows={3} value={values.internalMemo ?? ''} onChange={(event) => update({ internalMemo: event.target.value })} disabled={locked} data-testid="engineer-internal-memo" />
+            <span className="inline-flex items-center gap-1 text-xs text-fg-muted"><Icon name="lock" size="sm" />{t('engineers.intake.internalMemoScope')}</span>
+          </Item>
+        </div>
+      </section>
+
+      {/* 連絡先 */}
+      <details className="group border-t border-border pt-5" open={values.contactEmail !== '' || values.contactPhone !== '' || undefined} data-testid="engineer-section-contact">
+        <summary className="cursor-pointer list-none">
+          <SectionTitle icon="mail" title={messages.sectionContact} aside={<Icon name="chevron-down" size="sm" className="text-fg-muted group-open:rotate-180" />} />
+        </summary>
+        <div className="grid grid-cols-1 gap-x-4 gap-y-4 @lg:grid-cols-2">
+          <Item review={review} field="contactEmail" label={messages.contactEmailLabel}>
+            <Input type="email" value={values.contactEmail} onChange={(event) => update({ contactEmail: event.target.value })} disabled={locked} data-testid="engineer-contact-email" />
+          </Item>
+          <Item review={review} field="contactPhone" label={messages.contactPhoneLabel}>
+            <Input type="tel" value={values.contactPhone} onChange={(event) => update({ contactPhone: event.target.value })} disabled={locked} data-testid="engineer-contact-phone" />
+          </Item>
+        </div>
+        <p className="m-0 mt-2 text-xs text-fg-muted">{messages.contactMinimumNote}</p>
+      </details>
+
+      {/* 手動入力ではスキルシートの添付をここで行う（AI のときは左カラムに集約）。 */}
+      {mode === 'MANUAL' ? (
+        <section className="border-t border-border pt-5" data-testid="engineer-section-documents">
+          <SectionTitle icon="file-text" title={messages.documentsTitle} aside={<Help text={messages.uploadScanNotice} />} />
+          {fileArea}
+        </section>
+      ) : null}
+    </div>
+  );
+
+  // ---------------------------------------------------------------- 確認画面
+  const labelOf = (options: readonly SelectOption[], value: string | undefined): string => options.find((option) => option.value === value)?.label ?? '';
+  const confirmGroups: readonly { readonly title: string; readonly rows: readonly (readonly [string, string])[] }[] = [
+    { title: t('engineers.intake.section.basic'), rows: [
+      [messages.displayNameLabel, values.displayName],
+      [t('engineers.initials.label'), values.initials ?? ''],
+      [t('engineers.gender.label'), values.gender ? t(ENGINEER_GENDER_MESSAGE_KEYS[values.gender as keyof typeof ENGINEER_GENDER_MESSAGE_KEYS]) : ''],
+      [t('engineers.searchPanel.residence'), labelOf(prefectureOptions, values.residencePrefecture)],
+    ] },
+    { title: t('engineers.intake.section.conditions'), rows: [
+      [messages.availabilityLabel, labelOf(availabilityOptions, values.availability)],
+      [messages.availableFromLabel, values.availableFrom],
+      [t('engineers.intake.utilization'), values.utilizationRate ? `${values.utilizationRate}%` : ''],
+      [t('engineers.intake.unitPriceMonthly'), values.unitPrice === '' ? '' : `${yenToMan(values.unitPrice)}${t('engineers.intake.manYen')}`],
+      [t('engineers.employmentType.label'), t(values.employmentType === 'FREELANCE' ? 'engineers.employmentType.FREELANCE' : 'engineers.employmentType.PROPER')],
+      [messages.prefectureLabel, labelOf(prefectureOptions, values.prefecture)],
+      [t('engineers.workStyle.label'), values.remoteMode === 'PARTIAL_REMOTE' && values.officeDaysPerWeek
+        ? labelOf(remoteModeOptions, values.remoteMode).replace('○', values.officeDaysPerWeek)
+        : labelOf(remoteModeOptions, values.remoteMode)],
+      [messages.preferenceNoteLabel, values.preferenceNote],
+    ] },
+    { title: messages.sectionSkills, rows: [
+      [messages.sectionSkills, values.skills.map((skill) => `${skill.name} ${skill.yearsOfExperience || '0'}${t('engineers.intake.yearsUnit')}`).join('、')],
+      [messages.sectionCareers, careers.map((career) => `${career.periodFrom}〜${career.ongoing ? '' : career.periodTo} ${career.role}`).join('\n')],
+      [t('engineers.careerSummary.label'), values.careerSummary ?? ''],
+    ] },
+    { title: t('engineers.intake.section.memo'), rows: [
+      [t('engineers.publicMemo.label'), values.publicMemo ?? ''],
+      [t('engineers.internalMemo.label'), values.internalMemo ?? ''],
+    ] },
+    { title: messages.sectionContact, rows: [
+      [messages.contactEmailLabel, values.contactEmail],
+      [messages.contactPhoneLabel, values.contactPhone],
+      [messages.documentsTitle, files.filter((entry) => isSkillSheetType(entry.file.type)).map((entry) => entry.file.name).join('\n')],
+    ] },
+  ];
+  const confirmView = (
+    <section className="flex flex-col gap-5 rounded-md border border-border bg-bg p-5" data-testid="engineer-confirm" aria-labelledby="engineer-confirm-title">
+      <div>
+        <h2 id="engineer-confirm-title" className="m-0 text-body font-semibold text-fg">{t('engineers.intake.confirmTitle')}</h2>
+        <p className="m-0 mt-1 text-cell text-fg-muted">{t('engineers.intake.confirmLead')}</p>
+      </div>
+      {confirmGroups.map((group, index) => (
+        <div key={group.title} className={cn(index === 0 ? null : 'border-t border-border pt-4')}>
+          <h3 className="m-0 mb-2 text-cell font-semibold text-fg">{group.title}</h3>
+          <dl className="m-0 grid grid-cols-1 gap-x-8 gap-y-2 text-cell md:grid-cols-2">
+            {group.rows.map(([label, value]) => (
+              <div key={label} className="flex min-w-0 gap-3">
+                <dt className="w-32 shrink-0 text-fg-muted">{label}</dt>
+                <dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-fg">{value === '' ? messages.reviewNotEntered : value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </section>
+  );
+
+  // ---------------------------------------------------------------- 画面
+
+  return (
+    <form method="post" noValidate onSubmit={(event) => void register(event)} data-testid="engineer-form" data-mode="CREATE" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h1 className="m-0 text-title font-semibold text-fg">{t('engineers.new.title')}</h1>
         <StageBar stage={stage} />
       </div>
-      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
-        <div className={cn('flex w-full flex-col gap-4 xl:shrink-0', mode === 'AI' ? 'xl:w-96' : 'xl:w-80', stage === 'confirm' ? 'hidden xl:hidden' : null)}>
-          <div className="flex gap-2" data-testid="engineer-registration-mode">
-            {modeCard('AI', 'sparkles', t('engineers.intake.mode.ai.title'), t('engineers.intake.mode.ai.body'))}
-            {modeCard('MANUAL', 'pencil', t('engineers.intake.mode.manual.title'), t('engineers.intake.mode.manual.body'))}
-          </div>
-          {mode === 'AI' ? (
-            <Card data-testid="intake-start">
-              <CardHeader>
-                <CardTitle>{t('engineers.intake.sourceStep')}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <Tabs
-                  label={t('engineers.intake.sourceStep')}
-                  value={tab}
-                  onValueChange={(value) => setTab(value === 'FILE' ? 'FILE' : 'TEXT')}
-                  transparent
-                  items={[
-                    { value: 'TEXT', label: t('engineers.intake.tab.text'), icon: 'message-square', content: textPane, testId: 'engineer-intake-tab-text' },
-                    { value: 'FILE', label: t('engineers.intake.tab.file'), icon: 'upload', content: filePane, testId: 'engineer-intake-tab-file' },
-                  ]}
-                />
-                {tab === 'TEXT' ? (
-                  <div className="flex flex-col gap-2">
-                    <p className="m-0 text-cell text-fg-muted">{t('engineers.intake.orFile')}</p>
-                    {filePane}
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
-          ) : null}
+
+      {createdWithoutSheet !== null ? (
+        <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning-border bg-warning-bg p-3 text-body text-fg" data-testid="engineer-created-sheet-failed">
+          <p className="m-0">{t('engineers.intake.sheetFailed')}</p>
+          <p className="m-0 flex flex-wrap gap-4">
+            <Link className={SECONDARY_LINK_CLASSES} href={`/engineers/${createdWithoutSheet}/skill-sheets`}>{t('engineers.intake.sheetRetry')}</Link>
+            <Link className={SECONDARY_LINK_CLASSES} href={`/engineers/${createdWithoutSheet}`}>{t('engineers.intake.openCreated')}</Link>
+          </p>
         </div>
-        <Card className="min-w-0 flex-1">
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>{mode === 'AI' ? t('engineers.intake.formStep') : t('engineers.intake.formStepManual')}</CardTitle>
-              {apply !== null && mode === 'AI' ? (
-                <Badge variant="success" data-testid="engineer-intake-analyzed">
-                  <Icon name="check" size="sm" />
-                  {t('engineers.intake.analyzed')}
-                </Badge>
-              ) : null}
+      ) : null}
+      {saveError ? <p role="alert" className="m-0 text-body text-danger" data-testid="engineer-form-error">{messages.saveError}</p> : null}
+
+      {stage === 'confirm' ? confirmView : (
+        <>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('engineers.intake.modeLabel')} data-testid="engineer-registration-mode">
+            {(['AI', 'MANUAL'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                onClick={() => setMode(value)}
+                data-testid={`engineer-registration-mode-${value.toLowerCase()}`}
+                className={cn('flex items-center gap-2 rounded-md border bg-bg px-3 py-2 text-left', mode === value ? 'border-brand ring-1 ring-brand' : 'border-border')}
+              >
+                <Icon name={value === 'AI' ? 'sparkles' : 'pencil'} size="sm" className={mode === value ? 'text-brand' : 'text-fg-muted'} />
+                <span className="flex flex-col">
+                  <span className={cn('text-cell font-semibold', mode === value ? 'text-brand' : 'text-fg')}>{t(value === 'AI' ? 'engineers.intake.mode.ai.title' : 'engineers.intake.mode.manual.title')}</span>
+                  <span className="text-xs text-fg-muted">{t(value === 'AI' ? 'engineers.intake.mode.ai.body' : 'engineers.intake.mode.manual.body')}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
+            {mode === 'AI' ? sourceColumn : null}
+            <div className="@container flex min-w-0 flex-1 flex-col gap-4 rounded-md border border-border bg-bg p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="m-0 text-body font-semibold text-fg">{mode === 'AI' ? t('engineers.intake.formStep') : t('engineers.intake.formStepManual')}</h2>
+                {summary !== null && mode === 'AI' ? (
+                  <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-fg-muted" data-testid="engineer-intake-summary">
+                    <span className="inline-flex items-center gap-1 font-semibold text-success"><Icon name="circle-check" size="sm" />{t('engineers.intake.analyzed')}</span>
+                    <span aria-hidden="true">｜</span>
+                    <span>{t('engineers.intake.filledCount').replace('{count}', String(aiFilled.size))}</span>
+                    <span aria-hidden="true">｜</span>
+                    <span className={reviewCount > 0 ? 'font-semibold text-warning' : undefined}>{t('engineers.intake.reviewCount').replace('{count}', String(reviewCount))}</span>
+                  </p>
+                ) : null}
+              </div>
+              {summary?.skillCheckUnavailable ? <p className="m-0 text-xs text-fg-muted">{t('engineers.intake.review.skillCheckUnavailable')}</p> : null}
+              {reviewPanel}
+              {form}
             </div>
-          </CardHeader>
-          <CardContent>
-            <EngineerForm
-              {...props}
-              mode="CREATE"
-              engineerId={null}
-              intake={apply}
-              pendingSkillSheet={file}
-              confirmStep
-              onStageChange={onStageChange}
-            />
-          </CardContent>
-        </Card>
+          </div>
+        </>
+      )}
+
+      {/* 固定のアクションバー（スクロールしても操作できる）。 */}
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-bg px-4 py-3" data-testid="engineer-action-bar">
+        <p className="m-0 flex flex-wrap items-center gap-x-2 text-cell text-fg-muted tabular-nums" data-testid="engineer-action-status">
+          <span className={nameFilled ? 'text-fg' : 'font-semibold text-danger'}>{t('engineers.intake.footerRequired').replace('{count}', nameFilled ? '1' : '0')}</span>
+          <span aria-hidden="true">｜</span>
+          <span>{t('engineers.intake.footerSkills').replace('{count}', String(values.skills.length))}</span>
+          <span aria-hidden="true">｜</span>
+          <span>{t('engineers.intake.footerCareers').replace('{count}', String(careers.length))}</span>
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <a className={SECONDARY_LINK_CLASSES} href={cancelHref} data-testid="engineer-cancel">{messages.cancel}</a>
+          {stage === 'confirm' ? (
+            <>
+              <Button type="button" variant="secondary" onClick={() => setStage('input')} disabled={submitting} data-testid="engineer-confirm-back">{t('engineers.intake.confirmBack')}</Button>
+              <Button type="submit" disabled={submitting} data-testid="engineer-submit">{submitting ? messages.saving : t('engineers.intake.register')}</Button>
+            </>
+          ) : (
+            <Button type="submit" data-testid="engineer-to-confirm">{t('engineers.intake.toConfirm')}</Button>
+          )}
+        </div>
       </div>
-    </div>
+    </form>
   );
 }

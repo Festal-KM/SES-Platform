@@ -63,6 +63,8 @@
 import { createElement } from 'react';
 import {
   Archive,
+  CircleHelp,
+  Lock,
   CircleCheck,
   Sparkles,
   Upload,
@@ -206,6 +208,9 @@ export const ICONS = {
   'circle-check': CircleCheck,
   'file-text': FileText,
   upload: Upload,
+  // ✅ 2026-12-03: 補足説明をツールチップへ畳む印 / 社内だけの情報（内部メモ）の印。
+  'circle-help': CircleHelp,
+  lock: Lock,
   'more-horizontal': MoreHorizontal,
   // ✅ 2026-10-16（人間の明示指示「『案件を登録』ボタンは『新規案件登録』にして、＋アイコンも
   //    つけて」）: 作成の primary の語の前に置く印。

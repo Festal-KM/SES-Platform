@@ -1,4 +1,5 @@
 'use client';
+import { IntakeStart } from '../../../_components/intake-start';
 
 // apps/web/app/(main)/engineers/_form/engineer-form.tsx
 // `S-007` エンジニアの登録・編集 — フォーム本体（docs/04 §S-007 / `F-008` / `F-010`）。T-05-01。
@@ -98,7 +99,6 @@ import {
   skillSheetUploadErrorKind,
   uploadSkillSheet,
 } from '../../../../lib/skill-sheets/upload-client';
-import { SKILL_SHEET_CONTENT_TYPES } from '../../../../lib/skill-sheets/schemas';
 // 🔴 経歴 1 行の画面表現。`form-props.ts`（サーバ）と共有するため `'use client'` の外に置く。
 import {
   toEngineerFormCareer,
@@ -107,11 +107,6 @@ import {
 } from './career-values';
 
 export type { EngineerFormCareer } from './career-values';
-
-/** ✅ 2026-12-03: スキルシートとして保存できる形式か（`#18` の許可リストと同じ）。 */
-function isSkillSheetType(contentType: string): boolean {
-  return (SKILL_SHEET_CONTENT_TYPES as readonly string[]).includes(contentType);
-}
 
 /** `S-009`（スキル辞書・別名・新語候補）。起票した候補の採否はこの画面で行う。 */
 const SKILL_DICTIONARY_HREF = '/skills';
@@ -299,32 +294,9 @@ export type EngineerFormMessages = {
   readonly reviewNotEntered: string;
 };
 
-/**
- * ✅ 2026-12-03: 左の取り込み欄（AI で自動入力）で読み取った結果。`seq` が変わるたびに 1 回だけ反映する。
- * 🔴 **空の欄だけを埋める**（手で入れた値・直した値を上書きしない）。元の文章はブラウザの中だけにある。
- */
-export type EngineerIntakeApply = {
-  readonly seq: number;
-  readonly values: Partial<Record<keyof EngineerFormValues, string>>;
-  readonly skills: readonly EngineerFormSkill[];
-  /** 参考表示だけ（「29歳」）。生年月日には入れない。 */
-  readonly ageText: string | null;
-  /** 技術名の AI 確認が使えなかった（辞書との一致をそのまま入れた）。 */
-  readonly skillCheckUnavailable: boolean;
-};
-
-/** 入力 → 確認の段（親の帯に出す）。 */
-export type EngineerFormStage = 'input' | 'confirm';
-
 export type EngineerFormProps = {
   readonly mode: 'CREATE' | 'EDIT';
-  /** ✅ 2026-12-03: 左の取り込み欄の読み取り結果（新規登録だけ）。 */
-  readonly intake?: EngineerIntakeApply | null;
-  /** ✅ 2026-12-03: 登録と同時にスキルシートとして保存するファイル（読み取りに使ったもの）。 */
-  readonly pendingSkillSheet?: File | null;
-  /** ✅ 2026-12-03: 新規登録を「入力 → 確認 → 登録」にし、1 列で積む（人材の登録画面の右側に置く）。 */
-  readonly confirmStep?: boolean;
-  readonly onStageChange?: (stage: EngineerFormStage) => void;
+  readonly canUseIntake?: boolean;
   readonly canUseResidence?: boolean;
   /** `EDIT` のときだけ非 null。`PATCH /api/engineers/{id}` の対象。 */
   readonly engineerId: string | null;
@@ -355,7 +327,7 @@ type Phase = 'idle' | 'submitting' | 'error' | 'saved';
 type UploadPhase = 'idle' | 'submitting' | 'error' | 'done';
 
 /** 経歴 1 行の項目直下に出す検証エラー（`docs/04` §S-007「バリデーションエラーは項目直下」）。 */
-type CareerRowErrors = {
+export type CareerRowErrors = {
   readonly periodFrom?: string;
   readonly periodTo?: string;
   readonly role?: string;
@@ -367,7 +339,7 @@ type CareerRowErrors = {
  *    開始年月が未入力 / 形式違い、終了年月だけが不正、開始が終了より後、役割・業務内容が空。
  *    🔴 0 行は検証の対象が無い = 何も出ない（0 行の保存を妨げない）。
  */
-function validateCareers(
+export function validateCareers(
   careers: readonly EngineerFormCareer[],
   messages: EngineerFormMessages,
 ): Readonly<Record<string, CareerRowErrors>> {
@@ -407,7 +379,7 @@ function numberOrNull(value: string): number | null {
  * 送信する body（docs/05 §6.4 #16 の `EngineerInput`）。
  * 🔴 ここに `ownerPartnerCompanyId` を組み立てる余地が無い（値そのものを画面が知らない）。
  */
-function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
+export function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
   return {
     displayName: values.displayName.trim(),
     availability: values.availability,
@@ -452,10 +424,7 @@ function toRequestBody(values: EngineerFormValues, canUseResidence: boolean) {
 
 export function EngineerForm({
   mode,
-  intake = null,
-  pendingSkillSheet = null,
-  confirmStep = false,
-  onStageChange,
+  canUseIntake = false,
   canUseResidence = false,
   engineerId,
   initial,
@@ -481,13 +450,6 @@ export function EngineerForm({
   const [careerSequence, setCareerSequence] = useState(0);
   // --- 書類の取り込み（編集のときだけ使う。`S-008` と同じ経路）-----------------------
   const [documentFile, setDocumentFile] = useState<File | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [missingName, setMissingName] = useState(false);
-  /** ✅ 2026-12-03: 登録はできたが、スキルシートの保存に失敗した（登録先の ID）。 */
-  const [createdWithoutSheet, setCreatedWithoutSheet] = useState<string | null>(null);
-  /** ✅ 2026-12-03: AI が値を入れた欄（手で直すと外す）。 */
-  const [aiFilled, setAiFilled] = useState<ReadonlySet<string>>(() => new Set());
-  const appliedSeq = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>('idle');
   const [uploadErrorCode, setUploadErrorCode] = useState<string | null>(null);
@@ -512,62 +474,11 @@ export function EngineerForm({
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty, messages.leaveConfirm]);
 
-  // ✅ 2026-12-03: 読み取り結果を空の欄だけに入れる（`seq` ごとに 1 回）。
-  useEffect(() => {
-    if (intake === null || intake.seq === appliedSeq.current) return;
-    appliedSeq.current = intake.seq;
-    const filled: string[] = [];
-    setValues((current) => {
-      const next: Record<string, unknown> = { ...current };
-      for (const [key, value] of Object.entries(intake.values)) {
-        if (value === undefined || value === '') continue;
-        const existing = (current as Record<string, unknown>)[key];
-        // 稼働状況は既定値（WORKING）があるので、既定のままなら入れてよい。
-        const empty = existing === undefined || existing === '' || (key === 'availability' && existing === 'WORKING');
-        if (!empty) continue;
-        next[key] = value;
-        filled.push(key);
-      }
-      const known = new Set(current.skills.map((skill) => skill.skillId));
-      const added = intake.skills.filter((skill) => !known.has(skill.skillId));
-      if (added.length > 0) {
-        next.skills = [...current.skills, ...added];
-        filled.push('skills');
-      }
-      return next as EngineerFormValues;
-    });
-    setAiFilled((current) => new Set([...current, ...filled]));
-    setDirty(true);
-    setPhase((current) => (current === 'saved' ? 'idle' : current));
-  }, [intake]);
-
-  useEffect(() => {
-    onStageChange?.(confirming ? 'confirm' : 'input');
-  }, [confirming, onStageChange]);
-
   function update(patch: Partial<EngineerFormValues>): void {
     setValues((current) => ({ ...current, ...patch }));
-    const touched = Object.keys(patch).map((key) => (key === 'newSkillLabels' ? 'skills' : key));
-    setAiFilled((current) => (touched.some((key) => current.has(key)) ? new Set([...current].filter((key) => !touched.includes(key))) : current));
     setDirty(true);
     // 保存済み表示は入力を再開した時点で消す（古い成功表示を残さない）。
     setPhase((current) => (current === 'saved' ? 'idle' : current));
-  }
-
-  // ✅ 2026-12-03: 読み取りに使ったファイルを、そのまま登録時のスキルシートにする（保存できる形式だけ）。
-  useEffect(() => {
-    if (pendingSkillSheet !== null && isSkillSheetType(pendingSkillSheet.type)) setDocumentFile(pendingSkillSheet);
-  }, [pendingSkillSheet]);
-
-  /** ✅ 2026-12-03: AI が入れた欄のラベルに付ける印。 */
-  function labelWithMark(text: string, field: string) {
-    if (!aiFilled.has(field)) return text;
-    return (
-      <span className="inline-flex items-center gap-2">
-        {text}
-        <Badge variant="brand" shape="outline" data-testid={`engineer-ai-filled-${field}`}>{t('engineers.intake.aiMark')}</Badge>
-      </span>
-    );
   }
 
   const filteredDictionary =
@@ -717,12 +628,6 @@ export function EngineerForm({
   }
 
   function pickDocument(file: File | null): void {
-    if (file !== null && mode === 'CREATE' && !isSkillSheetType(file.type)) {
-      setUploadErrorCode('UNSUPPORTED_MEDIA_TYPE');
-      setUploadPhase('error');
-      return;
-    }
-    if (file === null && documentInputRef.current !== null) documentInputRef.current.value = '';
     setDocumentFile(file);
     // 🔴 直前の結果表示を消す（古い「取り込みました」を次のファイルに引き継がない）。
     setUploadPhase('idle');
@@ -742,18 +647,6 @@ export function EngineerForm({
     const nextCareerErrors = validateCareers(values.careers, messages);
     setCareerErrors(nextCareerErrors);
     if (Object.keys(nextCareerErrors).length > 0) return;
-    // ✅ 2026-12-03: 新規登録は、いったん確認画面を挟む（氏名だけは必須なので先に止める）。
-    if (mode === 'CREATE' && confirmStep && !confirming) {
-      if (values.displayName.trim() === '') {
-        setMissingName(true);
-        document.querySelector<HTMLElement>('[data-testid="engineer-display-name"]')?.focus();
-        return;
-      }
-      setMissingName(false);
-      setConfirming(true);
-      window.scrollTo({ top: 0 });
-      return;
-    }
     setPhase('submitting');
 
     try {
@@ -777,19 +670,6 @@ export function EngineerForm({
       // 🔴 離脱確認を先に解除してから遷移する（保存できているのに確認を出さない）。
       setDirty(false);
       if (mode === 'CREATE') {
-        // ✅ 2026-12-03: 選んだスキルシートを、登録した人材の 1 版目として保存する（`S-008` と同じ経路）。
-        //    失敗しても登録は取り消さない（登録は済んでいる）。その場で伝えて、取り込み直す先を出す。
-        if (documentFile !== null) {
-          const uploaded = await uploadSkillSheet(
-            { engineerId: created.id, fileName: documentFile.name, contentType: documentFile.type, byteSize: documentFile.size, note: null, body: documentFile },
-            { fetch: globalThis.fetch.bind(globalThis) },
-          ).catch(() => ({ ok: false as const, code: null }));
-          if (!uploaded.ok) {
-            setCreatedWithoutSheet(created.id);
-            setPhase('idle');
-            return;
-          }
-        }
         // 🔴 T-05-02: 登録後は `S-006`（詳細）へ送る（docs/04 §S-007 関連画面「→ `S-006`」）。
         //    以前は編集画面へ送り返していたが、それは `S-006` が未実装だったための暫定である。
         //    詳細を開いた時点で `engineer.view` が記録される（`BR-27`）。
@@ -848,29 +728,21 @@ export function EngineerForm({
       data-mode={mode}
       className="flex flex-col gap-6"
     >
-      {createdWithoutSheet !== null ? (
-        <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning-border bg-warning-bg p-3 text-body text-fg" data-testid="engineer-created-sheet-failed">
-          <p className="m-0">{t('engineers.intake.sheetFailed')}</p>
-          <p className="m-0 flex flex-wrap gap-4">
-            <Link className={SECONDARY_LINK_CLASSES} href={`/engineers/${createdWithoutSheet}/skill-sheets`}>{t('engineers.intake.sheetRetry')}</Link>
-            <Link className={SECONDARY_LINK_CLASSES} href={`/engineers/${createdWithoutSheet}`}>{t('engineers.intake.openCreated')}</Link>
-          </p>
-        </div>
-      ) : null}
-      {confirming ? (
-        <EngineerConfirmView
-          values={values}
-          documentName={documentFile?.name ?? null}
-          canUseResidence={canUseResidence}
-          availabilityOptions={availabilityOptions}
-          remoteModeOptions={remoteModeOptions}
-          prefectureOptions={prefectureOptions}
-          messages={messages}
-          submitting={phase === 'submitting'}
-          onBack={() => { setConfirming(false); setPhase((current) => (current === 'error' ? 'idle' : current)); }}
-        />
-      ) : null}
-      {!confirming && intake !== null ? <IntakeReviewSummary values={values} intake={intake} aiFilled={aiFilled} /> : null}
+      {mode === 'CREATE' && canUseIntake ? <IntakeStart kind="ENGINEER" skillDictionary={skillDictionary} onApply={(draft, skills) => {
+        setValues((current) => {
+          const known = new Set(current.skills.map((entry) => entry.skillId));
+          return { ...current,
+            displayName: current.displayName || draft.name?.slice(0, 200) || '',
+            preferenceNote: current.preferenceNote || draft.summary || '',
+            availableFrom: current.availableFrom || draft.availableFrom || '',
+            // ✅ 2026-12-02: 単価は 1 つの値（取り込みがレンジなら上限を採る。一覧の表示と同じ）。
+            unitPrice: current.unitPrice || String(draft.priceMax ?? draft.priceMin ?? ''),
+            skills: [...current.skills, ...skills.filter((skill) => !known.has(skill.id)).map((skill) => ({ skillId: skill.id, name: skill.name, yearsOfExperience: '', level: '' }))],
+          };
+        });
+        setDirty(true); setPhase((current) => current === 'saved' ? 'idle' : current);
+      }} /> : null}
+      <span id="intake-manual-start" tabIndex={-1} />
       {phase === 'error' ? (
         <p role="alert" className="text-body text-danger" data-testid="engineer-form-error">
           {messages.saveError}
@@ -898,9 +770,8 @@ export function EngineerForm({
             - `2xl 〜` … 左(224) | 中央 | 右(320) → **中央 ≈ 672px 以上**（1920px で ≈ 1056px）
           🔴 どの幅でも「広げると中央が狭くなる」が起きない。
           🔴 段は Tailwind 既定のみ（独自ブレークポイントを作らない。`CLAUDE.md` §13.3）。 */}
-      <div className={cn('flex flex-col gap-6 2xl:flex-row', confirming ? 'hidden' : null)} aria-hidden={confirming || undefined}>
+      <div className="flex flex-col gap-6 2xl:flex-row">
         {/* ============ 左レール: 縦ステッパー + 登録のポイント ============ */}
-        {mode === 'CREATE' ? null : (
         <div className="flex w-full flex-col gap-4 2xl:w-56 2xl:shrink-0">
           <Card data-testid="engineer-form-steps-card">
             <CardHeader>
@@ -954,11 +825,10 @@ export function EngineerForm({
             </CardContent>
           </Card>
         </div>
-        )}
 
         {/* 🔴 中央と右だけを `xl` で並べる内側の器（上の 🔴）。`min-w-0` を落とすと、
             経歴の表の min-content が器を押し広げてページ全体が横スクロールする。 */}
-        <div className={cn('flex min-w-0 flex-1 flex-col gap-6', confirmStep ? null : 'xl:flex-row')}>
+        <div className="flex min-w-0 flex-1 flex-col gap-6 xl:flex-row">
         {/* ============ 中央: 書類 + 基本情報・スキル・経歴 ============ */}
         <div className="flex min-w-0 flex-1 flex-col gap-8">
       {/* --- 0. 書類の取り込み（2026-10-05。ワイヤーフレーム中央の ①）------------------
@@ -982,43 +852,8 @@ export function EngineerForm({
           {messages.uploadScanNotice}
         </p>
 
-        {mode === 'CREATE' ? (
-          // ✅ 2026-12-03: 新規では、選んだファイルを登録と同時に 1 版目として保存する（`S-008` と同じ経路）。
-          <div
-            data-testid="engineer-document-dropzone"
-            data-dragging={dragging ? 'true' : undefined}
-            onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={onDropDocument}
-            className={cn('rounded-md border border-dashed p-4', dragging ? 'border-brand bg-brand-bg' : 'border-border-strong bg-bg-subtle')}
-          >
-            <Field className="mb-2" label={messages.uploadFileLabel} description={t('engineers.intake.attachOnCreate')}>
-              <Input
-                ref={documentInputRef}
-                type="file"
-                name="document"
-                accept=".xlsx,.xls,.docx,.doc,.pdf,.png,.jpg,.jpeg"
-                onChange={(event) => pickDocument(event.target.files?.item(0) ?? null)}
-                disabled={phase === 'submitting'}
-                data-testid="engineer-document-file"
-              />
-            </Field>
-            {documentFile !== null ? (
-              <p className="m-0 flex flex-wrap items-center gap-3 text-body text-fg" data-testid="engineer-document-pending">
-                <span className="break-all">{t('engineers.intake.attachPending').replace('{name}', documentFile.name)}</span>
-                <Button type="button" size="sm" variant="secondary" onClick={() => pickDocument(null)} disabled={phase === 'submitting'}>
-                  {t('engineers.intake.attachRemove')}
-                </Button>
-              </p>
-            ) : null}
-            {uploadPhase === 'error' ? (
-              <p role="alert" className="m-0 mt-2 text-body text-danger" data-testid="engineer-document-error">{t('engineers.intake.attachUnsupported')}</p>
-            ) : null}
-            {pendingSkillSheet !== null && !isSkillSheetType(pendingSkillSheet.type) ? (
-              <p className="m-0 mt-2 text-body text-fg-muted">{t('engineers.intake.attachUnsupported')}</p>
-            ) : null}
-          </div>
-        ) : !canImport ? (
+        {!canImport ? (
+          // 🔴 導線を消すだけにせず「いつできるか」を書く（行き止まりにしない）。
           <p className="text-body text-fg-muted" data-testid="engineer-document-after-save">
             {messages.stepNoteDocumentsCreate}
           </p>
@@ -1124,7 +959,7 @@ export function EngineerForm({
       {/* --- 1. 基本 ------------------------------------------------------- */}
       <section data-testid="engineer-section-basic">
         <h2 className="mb-3 text-lg font-semibold text-fg">{messages.sectionBasic}</h2>
-        <Field className="mb-4" label={labelWithMark(messages.displayNameLabel, 'displayName')}>
+        <Field className="mb-4" label={messages.displayNameLabel}>
           <Input
             name="displayName"
             type="text"
@@ -1135,11 +970,8 @@ export function EngineerForm({
             data-testid="engineer-display-name"
           />
         </Field>
-        {missingName && values.displayName.trim() === '' ? (
-          <p role="alert" className="-mt-2 mb-4 text-body text-danger" data-testid="engineer-display-name-required">{t('engineers.intake.nameRequired')}</p>
-        ) : null}
         {/* ✅ 2026-12-02: イニシャル・性別（コピペ用サマリの【氏名】だけに使う。宮田の指示）。 */}
-        <Field className="mb-4" label={labelWithMark(t('engineers.initials.label'), 'initials')} description={t('engineers.initials.hint')}>
+        <Field className="mb-4" label={t('engineers.initials.label')} description={t('engineers.initials.hint')}>
           <Input
             name="initials"
             type="text"
@@ -1151,7 +983,7 @@ export function EngineerForm({
             data-testid="engineer-initials"
           />
         </Field>
-        <Field className="mb-4" label={labelWithMark(t('engineers.gender.label'), 'gender')}>
+        <Field className="mb-4" label={t('engineers.gender.label')}>
           <Select
             name="gender"
             value={values.gender ?? ''}
@@ -1176,7 +1008,7 @@ export function EngineerForm({
 
       {/* --- 2. スキル ----------------------------------------------------- */}
       <section data-testid="engineer-section-skills">
-        <h2 className="mb-3 text-lg font-semibold text-fg">{labelWithMark(messages.sectionSkills, 'skills')}</h2>
+        <h2 className="mb-3 text-lg font-semibold text-fg">{messages.sectionSkills}</h2>
         <div className="mb-3 flex flex-wrap items-end gap-2">
           <Field width="auto" label={messages.skillSearchLabel}>
             <Input
@@ -1536,12 +1368,12 @@ export function EngineerForm({
                （稼働 / 条件 / 連絡先）をそのまま右へ移しただけである（`name` も `data-testid` も不変）。
             🔴 幅は固定（`xl:w-80` = 320px）。可変にすると大画面で入力欄だけが伸び、ラベルと値の
                対応が目で追えなくなる（`docs/04` §7.1 のクラス C の根拠を、ここで守っている）。 */}
-        <div className={cn('flex w-full flex-col gap-8', confirmStep ? null : 'xl:w-80 xl:shrink-0')}>
+        <div className="flex w-full flex-col gap-8 xl:w-80 xl:shrink-0">
 
       {/* --- 4. 稼働 ------------------------------------------------------- */}
       <section data-testid="engineer-section-availability">
         <h2 className="mb-3 text-lg font-semibold text-fg">{messages.sectionAvailability}</h2>
-        <Field className="mb-4" label={labelWithMark(messages.availabilityLabel, 'availability')}>
+        <Field className="mb-4" label={messages.availabilityLabel}>
           <Select
             name="availability"
             value={values.availability}
@@ -1561,7 +1393,7 @@ export function EngineerForm({
             value={values.utilizationRate ?? ''} onChange={(event) => update({ utilizationRate: event.target.value })}
             disabled={phase === 'submitting'} data-testid="engineer-utilization-rate" />
         </Field>
-        <Field className="mb-4" label={labelWithMark(messages.availableFromLabel, 'availableFrom')}>
+        <Field className="mb-4" label={messages.availableFromLabel}>
           <Input
             name="availableFrom"
             type="date"
@@ -1576,7 +1408,7 @@ export function EngineerForm({
       {/* --- 5. 条件 ------------------------------------------------------- */}
       <section data-testid="engineer-section-conditions">
         <h2 className="mb-3 text-lg font-semibold text-fg">{messages.sectionConditions}</h2>
-        <Field className="mb-4" label={labelWithMark(messages.unitPriceLabel, 'unitPrice')}>
+        <Field className="mb-4" label={messages.unitPriceLabel}>
           <Input
             name="unitPrice"
             type="number"
@@ -1589,14 +1421,14 @@ export function EngineerForm({
           />
         </Field>
         {/* ✅ 2026-12-02: 所属区分（自社人材だけ。取引先の人材には出さない）。 */}
-        {canUseResidence ? <Field className="mb-4" label={labelWithMark(t('engineers.employmentType.label'), 'employmentType')}>
+        {canUseResidence ? <Field className="mb-4" label={t('engineers.employmentType.label')}>
           <Select name="employmentType" value={values.employmentType || 'PROPER'} onChange={(event) => update({ employmentType: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-employment-type">
             {/* 🔴 未設定を選ばせない（自社人材の所属区分は 2 値のどちらか。未指定はサーバが「自社プロパー」にする）。 */}
             <option value="PROPER">{t('engineers.employmentType.PROPER')}</option>
             <option value="FREELANCE">{t('engineers.employmentType.FREELANCE')}</option>
           </Select>
         </Field> : null}
-        {canUseResidence ? <Field className="mb-4" label={labelWithMark(t('engineers.searchPanel.residence'), 'residencePrefecture')}>
+        {canUseResidence ? <Field className="mb-4" label={t('engineers.searchPanel.residence')}>
           <Select name="residencePrefecture" value={values.residencePrefecture ?? ''} onChange={(event) => update({ residencePrefecture: event.target.value })} data-testid="engineer-residence-prefecture">
             <option value="">{messages.valueUnset}</option>
             {prefectureOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -1618,7 +1450,7 @@ export function EngineerForm({
             ))}
           </Select>
         </Field>
-        <Field className="mb-4" label={labelWithMark(t('engineers.workStyle.label'), 'remoteMode')}>
+        <Field className="mb-4" label={t('engineers.workStyle.label')}>
           <Select
             name="remoteMode"
             value={values.remoteMode}
@@ -1634,12 +1466,12 @@ export function EngineerForm({
             ))}
           </Select>
         </Field>
-        {values.remoteMode === 'PARTIAL_REMOTE' ? <Field className="mb-4" label={labelWithMark(t('engineers.officeDays.label'), 'officeDaysPerWeek')}>
+        {values.remoteMode === 'PARTIAL_REMOTE' ? <Field className="mb-4" label={t('engineers.officeDays.label')}>
           <Input name="officeDaysPerWeek" type="number" inputMode="numeric" min={1} max={5} step={1}
             value={values.officeDaysPerWeek ?? ''} onChange={(event) => update({ officeDaysPerWeek: event.target.value })}
             disabled={phase === 'submitting'} data-testid="engineer-office-days" />
         </Field> : null}
-        <Field className="mb-4" label={labelWithMark(messages.preferenceNoteLabel, 'preferenceNote')}>
+        <Field className="mb-4" label={messages.preferenceNoteLabel}>
           {/* ⚠️ `Textarea` は `field-sizing-content` を持つため、`rows` は**初期値ではなく
               下限の目安**として働き、入力量に応じて伸びる（`min-h-20` が下限）。
               意図した挙動であり、`rows` を落とすと未対応ブラウザでの高さが失われる。 */}
@@ -1653,7 +1485,7 @@ export function EngineerForm({
           />
         </Field>
         {/* ✅ 2026-12-02: 経歴サマリ（コピペ用サマリの最後に載る。宮田の指示）。 */}
-        <Field className="mb-4" label={labelWithMark(t('engineers.careerSummary.label'), 'careerSummary')} description={t('engineers.careerSummary.hint')}>
+        <Field className="mb-4" label={t('engineers.careerSummary.label')} description={t('engineers.careerSummary.hint')}>
           <Textarea
             name="careerSummary"
             rows={3}
@@ -1673,7 +1505,7 @@ export function EngineerForm({
           />
         ) : null}
         {/* ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。 */}
-        <Field className="mb-4" label={labelWithMark(t('engineers.publicMemo.label'), 'publicMemo')} description={t('engineers.publicMemo.hint')}>
+        <Field className="mb-4" label={t('engineers.publicMemo.label')} description={t('engineers.publicMemo.hint')}>
           <Textarea
             name="publicMemo"
             rows={3}
@@ -1698,7 +1530,7 @@ export function EngineerForm({
       {/* --- 6. 連絡先 ----------------------------------------------------- */}
       <section data-testid="engineer-section-contact">
         <h2 className="mb-3 text-lg font-semibold text-fg">{messages.sectionContact}</h2>
-        <Field className="mb-4" label={labelWithMark(messages.contactEmailLabel, 'contactEmail')}>
+        <Field className="mb-4" label={messages.contactEmailLabel}>
           <Input
             name="contactEmail"
             type="email"
@@ -1708,7 +1540,7 @@ export function EngineerForm({
             data-testid="engineer-contact-email"
           />
         </Field>
-        <Field className="mb-4" label={labelWithMark(messages.contactPhoneLabel, 'contactPhone')}>
+        <Field className="mb-4" label={messages.contactPhoneLabel}>
           <Input
             name="contactPhone"
             type="tel"
@@ -1758,13 +1590,9 @@ export function EngineerForm({
               🔴 「下書き保存」は作らない —— 下書きの状態も保存先も API に無く、作れば
                  新しい API になる（ワイヤーフレームとの差分は完了報告で申し送る）。 */}
           <div className="mt-4 flex flex-wrap items-center gap-4">
-            {confirmStep ? (
-              <Button type="submit" data-testid="engineer-to-confirm">{t('engineers.intake.toConfirm')}</Button>
-            ) : (
             <Button type="submit" disabled={phase === 'submitting'} data-testid="engineer-submit">
               {phase === 'submitting' ? messages.saving : messages.save}
             </Button>
-            )}
             <a className={SECONDARY_LINK_CLASSES} href={cancelHref} data-testid="engineer-cancel">
               {messages.cancel}
             </a>
@@ -1775,176 +1603,5 @@ export function EngineerForm({
         </div>
       </div>
     </form>
-  );
-}
-
-// ============================================================================
-// ✅ 2026-12-03: AI で自動入力の「要確認」と、登録前の確認画面
-// ============================================================================
-
-type ReviewItem = { readonly field: string; readonly label: string; readonly testId: string; readonly missing: boolean; readonly required?: boolean };
-
-/** 上に出す「要確認 N 件」。押すとその欄へ移る。 */
-function IntakeReviewSummary({ values, intake, aiFilled }: {
-  readonly values: EngineerFormValues;
-  readonly intake: EngineerIntakeApply;
-  readonly aiFilled: ReadonlySet<string>;
-}) {
-  const items: readonly ReviewItem[] = [
-    { field: 'displayName', label: t('engineers.intake.review.displayName'), testId: 'engineer-display-name', missing: values.displayName.trim() === '', required: true },
-    { field: 'initials', label: t('engineers.initials.label'), testId: 'engineer-initials', missing: (values.initials ?? '').trim() === '' },
-    { field: 'gender', label: t('engineers.gender.label'), testId: 'engineer-gender', missing: (values.gender ?? '') === '' },
-    { field: 'residencePrefecture', label: t('engineers.searchPanel.residence'), testId: 'engineer-residence-prefecture', missing: (values.residencePrefecture ?? '') === '' },
-    { field: 'availableFrom', label: t('engineers.intake.review.availableFrom'), testId: 'engineer-available-from', missing: values.availableFrom === '' },
-    { field: 'unitPrice', label: t('engineers.intake.review.unitPrice'), testId: 'engineer-unit-price', missing: values.unitPrice.trim() === '' },
-    { field: 'remoteMode', label: t('engineers.workStyle.label'), testId: 'engineer-remote-mode', missing: values.remoteMode === '' },
-    { field: 'skills', label: t('engineers.intake.review.skills'), testId: 'engineer-skill-select', missing: values.skills.length === 0 },
-  ];
-  const missing = items.filter((item) => item.missing);
-  const filledCount = aiFilled.size;
-  function focus(testId: string): void {
-    const element = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-    element?.scrollIntoView({ block: 'center' });
-    element?.focus();
-  }
-  return (
-    <section className="flex flex-col gap-2 rounded-md border border-border bg-bg p-4" data-testid="engineer-intake-review" aria-labelledby="engineer-intake-review-title">
-      <h2 id="engineer-intake-review-title" className="m-0 text-body font-semibold text-fg">
-        {missing.length === 0 ? t('engineers.intake.review.allFilled') : t('engineers.intake.review.title').replace('{count}', String(missing.length))}
-      </h2>
-      <p className="m-0 text-cell text-fg-muted">{t('engineers.intake.review.lead').replace('{count}', String(filledCount))}</p>
-      {missing.length === 0 ? null : (
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0" data-testid="engineer-intake-missing">
-          {missing.map((item) => (
-            <li key={item.field}>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => focus(item.testId)}
-                className={item.required ? 'border-danger-border text-danger' : undefined}
-                data-testid={`engineer-intake-missing-${item.field}`}
-              >
-                {item.required ? t('engineers.intake.review.required').replace('{label}', item.label) : item.label}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {intake.ageText !== null ? (
-        <p className="m-0 text-cell text-fg-muted" data-testid="engineer-intake-age">{t('engineers.intake.review.age').replace('{age}', intake.ageText)}</p>
-      ) : null}
-      {intake.skillCheckUnavailable ? (
-        <p className="m-0 text-cell text-fg-muted" data-testid="engineer-intake-skill-check">{t('engineers.intake.review.skillCheckUnavailable')}</p>
-      ) : null}
-    </section>
-  );
-}
-
-/** 登録前の確認画面（読み取り専用）。「登録する」で初めて保存する。 */
-function EngineerConfirmView({
-  values,
-  documentName,
-  canUseResidence,
-  availabilityOptions,
-  remoteModeOptions,
-  prefectureOptions,
-  messages,
-  submitting,
-  onBack,
-}: {
-  readonly values: EngineerFormValues;
-  readonly documentName: string | null;
-  readonly canUseResidence: boolean;
-  readonly availabilityOptions: readonly SelectOption[];
-  readonly remoteModeOptions: readonly SelectOption[];
-  readonly prefectureOptions: readonly SelectOption[];
-  readonly messages: EngineerFormMessages;
-  readonly submitting: boolean;
-  readonly onBack: () => void;
-}) {
-  const labelOf = (options: readonly SelectOption[], value: string | undefined): string =>
-    options.find((option) => option.value === value)?.label ?? '';
-  const workStyle = values.remoteMode === 'PARTIAL_REMOTE' && (values.officeDaysPerWeek ?? '') !== ''
-    ? `${labelOf(remoteModeOptions, values.remoteMode)}（${t('engineers.officeDays.label')}: ${values.officeDaysPerWeek ?? ''}）`
-    : labelOf(remoteModeOptions, values.remoteMode);
-  const careers = values.careers.filter((career) => !career.removed);
-  const groups: readonly { readonly title: string; readonly rows: readonly (readonly [string, string])[] }[] = [
-    {
-      title: messages.sectionBasic,
-      rows: [
-        [messages.displayNameLabel, values.displayName],
-        [t('engineers.initials.label'), values.initials ?? ''],
-        [t('engineers.gender.label'), values.gender ? t(ENGINEER_GENDER_MESSAGE_KEYS[values.gender as keyof typeof ENGINEER_GENDER_MESSAGE_KEYS]) : ''],
-        ...(canUseResidence
-          ? ([
-              [t('engineers.employmentType.label'), t(values.employmentType === 'FREELANCE' ? 'engineers.employmentType.FREELANCE' : 'engineers.employmentType.PROPER')],
-              [t('engineers.searchPanel.residence'), labelOf(prefectureOptions, values.residencePrefecture)],
-            ] as const)
-          : []),
-      ],
-    },
-    {
-      title: messages.sectionSkills,
-      rows: [
-        [messages.sectionSkills, values.skills.map((skill) => (skill.yearsOfExperience === '' ? skill.name : `${skill.name} ${skill.yearsOfExperience}${t('engineers.intake.yearsUnit')}`)).join('\n')],
-        [messages.sectionCareers, careers.map((career) => [career.periodFrom, career.ongoing ? '' : career.periodTo].filter(Boolean).join('〜') + (career.role ? ` ${career.role}` : '')).join('\n')],
-        [t('engineers.careerSummary.label'), values.careerSummary ?? ''],
-      ],
-    },
-    {
-      title: messages.sectionConditions,
-      rows: [
-        [messages.availabilityLabel, labelOf(availabilityOptions, values.availability)],
-        [messages.availableFromLabel, values.availableFrom],
-        [messages.unitPriceLabel, values.unitPrice === '' ? '' : `${Number(values.unitPrice).toLocaleString('ja-JP')}${t('engineers.intake.yenUnit')}`],
-        [t('engineers.workStyle.label'), workStyle],
-        [messages.prefectureLabel, labelOf(prefectureOptions, values.prefecture)],
-        [messages.preferenceNoteLabel, values.preferenceNote],
-        [t('engineers.publicMemo.label'), values.publicMemo ?? ''],
-        [t('engineers.internalMemo.label'), values.internalMemo ?? ''],
-      ],
-    },
-    {
-      title: messages.sectionContact,
-      rows: [
-        [messages.contactEmailLabel, values.contactEmail],
-        [messages.contactPhoneLabel, values.contactPhone],
-        [t('engineers.intake.file.label'), documentName ?? ''],
-      ],
-    },
-  ];
-  return (
-    <section className="flex flex-col gap-4" data-testid="engineer-confirm" aria-labelledby="engineer-confirm-title">
-      <div className="flex flex-col gap-1">
-        <h2 id="engineer-confirm-title" className="m-0 text-lg font-semibold text-fg">{t('engineers.intake.confirmTitle')}</h2>
-        <p className="m-0 text-body text-fg-muted">{t('engineers.intake.confirmLead')}</p>
-      </div>
-      {groups.map((group) => (
-        <Card key={group.title}>
-          <CardHeader>
-            <CardTitle>{group.title}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-2 text-body md:grid-cols-2">
-              {group.rows.map(([label, value]) => (
-                <div key={label} className="flex min-w-0 gap-3">
-                  <dt className="w-32 shrink-0 text-fg-muted">{label}</dt>
-                  <dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-fg">{value === '' ? messages.reviewNotEntered : value}</dd>
-                </div>
-              ))}
-            </dl>
-          </CardContent>
-        </Card>
-      ))}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <Button type="button" variant="secondary" onClick={onBack} disabled={submitting} data-testid="engineer-confirm-back">
-          {t('engineers.intake.confirmBack')}
-        </Button>
-        <Button type="submit" disabled={submitting} data-testid="engineer-submit">
-          {submitting ? messages.saving : t('engineers.intake.register')}
-        </Button>
-      </div>
-    </section>
   );
 }

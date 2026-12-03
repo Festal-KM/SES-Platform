@@ -60,18 +60,17 @@ export default async function NewEngineerPage() {
       <PageBody widthClass="full">
       {/* 🔴 T-05-09 / T-12-21: 「人材」は `S-005`（一覧）へのリンクである（戻り経路を文字だけにしない）。
           パンくずの表は `lib/shell/page-trail.ts`（保存・キャンセルの戻り先と同じ値）。 */}
-      <PageHeading trail={ENGINEER_NEW_TRAIL} title={t('engineers.new.title')} />
+      {/* ✅ 2026-12-03: ホストの登録画面は見出しと手順（ステッパー）を同じ行に置くため、見出しは画面側で描く。 */}
+      <PageHeading trail={ENGINEER_NEW_TRAIL} title={outcome.ctx.partnerCompanyId === null ? null : t('engineers.new.title')} />
       {/* ✅ 2026-12-03（宮田の指示）: ホストは「AI で自動入力 / 手動で入力」の登録画面。
           取引先の利用者は AI の取り込み（`POST /api/ai-intake` はホスト専用）を使えないので、従来のフォーム。 */}
       {outcome.ctx.partnerCompanyId === null ? (
         <EngineerRegistration
-          canUseResidence
           initial={EMPTY_ENGINEER_FORM_VALUES}
           skillDictionary={skillDictionary}
           availabilityOptions={availabilityOptions}
           remoteModeOptions={remoteModeOptions}
           prefectureOptions={prefectureOptions}
-          levelOptions={skillLevelOptions}
           cancelHref={ENGINEER_FORM_CANCEL_HREF}
           messages={engineerFormMessages(ownershipLabel(outcome.ctx.partnerCompanyId))}
         />

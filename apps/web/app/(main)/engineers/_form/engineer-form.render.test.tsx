@@ -14,7 +14,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { t } from '@ses/i18n';
 import {
   EngineerForm,
   type EngineerFormMessages,
@@ -451,14 +450,10 @@ describe('新規と編集で同じフォームを使う（片方だけ規律が�
 //   ③ 🔴 **新規では書類の取り込み枠を出さない**（既存の API は版をエンジニアに紐づけて採番する）。
 //   ④ 🔴 **ウイルス検査の状態を正しく出し、共有・ダウンロードの導線を置かない**（§3.4 / `F-011 AC-1`）。
 const EDIT_ENGINEER_ID = '01930000-0000-7000-8000-0000000000f1';
-/** ✅ 2026-12-03: 左レール（縦ステッパー・登録のポイント）は編集だけに出す（新規は人材の登録画面の帯が手順を示す）。 */
-function renderEdit(overrides: Partial<EngineerFormProps> = {}): string {
-  return render({ mode: 'EDIT', engineerId: EDIT_ENGINEER_ID, ...overrides });
-}
 
 describe('🔴 枠: 縦ステッパー 4 段（現在地が 1 つだけ分かる）', () => {
   it('4 段が順序どおりに並び、通し番号と注記が付く', () => {
-    const html = renderEdit();
+    const html = render();
     expect(html).toContain('data-testid="engineer-form-steps"');
     const order = ['documents', 'profile', 'conditions', 'review'].map((key) =>
       html.indexOf(`data-testid="engineer-form-step-${key}"`),
@@ -471,23 +466,23 @@ describe('🔴 枠: 縦ステッパー 4 段（現在地が 1 つだけ分かる
 
   it('🔴 `aria-current="step"` はちょうど 1 つである（2 つ出るとステッパーが飾りになる）', () => {
     for (const values of [EMPTY_VALUES, { ...EMPTY_VALUES, displayName: '架空 太郎' }]) {
-      const html = renderEdit({ initial: values });
+      const html = render({ initial: values });
       expect(html.match(/aria-current="step"/g) ?? []).toHaveLength(1);
     }
   });
 
   it('氏名が空なら基本情報が現在地、入っていれば確認が現在地である', () => {
-    const empty = renderEdit();
+    const empty = render();
     expect(empty).toMatch(/engineer-form-step-profile"[^>]*data-state="CURRENT"/);
     expect(empty).toMatch(/engineer-form-step-review"[^>]*data-state="TODO"/);
 
-    const named = renderEdit({ initial: { ...EMPTY_VALUES, displayName: '架空 太郎' } });
+    const named = render({ initial: { ...EMPTY_VALUES, displayName: '架空 太郎' } });
     expect(named).toMatch(/engineer-form-step-profile"[^>]*data-state="DONE"/);
     expect(named).toMatch(/engineer-form-step-review"[^>]*data-state="CURRENT"/);
   });
 
   it('🔴 任意の段（書類 / 諸条件）に「未入力」側の状態を出さない', () => {
-    const html = renderEdit();
+    const html = render();
     expect(html).toMatch(/engineer-form-step-documents"[^>]*data-state="OPTIONAL"/);
     expect(html).toMatch(/engineer-form-step-conditions"[^>]*data-state="OPTIONAL"/);
   });
@@ -504,7 +499,7 @@ describe('🔴 枠: 縦ステッパー 4 段（現在地が 1 つだけ分かる
   });
 
   it('「登録のポイント」が段落の配列として出る', () => {
-    const html = renderEdit();
+    const html = render();
     expect(html).toContain('data-testid="engineer-form-points"');
     for (const [index, line] of messages.points.entries()) {
       expect(html).toContain(`data-testid="engineer-form-point-${String(index)}"`);
@@ -514,15 +509,16 @@ describe('🔴 枠: 縦ステッパー 4 段（現在地が 1 つだけ分かる
 });
 
 describe('🔴 枠: 書類の取り込み（`S-008` と同じ経路。新しい API を作らない）', () => {
-  it('✅ 2026-12-03: 新規ではファイルを選んでおき、登録と同時に 1 版目として保存する（取り込みボタンは無い）', () => {
+  it('🔴 新規では取り込み枠を出さず、「登録した後に取り込めます」と書く（`disabled` で表さない）', () => {
     const html = render({ mode: 'CREATE', engineerId: null });
     expect(html).toContain('data-testid="engineer-section-documents"');
-    expect(html).toContain('data-testid="engineer-document-dropzone"');
-    expect(html).toContain('data-testid="engineer-document-file"');
-    expect(html).toContain(t('engineers.intake.attachOnCreate'));
-    // 🔴 登録前に単独で送る導線は無い（版は人材に紐づけて採番するため）。
+    expect(html).toContain('data-testid="engineer-document-after-save"');
+    expect(html).toContain(messages.stepNoteDocumentsCreate);
+    // 🔴 枠・入力欄・ボタンが 1 つも無い（押せない枠を置かない）。
+    expect(html).not.toContain('data-testid="engineer-document-dropzone"');
+    expect(html).not.toContain('data-testid="engineer-document-file"');
     expect(html).not.toContain('data-testid="engineer-document-submit"');
-    expect(html).not.toContain('data-testid="engineer-document-after-save"');
+    expect(html).not.toContain('type="file"');
   });
 
   it('編集ではドロップ枠とファイル選択の両方が出る（ドラッグできない環境を遮断しない）', () => {
@@ -671,7 +667,7 @@ describe('🔴 枠を変えても項目は 1 つも増えていない / 減っ�
  */
 describe('🔴 枠: 中央カラムの幅を守る段の組み方（入れ子を崩すと落ちる）', () => {
   it('左レールが横に並ぶのは `2xl` からで、`xl` では全幅に積む', () => {
-    const html = renderEdit();
+    const html = render();
     // ⚠️ 部分文字列で見ない（`2xl:w-56` は `xl:w-56` を含む）。語の境界で見る。
     const hasClass = (name: string): boolean =>
       new RegExp(`(?:^|["\\s])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:["\\s]|$)`).test(html);
@@ -692,7 +688,7 @@ describe('🔴 枠: 中央カラムの幅を守る段の組み方（入れ子を
   });
 
   it('DOM の順序は 左レール → 中央 → 右 である（保存が最後に来る）', () => {
-    const html = renderEdit();
+    const html = render();
     const steps = html.indexOf('data-testid="engineer-form-steps-card"');
     const basic = html.indexOf('data-testid="engineer-section-basic"');
     const conditions = html.indexOf('data-testid="engineer-section-conditions"');
