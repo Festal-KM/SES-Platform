@@ -135,6 +135,7 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'residencePrefecture',
         'nearestStation', // ✅ 2026-12-03: 最寄り駅（宮田の指示。通勤の判断に使う）
         'freeSkills', // ✅ 2026-12-03: 辞書に無いスキル（名前と経験年数。宮田の指示）
+        'careerSummaryAiRunId', // ✅ 2026-12-03: 項目ではなく「AIで生成」の実行記録の ID（出所の引き継ぎ用。人材の値として保存しない）
         'skills',
         'unitPriceMax',
         'unitPriceMin',

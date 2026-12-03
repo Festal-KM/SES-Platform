@@ -18,7 +18,7 @@ import {
   type RoleApprovalModeValue,
 } from '@ses/domain';
 import { writeAuditLog } from './audit.js';
-import type { AuthenticatedTenantCtx, SystemTenantCtx } from './context.js';
+import { requireHost, type AuthenticatedTenantCtx, type SystemTenantCtx } from './context.js';
 import { withTenant } from './with-tenant.js';
 
 type Db = Parameters<Parameters<typeof withTenant<void>>[1]>[0];
@@ -110,6 +110,69 @@ function unitPriceTerm(value: { toFixed(digits: number): string } | null): strin
 }
 
 /**
+ * ✅ 2026-12-03: 新規登録画面の「AIで生成」（`intake.career-summary`）で作った文を、登録した人材に結び付ける。
+ * 同じトランザクションの中で、`planCareerSummaryOnSave` の前に呼ぶ。
+ *
+ * - 記録は**本人のもの・完了済み・失効前**だけ（他人の記録 ID を渡されても何もしない）。
+ * - 入力のハッシュ（台帳と同じ規則）を `career_summary_ai_input_hash` に入れる —— 入力が生成時のままなら、
+ *   保存の契機の自動生成が同じ入力でもう一度 AI を呼ばない（件数を 2 度使わない）。
+ * - 経歴サマリが生成した文のままなら、出所（ロール・版・モデル・生成日時）と帰結 `ADOPTED` を残す（§12.3）。
+ *   利用者が直した文は人の文として扱い、出所は残さない。
+ */
+export async function linkIntakeCareerSummaryIn(
+  db: Pick<Db, 'intakeAiRun' | 'engineer'>,
+  input: { readonly engineerId: string; readonly requestedBy: string; readonly runId: string; readonly careerSummary: string; readonly now: Date },
+): Promise<'ADOPTED' | 'HASH_ONLY' | 'IGNORED'> {
+  const run = await db.intakeAiRun.findFirst({
+    where: { id: input.runId, requestedBy: input.requestedBy, status: 'COMPLETED', expiresAt: { gt: input.now } },
+    select: { input: true, output: true },
+  });
+  const runInput = run?.input as { inputHash?: unknown } | null | undefined;
+  const output = run?.output as { summary?: unknown; role?: unknown; promptVersion?: unknown; modelId?: unknown; generatedAt?: unknown } | null | undefined;
+  const inputHash = typeof runInput?.inputHash === 'string' && /^[0-9a-f]{64}$/.test(runInput.inputHash) ? runInput.inputHash : null;
+  if (inputHash === null || output === null || output === undefined || typeof output.summary !== 'string') return 'IGNORED';
+  const generatedAt = typeof output.generatedAt === 'string' ? new Date(output.generatedAt) : null;
+  const provenance = output.role === CAREER_SUMMARY_AI_ROLE && typeof output.promptVersion === 'string' && output.promptVersion !== ''
+    && typeof output.modelId === 'string' && output.modelId !== '' && generatedAt !== null && !Number.isNaN(generatedAt.getTime())
+    ? { promptVersion: output.promptVersion, modelId: output.modelId, generatedAt }
+    : null;
+  const adopted = provenance !== null && output.summary.trim() === input.careerSummary.trim();
+  await db.engineer.updateMany({
+    where: { id: input.engineerId, ownerPartnerCompanyId: null },
+    data: adopted
+      ? {
+        careerSummaryAiRole: CAREER_SUMMARY_AI_ROLE,
+        careerSummaryAiPromptVersion: provenance.promptVersion,
+        careerSummaryAiModel: provenance.modelId,
+        careerSummaryAiGeneratedAt: provenance.generatedAt,
+        careerSummaryAiInputHash: inputHash,
+        careerSummaryAiOutcome: 'ADOPTED',
+        careerSummaryAiOutcomeAt: input.now,
+      }
+      : { careerSummaryAiInputHash: inputHash },
+  });
+  return adopted ? 'ADOPTED' : 'HASH_ONLY';
+}
+
+/** テナントの案件のエンド企業名（distinct）と取引先名。🔴 件数の上限を置かない（伏せ漏れを作らない）。 */
+async function readCommerceNamesIn(db: Pick<Db, 'project' | 'partnerCompany'>): Promise<string[]> {
+  const [projects, partners] = await Promise.all([
+    db.project.findMany({ where: { endClientName: { not: null } }, select: { endClientName: true }, distinct: ['endClientName'] }),
+    db.partnerCompany.findMany({ select: { name: true } }),
+  ]);
+  return nonEmpty([...projects.map((p) => p.endClientName), ...partners.map((p) => p.name)]);
+}
+
+/**
+ * ✅ 2026-12-03（宮田の指示「登録画面で経歴からサマリを AI で生成」）: 登録前の入力を伏せるための企業名。
+ * 🔴 ホストの利用者だけ（取引先の利用者は他社名・エンド企業名を読めないので呼ばせない）。
+ */
+export async function readCareerSummaryCommerceNames(ctx: AuthenticatedTenantCtx): Promise<readonly string[]> {
+  requireHost(ctx);
+  return withTenant(ctx, (db) => readCommerceNamesIn(db));
+}
+
+/**
  * ジョブが読む状態。🔴 自社所属の人材だけ（見えない・取引先の人材は `null`）。
  * 氏名・生年月日・連絡先・所属・イニシャル・単価・企業名は**マスキングの既知値としてだけ**読む。
  */
@@ -130,14 +193,7 @@ export async function readCareerSummaryJobState(
     // 🔴 件数の上限を置かない（2026-12-02 レビュー指摘）。上限を置くと、それを超えたテナントでは超えた分の企業名が
     //    伏せられないまま LLM に届く（`CLAUDE.md` §3.2）。量はテナントの案件のエンド企業名（distinct）と取引先の数で
     //    決まり、1 回の生成で 1 度だけ読む。
-    const [projects, partners] = await Promise.all([
-      db.project.findMany({
-        where: { endClientName: { not: null } },
-        select: { endClientName: true },
-        distinct: ['endClientName'],
-      }),
-      db.partnerCompany.findMany({ select: { name: true } }),
-    ]);
+    const endClientNames = await readCommerceNamesIn(db);
     return {
       ...state,
       storedHash: row.careerSummaryAiInputHash,
@@ -148,7 +204,7 @@ export async function readCareerSummaryJobState(
         phones: nonEmpty([row.contactPhone]),
         affiliations: nonEmpty([row.affiliationLabel]),
         unitPrices: [...unitPriceTerm(row.unitPriceMin), ...unitPriceTerm(row.unitPriceMax)],
-        endClientNames: nonEmpty([...projects.map((p) => p.endClientName), ...partners.map((p) => p.name)]),
+        endClientNames,
       },
     };
   });

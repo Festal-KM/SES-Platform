@@ -840,6 +840,8 @@ export {
   careerSummaryInputHash,
   decideCareerSummaryDraft,
   readCareerSummaryApprovalMode,
+  readCareerSummaryCommerceNames,
+  linkIntakeCareerSummaryIn,
   readCareerSummaryInputIn,
   readCareerSummaryJobState,
   readCareerSummarySaveStateIn,

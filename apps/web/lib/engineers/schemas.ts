@@ -221,6 +221,8 @@ export const createEngineerBodySchema = z.object({
   newSkillLabels: engineerFields.newSkillLabels.default([]),
   // 🔴 0 行は正常（`F-008 AC-5`）。既定は `[]` であり、経歴が無いことを理由に登録を拒まない。
   careers: engineerFields.careers.default([]),
+  // ✅ 2026-12-03: 経歴サマリを「AIで生成」したときの実行記録（出所の引き継ぎと、同じ入力での再生成の抑止に使う）。
+  careerSummaryAiRunId: z.uuid().optional(),
 });
 
 export type CreateEngineerBody = z.infer<typeof createEngineerBodySchema>;

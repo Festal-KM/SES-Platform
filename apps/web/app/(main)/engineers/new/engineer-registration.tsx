@@ -160,6 +160,63 @@ async function confirmSkillsWithAi(skills: readonly string[]): Promise<readonly 
   }
 }
 
+type CareerSummaryGeneration = 'IDLE' | 'RUNNING' | 'DONE' | 'FAILED' | 'QUOTA' | 'COST_LIMIT' | 'NO_INPUT';
+
+/**
+ * ✅ 2026-12-03（宮田の指示）: 入力中の経歴とスキルから経歴サマリを AI で作る（`POST /api/ai-intake/career-summary`）。
+ * 🔴 送るのは経歴の行とスキル名・年数、伏せるための既知値（氏名・イニシャル・連絡先・単価）だけ。サーバが伏せてから AI に渡す。
+ */
+async function generateCareerSummaryWithAi(values: EngineerFormValues): Promise<{ readonly status: CareerSummaryGeneration; readonly summary?: string; readonly runId?: string }> {
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const careers = values.careers
+    .filter((career) => !career.removed && month.test(career.periodFrom))
+    .map((career) => ({
+      periodFrom: career.periodFrom,
+      periodTo: career.ongoing || !month.test(career.periodTo) ? null : career.periodTo,
+      role: career.role.slice(0, 200),
+      description: career.description.slice(0, 4000),
+      technologies: career.technologies.slice(0, 1000),
+    }));
+  const skills = [
+    ...values.skills.map((skill) => ({ name: skill.name, years: Number(skill.yearsOfExperience) || 0, free: false })),
+    ...(values.freeSkills ?? []).map((skill) => ({ name: skill.label, years: Number(skill.yearsOfExperience) || 0, free: true })),
+  ].map((skill) => ({ name: skill.name.slice(0, 80), years: Math.min(99, Math.max(0, skill.years)), free: skill.free }));
+  const present = (list: readonly (string | undefined)[]): string[] => list.map((value) => (value ?? '').trim()).filter((value) => value !== '');
+  try {
+    const response = await fetch('/api/ai-intake/career-summary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        careers: careers.slice(0, 50),
+        skills: skills.slice(0, 100),
+        known: {
+          fullNames: present([values.displayName, values.initials]),
+          birthDates: [],
+          emails: present([values.contactEmail]),
+          phones: present([values.contactPhone]),
+          affiliations: [],
+          unitPrices: present([values.unitPrice]),
+        },
+      }),
+    });
+    if (!response.ok) return { status: 'FAILED' };
+    const started = (await response.json()) as { status: 'PENDING' | 'NO_INPUT'; runId?: string };
+    if (started.status === 'NO_INPUT' || started.runId === undefined) return { status: 'NO_INPUT' };
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const poll = await fetch(`/api/ai-intake/career-summary?runId=${encodeURIComponent(started.runId)}`, { cache: 'no-store' });
+      if (!poll.ok) return { status: 'FAILED' };
+      const result = (await poll.json()) as { status: 'PENDING' | 'COMPLETED' | 'SKIPPED' | 'FAILED'; summary?: string; reason?: 'QUOTA' | 'COST_LIMIT' };
+      if (result.status === 'COMPLETED' && result.summary !== undefined) return { status: 'DONE', summary: result.summary, runId: started.runId };
+      if (result.status === 'SKIPPED') return { status: result.reason === 'QUOTA' ? 'QUOTA' : 'COST_LIMIT' };
+      if (result.status === 'FAILED') return { status: 'FAILED' };
+    }
+    return { status: 'FAILED' };
+  } catch {
+    return { status: 'FAILED' };
+  }
+}
+
 // ============================================================================
 // 小さな部品（画面の中だけ。🔴 本体の外で定義する —— 中で定義すると描くたびに別部品になり、入力中に欄が作り直される）
 // ============================================================================
@@ -392,6 +449,9 @@ export function EngineerRegistration({
   const [skillDraftName, setSkillDraftName] = useState('');
   const [skillDraftYears, setSkillDraftYears] = useState('');
   const [skillDuplicate, setSkillDuplicate] = useState(false);
+  const [summaryGeneration, setSummaryGeneration] = useState<CareerSummaryGeneration>('IDLE');
+  /** 最後に「AIで生成」した実行記録（登録時に渡し、出所を残す）。 */
+  const [summaryRunId, setSummaryRunId] = useState<string | null>(null);
   const fileSeq = useRef(0);
   const careerSeq = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -552,6 +612,13 @@ export function EngineerRegistration({
   function updateSkill(skillId: string, patch: Partial<EngineerFormSkill>): void {
     update({ skills: values.skills.map((skill) => (skill.skillId === skillId ? { ...skill, ...patch } : skill)) });
   }
+  async function generateSummary(): Promise<void> {
+    setSummaryGeneration('RUNNING');
+    const result = await generateCareerSummaryWithAi(values);
+    if (result.summary !== undefined) update({ careerSummary: result.summary });
+    if (result.runId !== undefined) setSummaryRunId(result.runId);
+    setSummaryGeneration(result.status);
+  }
   function addCareer(): void {
     careerSeq.current += 1;
     update({ careers: [...values.careers, { key: `new-${String(careerSeq.current)}`, id: null, periodFrom: '', periodTo: '', ongoing: false, role: '', description: '', technologies: '', removed: false }] });
@@ -591,7 +658,10 @@ export function EngineerRegistration({
         headers: { 'content-type': 'application/json' },
         // ✅ 2026-12-03（宮田の指示「勤務地・希望勤務地はいらない」）: 画面に勤務地を出さず、在住地を勤務地として送る
         //    （候補検索の「通勤できる」条件と匿名候補の勤務地は `prefecture` を使うため、空にしない）。
-        body: JSON.stringify(toRequestBody({ ...values, prefecture: values.residencePrefecture ?? '' }, true)),
+        body: JSON.stringify({
+          ...toRequestBody({ ...values, prefecture: values.residencePrefecture ?? '' }, true),
+          ...(summaryRunId === null ? {} : { careerSummaryAiRunId: summaryRunId }),
+        }),
       });
       if (!response.ok) { setSaveError(true); return; }
       const created = (await response.json()) as { readonly id: string };
@@ -1033,8 +1103,31 @@ export function EngineerRegistration({
             </Button>
           </div>
           <Item review={review} field="careerSummary" label={t('engineers.careerSummary.label')} help={t('engineers.careerSummary.hint')}>
-            <Textarea rows={3} value={values.careerSummary ?? ''} placeholder={t('engineers.intake.placeholder.careerSummary')} onChange={(event) => update({ careerSummary: event.target.value })} disabled={locked} data-testid="engineer-career-summary" />
+            <Textarea rows={3} value={values.careerSummary ?? ''} placeholder={t('engineers.intake.placeholder.careerSummary')} onChange={(event) => update({ careerSummary: event.target.value })} disabled={locked || summaryGeneration === 'RUNNING'} data-testid="engineer-career-summary" />
           </Item>
+          {/* ✅ 2026-12-03（宮田の指示）: 入力した経歴から経歴サマリを AI で作る（欄の内容を置き換える。登録するまで保存しない）。 */}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => { void generateSummary(); }}
+              disabled={locked || (careers.length === 0 && skillCount === 0)}
+              loading={summaryGeneration === 'RUNNING'}
+              loadingLabel={t('engineers.intake.summaryAi.running')}
+              data-testid="engineer-career-summary-ai"
+            >
+              <Icon name="sparkles" size="sm" />
+              {t('engineers.intake.summaryAi.button')}
+            </Button>
+            {summaryGeneration === 'IDLE' || summaryGeneration === 'RUNNING' ? (
+              <span className="text-xs text-fg-muted">{t('engineers.intake.summaryAi.hint')}</span>
+            ) : (
+              <span role="status" className={cn('text-xs', summaryGeneration === 'DONE' ? 'text-fg-muted' : 'text-danger')} data-testid="engineer-career-summary-ai-status">
+                {t(`engineers.intake.summaryAi.${summaryGeneration}`)}
+              </span>
+            )}
+          </div>
         </div>
       </details>
 

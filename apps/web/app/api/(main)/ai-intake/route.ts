@@ -29,7 +29,8 @@ export const GET = withApiRoute({
 }, async ({ ctx, query }) => {
   requireHost(ctx);
   const run = await readIntakeAiRun(ctx, { id: query.runId, now: new Date() });
-  if (!run) throw new NotFoundError();
+  // ✅ 2026-12-03: 経歴サマリの実行記録（`/api/ai-intake/career-summary`）はここでは読ませない（入力の形で見分ける）。
+  if (!run || !outputSchema.safeParse(run.input).success) throw new NotFoundError();
   if (run.status === 'FAILED') return Response.json({ status: 'FAILED' });
   if (run.status !== 'COMPLETED') return Response.json({ status: 'PENDING' });
   const original = outputSchema.parse(run.input).skills;

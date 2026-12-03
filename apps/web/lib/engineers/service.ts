@@ -18,6 +18,7 @@
 import { readFreeSkills, type EngineerFreeSkill } from './free-skills';
 import {
   CAREER_SUMMARY_DRAFT_VIEW_SELECT,
+  linkIntakeCareerSummaryIn,
   toCareerSummaryDraftView,
   withTenant,
   writeAuditLog,
@@ -371,6 +372,16 @@ export async function createEngineer(
     // 🔴 T-09-12: 経歴は同じトランザクションで書き、行ごとの `engineer_career.create` を残す。
     //    0 行なら何も書かず `[]` を返す（0 行は正常。`F-008 AC-5`）。
     const careers = await replaceEngineerCareers(db, ctx, created.id, input.careers, meta);
+    // ✅ 2026-12-03: 登録画面の「AIで生成」の文を結び付ける（出所を残し、同じ入力の自動生成をもう一度走らせない）。
+    if (input.careerSummaryAiRunId !== undefined && ctx.partnerCompanyId === null) {
+      await linkIntakeCareerSummaryIn(db, {
+        engineerId: created.id,
+        requestedBy: ctx.userId,
+        runId: input.careerSummaryAiRunId,
+        careerSummary: input.careerSummary ?? '',
+        now: new Date(),
+      });
+    }
     const careerSummaryPlan = await planCareerSummaryOnSave(db, ctx, created.id);
 
     return { saved: { id: created.id, careers }, careerSummaryPlan };

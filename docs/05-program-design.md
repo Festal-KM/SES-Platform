@@ -4704,6 +4704,16 @@ packages/domain/src/gate/types.ts       ゲートの値集合と `GateFinding`�
 | 保持・返却 | 保持期間・`PURGED` の削除対象に `nearest_station` と `free_skills`（`EMPTY_JSON_ARRAY`）を加えた（§9.7）。返却では `engineers.csv` に `nearest_station` 列、辞書外スキルは `engineer_skills.csv` の `source = FREE` の行 |
 | ⚠️ 未対応 | 管理者が新語候補を辞書に採用しても、`free_skills` の要素は `engineer_skills` へ移らない（検索・マッチングに使われるのは移す処理ができてから） |
 
+**✅ 2026-12-03（宮田の指示）: 新規登録画面の経歴サマリ「AIで生成」（登録前の入力から作る）**
+
+| 項目 | 内容 |
+|---|---|
+| 経路 | `POST /api/ai-intake/career-summary`（ホストの `OWNER` / `ADMIN` / `SALES`。閲覧専用・実行不可のテナントは不可）→ 本人の一時的な実行記録 `intake_ai_runs`（`kind = 'ENGINEER'`。3 時間で失効〔登録時の照合のため〕。既存の表・RLS をそのまま使う）→ ジョブ `intake.career-summary`（新設の内部キュー。`attempts: 1`。payload はテナントと実行記録の ID だけ）→ `GET /api/ai-intake/career-summary?runId=` で画面がポーリング |
+| 🔴 AI に渡すもの | 経歴の行（期間・役割・業務内容・技術）とスキル名・年数だけ（`buildCareerSummaryInput` の型。§7.14 と同じ）。**web が `mask()` を通してから**実行記録に置く —— 既知値は画面の入力中の氏名・イニシャル・連絡先・単価と、テナントの案件のエンド企業名・取引先名（`readCareerSummaryCommerceNames`）。原文と既知値は保存しない。worker でももう一度 `mask()`（既知値なしのパターン検出）を通す |
+| ロール・上限 | `proposal-drafter`（§7.14 と同じ版・同じモック台本。`development` の実 Claude opt-in は足さない）。月の件数の枠 `AI_UNIT_PROPOSAL_DRAFT` が尽きていれば呼ばず、日次の原価上限なら止め、理由（`QUOTA` / `COST_LIMIT`）を返して画面が文で出す。`AiUsage` は `targetType = 'INTAKE'` |
+| 結果 | 画面の経歴サマリの欄を置き換えるだけ（**台帳には書かない**。利用者が登録したときに初めて保存される）。実行記録の出力には文と**出所**（ロール・プロンプト版・モデル・生成日時。§12.3）を残す。登録（#16 `POST`）は `careerSummaryAiRunId` を受け、`linkIntakeCareerSummaryIn` が**本人の・完了済みの・失効前の**記録だけを照合する: 入力のハッシュ（台帳と同じ規則。辞書のスキルだけ）を `career_summary_ai_input_hash` に入れ、保存の契機の自動生成（§7.14）が同じ入力でもう一度 AI を呼ばない（件数を 2 度使わない）。経歴サマリが生成した文のままなら出所と帰結 `ADOPTED` も残す（利用者が直した文は人の文として出所を残さない）。下書き・採用の段を持たないのは、利用者がボタンを押した直後に欄で読んで直す前提だから（保存済みの人材の §7.14 は保存の契機で自動生成するので下書きの段を持つ） |
+| 検証 | ユニット `apps/worker/src/jobs/intake-career-summary.test.ts`（伏せた後だけ送る・件数の枠・原価上限・形の違う入力の拒否・出所）/ `apps/web/lib/ai-intake/career-summary-run.test.ts`（web の伏せ処理: 氏名・イニシャル・連絡先・所属・単価・エンド企業名・取引先名が残らない、経歴とスキル以外の欄が入らない）/ `packages/db/src/engineer-career-summary-link.test.ts`（登録時の結び付け） |
+
 ⚠️ **未確定（人間の確認）**: ①件数の枠が尽きたら止める（§7.6 の超過従量より厳しい）②`proposal-drafter` の v1 を経歴サマリに使った（§7.1 の提案メールの下書きは別 spec・別版で足す）③取引先の人材を生成の対象外にした ④返却データに下書きを含めない。
 
 ## 8. 外部連携層（コネクタ）の設計（`CLAUDE.md` §3.4）
