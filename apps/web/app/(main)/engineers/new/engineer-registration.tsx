@@ -109,6 +109,9 @@ function categoryLabel(category: string): string {
 }
 
 /** スキル名の比較用（全角・半角と大文字・小文字の違いを無視する）。 */
+/** カテゴリの選択肢「その他（自由入力）」の値。辞書のカテゴリと重ならない。 */
+const FREE_SKILL_CATEGORY = '__FREE__';
+
 function skillKey(name: string): string {
   return name.normalize('NFKC').trim().toLowerCase();
 }
@@ -277,15 +280,15 @@ function Item({ review, field, label, help, className, children }: {
 /** 稼働状況の印（`StatusBadge` の `engineer` の状態名）。 */
 type EngineerBadgeState = ComponentProps<typeof StatusBadge<'engineer'>>['state'];
 
-type SectionKey = 'basic' | 'conditions' | 'skills' | 'careers' | 'memo' | 'contact' | 'documents';
 
 /** 確認画面のセクション。🔴 任意項目だけで全部空なら畳んで「未入力」（開けば全項目を確かめられる。項目は消さない）。 */
-function ConfirmSection({ title, icon, count, empty, onEdit, testKey, className, children }: {
+function ConfirmSection({ title, titleNote, icon, count, empty, testKey, className, children }: {
   readonly title: string;
   readonly icon: IconName;
   readonly count?: number;
   readonly empty?: boolean;
-  readonly onEdit: () => void;
+  /** タイトルの右の注記（「※非公開」など）。 */
+  readonly titleNote?: string;
   /** testid は `engineer-confirm-{testKey}`。 */
   readonly testKey: string;
   readonly className?: string;
@@ -296,20 +299,11 @@ function ConfirmSection({ title, icon, count, empty, onEdit, testKey, className,
       <h3 className="m-0 flex min-w-0 items-center gap-2 text-body font-semibold text-fg">
         <Icon name={icon} size="sm" className="text-fg-muted" />
         {title}
+        {titleNote === undefined ? null : <span className="text-cell font-normal text-warning">{titleNote}</span>}
         {count === undefined || empty ? null : <span className="text-cell text-fg-muted tabular-nums">{count}</span>}
         {empty ? <span className="text-cell font-normal text-fg-placeholder">{t('engineers.intake.confirm.empty')}</span> : null}
         {empty ? <Icon name="chevron-down" size="sm" className="text-fg-muted group-open:rotate-180" /> : null}
       </h3>
-      <button
-        type="button"
-        onClick={(event) => { event.preventDefault(); onEdit(); }}
-        aria-label={t('engineers.intake.confirm.editAria').replace('{section}', title)}
-        className={cn(SECONDARY_LINK_CLASSES, 'inline-flex shrink-0 items-center gap-1 text-cell')}
-        data-testid={`engineer-confirm-${testKey}-edit`}
-      >
-        <Icon name="pencil" size="sm" />
-        {t('engineers.intake.confirm.edit')}
-      </button>
     </div>
   );
   if (empty) {
@@ -393,25 +387,13 @@ export function EngineerRegistration({
   const [missingName, setMissingName] = useState(false);
   const [careerErrors, setCareerErrors] = useState<Readonly<Record<string, CareerRowErrors>>>({});
   const [createdWithoutSheet, setCreatedWithoutSheet] = useState<string | null>(null);
+  const [skillCategory, setSkillCategory] = useState('');
+  const [skillDraftId, setSkillDraftId] = useState('');
   const [skillDraftName, setSkillDraftName] = useState('');
   const [skillDraftYears, setSkillDraftYears] = useState('');
   const [skillDuplicate, setSkillDuplicate] = useState(false);
   const fileSeq = useRef(0);
   const careerSeq = useRef(0);
-  const [editTarget, setEditTarget] = useState<SectionKey | null>(null);
-
-  // 確認画面の「修正」: 入力画面に戻り、そのセクションへ移る（入力値・添付はそのまま）。
-  useEffect(() => {
-    if (stage !== 'input' || editTarget === null) return;
-    const selector = editTarget === 'documents' && mode === 'AI' ? '[data-testid="intake-start"]' : `[data-testid="engineer-section-${editTarget}"]`;
-    const target = document.querySelector<HTMLElement>(selector);
-    setEditTarget(null);
-    if (target === null) return;
-    if (target instanceof HTMLDetailsElement) target.open = true;
-    // 上部の固定バー（環境表示・ヘッダ）の高さだけ余らせる。
-    window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - 120) });
-    target.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus({ preventScroll: true });
-  }, [stage, editTarget, mode]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // 未保存の離脱確認（既存の登録フォームと同じ）。
@@ -536,27 +518,33 @@ export function EngineerRegistration({
   // ---------------------------------------------------------------- スキル・経歴
   const categoryOf = useMemo(() => new Map(skillDictionary.map((entry) => [entry.id, entry.category])), [skillDictionary]);
   const dictionaryByKey = useMemo(() => new Map(skillDictionary.map((entry) => [skillKey(entry.name), entry])), [skillDictionary]);
+  const categories = useMemo(() => [...new Set(skillDictionary.map((entry) => entry.category))], [skillDictionary]);
+  const skillChoices = skillDictionary.filter((entry) => (skillCategory === '' || entry.category === skillCategory) && !values.skills.some((skill) => skill.skillId === entry.id));
   const freeSkills = values.freeSkills ?? [];
   const skillCount = values.skills.length + freeSkills.length;
 
   /**
-   * ✅ 2026-12-03（宮田の指示「フリーテキストでも入力できるように」）: スキル名は自由に打てる。
-   * 辞書の名前と一致すれば辞書のスキル（経験年数つき）、一致しなければ「辞書外」の表記として登録する
-   * （サーバは辞書に足さず新語候補として起票する。`F-010 AC-2`）。
+   * ✅ 2026-12-03（宮田の指示）: カテゴリ → スキルの順に辞書から選ぶ。辞書に無い名前は、カテゴリで
+   * 「その他」を選ぶと自由に入力でき、「辞書外」として名前と経験年数ごと保存する（`engineers.free_skills`）。
+   * 自由入力の名前が辞書の名前と一致したときは辞書のスキルとして足す。
    */
   function addSkill(): void {
+    const years = skillDraftYears.trim() === '' ? '0' : skillDraftYears.trim();
+    const entry = skillCategory === FREE_SKILL_CATEGORY
+      ? dictionaryByKey.get(skillKey(skillDraftName.trim()))
+      : skillDictionary.find((item) => item.id === skillDraftId);
     const name = skillDraftName.trim();
-    if (name === '') return;
-    const entry = dictionaryByKey.get(skillKey(name));
+    if (entry === undefined && (skillCategory !== FREE_SKILL_CATEGORY || name === '')) return;
     const duplicate = entry !== undefined
       ? values.skills.some((skill) => skill.skillId === entry.id)
       : freeSkills.some((skill) => skillKey(skill.label) === skillKey(name));
     if (duplicate) { setSkillDuplicate(true); return; }
     if (entry !== undefined) {
-      update({ skills: [...values.skills, { skillId: entry.id, name: entry.name, yearsOfExperience: skillDraftYears.trim() === '' ? '0' : skillDraftYears.trim(), level: '' }] });
+      update({ skills: [...values.skills, { skillId: entry.id, name: entry.name, yearsOfExperience: years, level: '' }] });
     } else {
-      update({ freeSkills: [...freeSkills, { label: name, yearsOfExperience: skillDraftYears.trim() === '' ? '0' : skillDraftYears.trim() }] });
+      update({ freeSkills: [...freeSkills, { label: name, yearsOfExperience: years }] });
     }
+    setSkillDraftId('');
     setSkillDraftName('');
     setSkillDraftYears('');
     setSkillDuplicate(false);
@@ -867,23 +855,35 @@ export function EngineerRegistration({
           title={`${messages.sectionSkills}（${String(skillCount)}${messages.reviewUnit}）`}
           aside={aiFilled.has('skills') ? <span className="inline-flex items-center gap-1 text-xs text-brand"><Icon name="sparkles" size="sm" />{t('engineers.intake.aiFilledTip')}</span> : null}
         />
-        {/* 入力（上）→ 一覧（下）。スキル名は自由入力（辞書の名前は候補として出る）。 */}
+        {/* 入力（上）→ 一覧（下）。カテゴリ → スキルの順に選ぶ（「その他」は自由入力）。 */}
         <div className="flex flex-wrap items-end gap-2">
-          <Field as="div" width="auto" className="min-w-64 flex-1" label={t('engineers.intake.skillInput')}>
-            <Input
-              list="engineer-skill-suggestions"
-              value={skillDraftName}
-              maxLength={80}
-              placeholder={t('engineers.intake.skillInputPlaceholder')}
-              onChange={(event) => { setSkillDraftName(event.target.value); setSkillDuplicate(false); }}
-              onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); addSkill(); } }}
-              disabled={locked}
-              data-testid="engineer-skill-name"
-            />
+          <Field as="div" width="auto" label={t('engineers.intake.skillCategory')}>
+            <Select value={skillCategory} onChange={(event) => { setSkillCategory(event.target.value); setSkillDraftId(''); setSkillDraftName(''); setSkillDuplicate(false); }} disabled={locked} data-testid="engineer-skill-category">
+              <option value="">{t('engineers.intake.allCategories')}</option>
+              {categories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}
+              <option value={FREE_SKILL_CATEGORY}>{t('engineers.intake.skillFreeOption')}</option>
+            </Select>
           </Field>
-          <datalist id="engineer-skill-suggestions">
-            {skillDictionary.filter((entry) => !values.skills.some((skill) => skill.skillId === entry.id)).map((entry) => <option key={entry.id} value={entry.name} />)}
-          </datalist>
+          {skillCategory === FREE_SKILL_CATEGORY ? (
+            <Field as="div" width="auto" className="min-w-64 flex-1" label={messages.skillColumnSkill}>
+              <Input
+                value={skillDraftName}
+                maxLength={80}
+                placeholder={t('engineers.intake.skillInputPlaceholder')}
+                onChange={(event) => { setSkillDraftName(event.target.value); setSkillDuplicate(false); }}
+                onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); addSkill(); } }}
+                disabled={locked}
+                data-testid="engineer-skill-name"
+              />
+            </Field>
+          ) : (
+            <Field as="div" width="auto" className="min-w-64 flex-1" label={messages.skillColumnSkill}>
+              <Select value={skillDraftId} onChange={(event) => { setSkillDraftId(event.target.value); setSkillDuplicate(false); }} disabled={locked} data-testid="engineer-skill-select">
+                <option value="">{messages.valueUnset}</option>
+                {skillChoices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </Select>
+            </Field>
+          )}
           <Field as="div" width="auto" label={messages.skillColumnYears}>
             <WithUnit unit={t('engineers.intake.yearsUnit')}>
               <Input
@@ -900,16 +900,14 @@ export function EngineerRegistration({
               />
             </WithUnit>
           </Field>
-          <Button type="button" variant="secondary" onClick={addSkill} disabled={locked || skillDraftName.trim() === ''} data-testid="engineer-skill-add">
+          <Button type="button" variant="secondary" onClick={addSkill} disabled={locked || (skillCategory === FREE_SKILL_CATEGORY ? skillDraftName.trim() === '' : skillDraftId === '')} data-testid="engineer-skill-add">
             <Icon name="plus" size="sm" />
             {messages.skillAdd}
           </Button>
         </div>
         {skillDuplicate ? <p role="alert" className="m-0 mt-1 text-xs text-danger">{t('engineers.intake.skillDuplicate')}</p> : null}
-        {skillCount === 0 ? (
-          <p className="m-0 mt-3 text-cell text-fg-muted" data-testid="engineer-skill-empty">{messages.skillEmpty}</p>
-        ) : (
-          <Table data-testid="engineer-skill-table" className="mt-3">
+        <div className="mt-4">
+          <Table data-testid="engineer-skill-table">
             <TableHeader>
               <TableRow>
                 <TableHead>{t('engineers.intake.skillCategory')}</TableHead>
@@ -980,7 +978,7 @@ export function EngineerRegistration({
               ))}
             </TableBody>
           </Table>
-        )}
+        </div>
       </section>
 
       {/* 経歴 */}
@@ -1083,7 +1081,6 @@ export function EngineerRegistration({
 
   // ---------------------------------------------------------------- 確認画面
   const labelOf = (options: readonly SelectOption[], value: string | undefined): string => options.find((option) => option.value === value)?.label ?? '';
-  const editSection = (section: SectionKey): void => { setEditTarget(section); setStage('input'); };
   const employmentLabel = t(values.employmentType === 'FREELANCE' ? 'engineers.employmentType.FREELANCE' : 'engineers.employmentType.PROPER');
   const genderLabel = values.gender ? t(ENGINEER_GENDER_MESSAGE_KEYS[values.gender as keyof typeof ENGINEER_GENDER_MESSAGE_KEYS]) : '';
   const residenceLabel = labelOf(prefectureOptions, values.residencePrefecture);
@@ -1121,16 +1118,6 @@ export function EngineerRegistration({
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => editSection('basic')}
-            aria-label={t('engineers.intake.confirm.editAria').replace('{section}', t('engineers.intake.section.basic'))}
-            className={cn(SECONDARY_LINK_CLASSES, 'inline-flex shrink-0 items-center gap-1 text-cell 2xl:hidden')}
-            data-testid="engineer-confirm-summary-edit"
-          >
-            <Icon name="pencil" size="sm" />
-            {t('engineers.intake.confirm.edit')}
-          </button>
         </div>
         <dl className="m-0 grid min-w-0 flex-1 grid-cols-2 gap-x-6 gap-y-3 rounded-md bg-bg-subtle px-4 py-3 lg:grid-cols-4" data-testid="engineer-confirm-metrics">
           <Metric label={t('engineers.intake.unitPriceMonthly')} value={yenToMan(values.unitPrice)} unit={t('engineers.intake.manYen')} testKey="price" />
@@ -1138,21 +1125,11 @@ export function EngineerRegistration({
           <Metric label={t('engineers.intake.utilization')} value={values.utilizationRate ?? ''} unit="%" testKey="utilization" />
           <Metric label={t('engineers.workStyle.label')} value={workStyleLabel} testKey="workstyle" />
         </dl>
-        <button
-          type="button"
-          onClick={() => editSection('basic')}
-          aria-label={t('engineers.intake.confirm.editAria').replace('{section}', t('engineers.intake.section.basic'))}
-          className={cn(SECONDARY_LINK_CLASSES, 'hidden shrink-0 items-center gap-1 self-start text-cell 2xl:inline-flex')}
-          data-testid="engineer-confirm-summary-edit-wide"
-        >
-          <Icon name="pencil" size="sm" />
-          {t('engineers.intake.confirm.edit')}
-        </button>
       </Card>
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         {/* スキル */}
-        <ConfirmSection title={messages.sectionSkills} icon="list-checks" count={skillCount} empty={skillCount === 0} onEdit={() => editSection('skills')} testKey="skills">
+        <ConfirmSection title={messages.sectionSkills} icon="list-checks" count={skillCount} empty={skillCount === 0} testKey="skills">
           {skillCount === 0 ? <p className="m-0 text-cell text-fg-placeholder">—</p> : (
             <Table data-testid="engineer-confirm-skill-table">
               <TableHeader>
@@ -1183,7 +1160,7 @@ export function EngineerRegistration({
         </ConfirmSection>
 
         {/* 営業条件 */}
-        <ConfirmSection title={t('engineers.intake.confirm.sales')} icon="briefcase" onEdit={() => editSection('conditions')} testKey="sales">
+        <ConfirmSection title={t('engineers.intake.confirm.sales')} icon="briefcase" testKey="sales">
           <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3">
             <Value label={messages.availabilityLabel} value={availabilityLabel} />
             <Value label={t('engineers.employmentType.label')} value={employmentLabel} />
@@ -1195,7 +1172,7 @@ export function EngineerRegistration({
       </div>
 
       {/* 経歴情報（全幅） */}
-      <ConfirmSection title={t('engineers.intake.confirm.careers')} icon="scroll-text" count={careers.length} empty={careersEmpty} onEdit={() => editSection('careers')} testKey="careers">
+      <ConfirmSection title={t('engineers.intake.confirm.careers')} icon="scroll-text" count={careers.length} empty={careersEmpty} testKey="careers">
         {careers.length === 0 ? <p className="m-0 text-cell text-fg-placeholder" data-testid="engineer-confirm-career-empty">{messages.careerEmpty}</p> : (
           <ol className="m-0 flex list-none flex-col divide-y divide-border p-0">
             {careers.map((career) => (
@@ -1219,7 +1196,7 @@ export function EngineerRegistration({
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         {/* 添付書類 */}
-        <ConfirmSection title={t('engineers.intake.confirm.documents')} icon="file-text" count={files.length} empty={files.length === 0} onEdit={() => editSection('documents')} testKey="documents">
+        <ConfirmSection title={t('engineers.intake.confirm.documents')} icon="file-text" count={files.length} empty={files.length === 0} testKey="documents">
           {files.length === 0 ? <p className="m-0 text-cell text-fg-placeholder">—</p> : (
             <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">
               {files.map((entry) => (
@@ -1240,14 +1217,14 @@ export function EngineerRegistration({
         </ConfirmSection>
 
         {/* 公開メモ・内部メモ */}
-        <ConfirmSection title={t('engineers.intake.confirm.memos')} icon="file-text" empty={memoEmpty} onEdit={() => editSection('memo')} testKey="memos">
+        <ConfirmSection title={t('engineers.intake.confirm.memos')} icon="file-text" empty={memoEmpty} testKey="memos">
           <dl className="m-0 grid grid-cols-1 gap-4 2xl:grid-cols-2">
             <Value
-              label={<span className="flex flex-col gap-1">{t('engineers.publicMemo.label')}<span className="inline-flex items-center gap-1 text-brand"><Icon name="eye" size="sm" />{t('engineers.intake.publicMemoScope')}</span></span>}
+              label={t('engineers.publicMemo.label')}
               value={values.publicMemo ?? ''}
             />
             <Value
-              label={<span className="flex flex-col gap-1">{t('engineers.internalMemo.label')}<span className="inline-flex items-center gap-1 text-warning"><Icon name="lock" size="sm" />{t('engineers.intake.internalMemoScope')}</span></span>}
+              label={<>{t('engineers.internalMemo.label')}<span className="ml-2 text-warning">{t('engineers.intake.confirm.private')}</span></>}
               value={values.internalMemo ?? ''}
             />
           </dl>
@@ -1255,7 +1232,7 @@ export function EngineerRegistration({
       </div>
 
       {/* 連絡先（優先度の低い補足。最下部） */}
-      <ConfirmSection title={messages.sectionContact} icon="mail" empty={contactEmpty} onEdit={() => editSection('contact')} testKey="contact">
+      <ConfirmSection title={messages.sectionContact} titleNote={t('engineers.intake.confirm.private')} icon="mail" empty={contactEmpty} testKey="contact">
         <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Value label={messages.contactEmailLabel} value={values.contactEmail} />
           <Value label={messages.contactPhoneLabel} value={values.contactPhone} />
