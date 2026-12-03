@@ -2725,7 +2725,7 @@ const ja = {
   'engineers.list.panel.field.skills': 'スキル',
   'engineers.list.panel.field.residence': '在住地',
   'engineers.list.panel.skillYears': '{name} {years}年',
-  'engineers.list.panel.copy.hint': 'LINE やメールにそのまま貼り付けられる形式です。氏名・連絡先・内部メモは含めていません。',
+  'engineers.list.panel.copy.hint': 'LINE やメールにそのまま貼り付けられる形式です。',
   'engineers.copy.skills': 'スキル',
   'engineers.copy.unitPrice': '単価',
   'engineers.copy.availableFrom': '稼働可能時期',
