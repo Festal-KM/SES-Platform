@@ -92,6 +92,7 @@ import {
   Eye,
   FilePenLine,
   FileText,
+  FileSpreadsheet,
   Gauge,
   Handshake,
   House,
@@ -207,6 +208,7 @@ export const ICONS = {
   sparkles: Sparkles,
   'circle-check': CircleCheck,
   'file-text': FileText,
+  'file-spreadsheet': FileSpreadsheet,
   upload: Upload,
   // ✅ 2026-12-03: 補足説明をツールチップへ畳む印 / 社内だけの情報（内部メモ）の印。
   'circle-help': CircleHelp,

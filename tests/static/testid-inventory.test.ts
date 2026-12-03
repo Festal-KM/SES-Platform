@@ -1819,6 +1819,9 @@ describe('🔴 `packages/ui` の testid は「リテラル / テンプレート 
     //    （`local`）は 1 件も許さない**（上の検査）。値は呼び出し側の各 `page.tsx` が
     //    `testId="…"` / `linkTestId="…"` の文字列リテラルで書いており、凍結は効いたままである。
     expect(passThrough.map((file) => file.label).sort()).toEqual([
+      // ✅ 2026-12-03: アバターを上部バー以外（人材登録の確認画面）でも使うため `testId` を素通しする
+      //    （既定は従来の `app-header-avatar`。呼び出し側は文字列リテラル）。
+      'packages/ui/src/components/avatar.tsx',
       'packages/ui/src/components/folded-list.tsx',
       'packages/ui/src/components/name-cell.tsx',
       // ✅ 2026-10-13（Issue #92 = A）: 挨拶行が作成の導線を受け取るようになり、その `testId` を
