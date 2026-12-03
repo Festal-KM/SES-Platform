@@ -2459,7 +2459,7 @@ const ja = {
   'engineers.intake.skillInput': 'スキル名',
   'engineers.intake.skillInputPlaceholder': '例: Java、AWS、要件定義（自由に入力できます）',
   'engineers.intake.skillFreeCategory': '辞書外',
-  'engineers.intake.skillFreeTip': '辞書に無い名前です。このまま登録でき、管理者が辞書に加えると検索・マッチングに使われます（経験年数は辞書に加わってから入力できます）。',
+  'engineers.intake.skillFreeTip': '辞書に無い名前です。名前と経験年数のまま人材に保存され、詳細画面に表示されます。辞書に無いため、検索・マッチングには使われません。',
   'engineers.intake.skillDuplicate': 'すでに追加されています。',
   'engineers.intake.placeholder.displayName': '山田 太郎',
   'engineers.intake.placeholder.preference': '例: 長期希望、リモート中心、上流工程を希望',

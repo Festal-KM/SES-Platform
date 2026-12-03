@@ -136,6 +136,13 @@ export function engineerDetailSkillRows(
   }));
 }
 
+/** ✅ 2026-12-03: 辞書に無いスキルの行（名前と経験年数。レベルは持たない）。 */
+export function engineerDetailFreeSkillRows(
+  skills: readonly { readonly label: string; readonly yearsOfExperience: number }[],
+): readonly { readonly label: string; readonly years: string }[] {
+  return skills.map((skill) => ({ label: skill.label, years: formatYears(skill.yearsOfExperience) }));
+}
+
 /**
  * 🔴 **帯（`PageHeader`）の primary**（SP-22 段④。人間のワイヤーフレーム
  *    「SES Hub人材プロフィール画面.png」の見出し右の `[編集]`）。

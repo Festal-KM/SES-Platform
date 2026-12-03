@@ -122,6 +122,9 @@ export type SkillDictionaryOption = {
   readonly category: string;
 };
 
+/** ✅ 2026-12-03: 辞書に無いスキル 1 行（画面上）。 */
+export type EngineerFormFreeSkill = { readonly label: string; readonly yearsOfExperience: string };
+
 /** 画面上のスキル 1 行（数値は入力途中の文字列のまま持つ）。 */
 export type EngineerFormSkill = {
   readonly skillId: string;
@@ -168,6 +171,8 @@ export type EngineerFormValues = {
   readonly contactPhone: string;
   readonly skills: readonly EngineerFormSkill[];
   readonly newSkillLabels: readonly string[];
+  /** ✅ 2026-12-03: 辞書に無いスキル（名前と経験年数。経験年数は入力途中の文字列）。新規登録の画面だけが使う。 */
+  readonly freeSkills?: readonly EngineerFormFreeSkill[];
   /** 🔴 編集中は追加順のまま。並び替えは保存時にサーバが行う（`docs/04` §S-007「操作と結果」）。 */
   readonly careers: readonly EngineerFormCareer[];
 };
@@ -410,6 +415,13 @@ export function toRequestBody(values: EngineerFormValues, canUseResidence: boole
       level: skill.level === '' ? null : Number(skill.level),
     })),
     newSkillLabels: [...values.newSkillLabels],
+    // ✅ 2026-12-03: 辞書に無いスキル。値を持つ画面（新規登録）だけが送る（編集画面は送らない = 変えない）。
+    ...(values.freeSkills === undefined ? {} : {
+      freeSkills: values.freeSkills.map((skill) => ({
+        label: skill.label,
+        yearsOfExperience: floorExperienceYears(numberOrNull(skill.yearsOfExperience) ?? 0),
+      })),
+    }),
     // 🔴 削除印の行は送らない（＝ 置き換え保存で消える）。継続中は `periodTo: null`（空文字にしない）。
     //    `id` は既存行にだけ付ける。
     careers: values.careers

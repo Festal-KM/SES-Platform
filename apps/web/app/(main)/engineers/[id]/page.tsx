@@ -89,6 +89,7 @@ import {
   engineerDetailCareerRows,
   engineerDetailPrimaryAction,
   engineerDetailSkillRows,
+  engineerDetailFreeSkillRows,
   engineerHeadlineRows,
 } from '../../../../lib/engineers/detail';
 import { isEngineerShareRole } from '../../../../lib/engineer-shares/policy';
@@ -171,6 +172,7 @@ export default async function EngineerDetailPage({
   const headline = engineerHeadlineRows(view);
   const basicRows = engineerBasicRows(view, ownership);
   const skillRows = engineerDetailSkillRows(view.skills);
+  const freeSkillRows = engineerDetailFreeSkillRows(view.freeSkills ?? []);
   // 🔴 T-09-12: 応答の配列順 = 表示順（サーバ側で確定済み。ここでソートしない。docs/04 §S-006 セクション 8）。
   const careerRows = engineerDetailCareerRows(view.careers);
   // 🔴 `VIEWER` は `S-007` に到達できない（docs/04 §S-007 権限差分）。押しても戻されるだけの
@@ -316,7 +318,7 @@ export default async function EngineerDetailPage({
           </DetailSection>
 
           <DetailSection id="skills" title={t('engineers.detail.section.skills')}>
-            {skillRows.length === 0 ? (
+            {skillRows.length === 0 && freeSkillRows.length === 0 ? (
               <p className="text-body text-fg-muted" data-testid="engineer-detail-skill-empty">
                 {t('engineers.skills.empty')}
               </p>
@@ -335,6 +337,19 @@ export default async function EngineerDetailPage({
                       <TableCell whitespace="normal">{row.name}</TableCell>
                       <TableCell>{row.years}</TableCell>
                       <TableCell>{row.level}</TableCell>
+                    </TableRow>
+                  ))}
+                  {/* ✅ 2026-12-03: 辞書に無いスキル（辞書に加わるまで検索・マッチングには使われない）。 */}
+                  {freeSkillRows.map((row) => (
+                    <TableRow key={`free-${row.label}`} data-testid="engineer-detail-free-skill-row">
+                      <TableCell whitespace="normal">
+                        <span className="inline-flex items-center gap-2">
+                          {row.label}
+                          <Badge variant="neutral" shape="outline">{t('engineers.intake.skillFreeCategory')}</Badge>
+                        </span>
+                      </TableCell>
+                      <TableCell>{row.years}</TableCell>
+                      <TableCell>—</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

@@ -134,6 +134,7 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'remoteMode',
         'residencePrefecture',
         'nearestStation', // ✅ 2026-12-03: 最寄り駅（宮田の指示。通勤の判断に使う）
+        'freeSkills', // ✅ 2026-12-03: 辞書に無いスキル（名前と経験年数。宮田の指示）
         'skills',
         'unitPriceMax',
         'unitPriceMin',
@@ -535,5 +536,20 @@ describe('careerSummaryDraftBodySchema', async () => {
     expect(careerSummaryDraftBodySchema.safeParse({ operation: 'REQUEST', generatedAt: '2026-12-02T01:00:00.000Z' }).success).toBe(false);
     expect(careerSummaryDraftBodySchema.safeParse({ operation: 'ADOPT', generatedAt: '2026-12-02T01:00:00.000Z', careerSummary: '差し替え' }).success).toBe(false);
     expect(careerSummaryDraftBodySchema.safeParse({ operation: 'REQUEST', tenantId: 'x' }).success).toBe(false);
+  });
+});
+
+describe('✅ 2026-12-03: 辞書に無いスキル（freeSkills）', () => {
+  const base = { displayName: '検証 太郎' };
+  it('名前と経験年数を受け取り、年数は 1 年単位に切り捨てる', () => {
+    const parsed = createEngineerBodySchema.parse({ ...base, freeSkills: [{ label: ' 社内FW ', yearsOfExperience: 2.7 }] });
+    expect(parsed.freeSkills).toEqual([{ label: '社内FW', yearsOfExperience: 2 }]);
+  });
+  it('同じ名前（全角半角・大文字小文字の違いだけ）を 2 度持たない', () => {
+    expect(createEngineerBodySchema.safeParse({ ...base, freeSkills: [{ label: 'ＡＢＣ', yearsOfExperience: 1 }, { label: 'abc', yearsOfExperience: 2 }] }).success).toBe(false);
+  });
+  it('51 件以上は拒む', () => {
+    const many = Array.from({ length: 51 }, (_, i) => ({ label: `skill-${String(i)}`, yearsOfExperience: 1 }));
+    expect(createEngineerBodySchema.safeParse({ ...base, freeSkills: many }).success).toBe(false);
   });
 });

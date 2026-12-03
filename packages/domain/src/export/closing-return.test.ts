@@ -44,6 +44,7 @@ describe('CLOSING_RETURN_FILES（docs/05 §9.6 / docs/04 §S-042）', () => {
             "public_memo",
             "internal_memo",
             "career_summary",
+            "nearest_station",
             "initials",
             "gender",
             "contact_email",
@@ -217,7 +218,7 @@ describe('CLOSING_RETURN_FILES（docs/05 §9.6 / docs/04 §S-042）', () => {
         {
           id: 'e1', displayName: '山田 太郎', affiliationLabel: null, availability: 'WORKING', availableFrom: null,
           unitPriceMin: '600000.00', unitPriceMax: null, prefecture: '13', city: null, remoteMode: null,
-          preferenceNote: null, publicMemo: '長期希望', internalMemo: null, careerSummary: null, initials: 'Y.Y', gender: 'MALE', contactEmail: 'a@example.test', contactPhone: null, birthDate: '1990-01-01',
+          preferenceNote: null, publicMemo: '長期希望', internalMemo: null, careerSummary: null, nearestStation: '渋谷駅', initials: 'Y.Y', gender: 'MALE', contactEmail: 'a@example.test', contactPhone: null, birthDate: '1990-01-01',
           createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
         },
       ],

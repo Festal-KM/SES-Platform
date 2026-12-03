@@ -428,7 +428,7 @@ export function EngineerRegistration({
   const update = useCallback((patch: Partial<EngineerFormValues>) => {
     setValues((current) => ({ ...current, ...patch }));
     setDirty(true);
-    const touched = Object.keys(patch).map((key) => (key === 'newSkillLabels' ? 'skills' : key));
+    const touched = Object.keys(patch).map((key) => (key === 'newSkillLabels' || key === 'freeSkills' ? 'skills' : key));
     setAiFilled((current) => (touched.some((key) => current.has(key)) ? new Set([...current].filter((key) => !touched.includes(key))) : current));
   }, []);
 
@@ -536,7 +536,8 @@ export function EngineerRegistration({
   // ---------------------------------------------------------------- スキル・経歴
   const categoryOf = useMemo(() => new Map(skillDictionary.map((entry) => [entry.id, entry.category])), [skillDictionary]);
   const dictionaryByKey = useMemo(() => new Map(skillDictionary.map((entry) => [skillKey(entry.name), entry])), [skillDictionary]);
-  const skillCount = values.skills.length + values.newSkillLabels.length;
+  const freeSkills = values.freeSkills ?? [];
+  const skillCount = values.skills.length + freeSkills.length;
 
   /**
    * ✅ 2026-12-03（宮田の指示「フリーテキストでも入力できるように」）: スキル名は自由に打てる。
@@ -549,12 +550,12 @@ export function EngineerRegistration({
     const entry = dictionaryByKey.get(skillKey(name));
     const duplicate = entry !== undefined
       ? values.skills.some((skill) => skill.skillId === entry.id)
-      : values.newSkillLabels.some((label) => skillKey(label) === skillKey(name));
+      : freeSkills.some((skill) => skillKey(skill.label) === skillKey(name));
     if (duplicate) { setSkillDuplicate(true); return; }
     if (entry !== undefined) {
       update({ skills: [...values.skills, { skillId: entry.id, name: entry.name, yearsOfExperience: skillDraftYears.trim() === '' ? '0' : skillDraftYears.trim(), level: '' }] });
     } else {
-      update({ newSkillLabels: [...values.newSkillLabels, name] });
+      update({ freeSkills: [...freeSkills, { label: name, yearsOfExperience: skillDraftYears.trim() === '' ? '0' : skillDraftYears.trim() }] });
     }
     setSkillDraftName('');
     setSkillDraftYears('');
@@ -945,18 +946,33 @@ export function EngineerRegistration({
                   </TableCell>
                 </TableRow>
               ))}
-              {values.newSkillLabels.map((label) => (
-                <TableRow key={`free-${label}`} data-testid="engineer-skill-free-row">
+              {freeSkills.map((skill, index) => (
+                <TableRow key={`free-${skill.label}`} data-testid={`engineer-skill-free-row-${String(index)}`}>
                   <TableCell>
                     <span className="inline-flex items-center gap-1">
                       <Badge variant="neutral" shape="outline">{t('engineers.intake.skillFreeCategory')}</Badge>
                       <Help text={t('engineers.intake.skillFreeTip')} />
                     </span>
                   </TableCell>
-                  <TableCell>{label}</TableCell>
-                  <TableCell className="text-fg-muted">—</TableCell>
+                  <TableCell>{skill.label}</TableCell>
                   <TableCell>
-                    <Button type="button" variant="ghost" size="sm" aria-label={`${label} ${messages.skillRemove}`} onClick={() => update({ newSkillLabels: values.newSkillLabels.filter((item) => item !== label) })} disabled={locked}>
+                    <WithUnit unit={t('engineers.intake.yearsUnit')}>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={1}
+                        className="w-20"
+                        aria-label={`${skill.label} ${messages.skillColumnYears}`}
+                        value={skill.yearsOfExperience}
+                        onChange={(event) => update({ freeSkills: freeSkills.map((item, i) => (i === index ? { ...item, yearsOfExperience: event.target.value } : item)) })}
+                        disabled={locked}
+                        data-testid={`engineer-skill-free-years-${String(index)}`}
+                      />
+                    </WithUnit>
+                  </TableCell>
+                  <TableCell>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`${skill.label} ${messages.skillRemove}`} onClick={() => update({ freeSkills: freeSkills.filter((_, i) => i !== index) })} disabled={locked}>
                       <Icon name="trash" size="sm" />
                     </Button>
                   </TableCell>
@@ -1154,11 +1170,11 @@ export function EngineerRegistration({
                     <TableCell className="text-right tabular-nums">{skill.yearsOfExperience || '0'}<span className="ml-1 text-xs text-fg-muted">{t('engineers.intake.yearsUnit')}</span></TableCell>
                   </TableRow>
                 ))}
-                {values.newSkillLabels.map((label) => (
-                  <TableRow key={`free-${label}`}>
+                {freeSkills.map((skill) => (
+                  <TableRow key={`free-${skill.label}`}>
                     <TableCell><Badge variant="neutral" shape="outline">{t('engineers.intake.skillFreeCategory')}</Badge></TableCell>
-                    <TableCell className="font-medium">{label}</TableCell>
-                    <TableCell className="text-right text-fg-placeholder">—</TableCell>
+                    <TableCell className="font-medium">{skill.label}</TableCell>
+                    <TableCell className="text-right tabular-nums">{skill.yearsOfExperience || '0'}<span className="ml-1 text-xs text-fg-muted">{t('engineers.intake.yearsUnit')}</span></TableCell>
                   </TableRow>
                 ))}
               </TableBody>

@@ -64,6 +64,8 @@ const YEARS_MAX = 99;
 const SKILLS_MAX = 100;
 const NEW_SKILL_LABELS_MAX = 20;
 const NEW_SKILL_LABEL_MAX_LENGTH = 80;
+/** ✅ 2026-12-03: 辞書に無いスキルの上限（DB の CHECK と同じ）。 */
+export const FREE_SKILLS_MAX = 50;
 
 /** 電話番号。国内外の表記ゆれを許し、記号だけに制限する（形式の正規化は行わない）。 */
 const CONTACT_PHONE_PATTERN = /^[0-9+\-()\s]+$/;
@@ -131,6 +133,17 @@ const engineerFields = {
   residencePrefecture: z.enum(PREFECTURE_CODES).nullable(),
   /** ✅ 2026-12-03: 最寄り駅（自由記述）。 */
   nearestStation: z.string().trim().max(NEAREST_STATION_MAX_LENGTH).nullable(),
+  /**
+   * ✅ 2026-12-03（宮田の指示「名前と経験年数ごと保存する」）: 辞書に無いスキル。指定されたらその集合で置き換える。
+   * 同じ名前（全角半角・大文字小文字を無視）を 2 度持たない。名前は新語候補としても起票する（`service.ts`）。
+   */
+  freeSkills: z
+    .array(z.object({
+      label: z.string().trim().min(1).max(NEW_SKILL_LABEL_MAX_LENGTH),
+      yearsOfExperience: z.number().min(0).max(YEARS_MAX).transform(floorExperienceYears),
+    }))
+    .max(FREE_SKILLS_MAX)
+    .refine((rows) => new Set(rows.map((row) => row.label.normalize('NFKC').toLowerCase())).size === rows.length, { message: 'duplicate' }),
   prefecture: z.enum(PREFECTURE_CODES).nullable(),
   remoteMode: z.enum(REMOTE_MODES).nullable(),
   /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
@@ -191,6 +204,7 @@ export const createEngineerBodySchema = z.object({
   unitPriceMax: engineerFields.unitPriceMax.default(null),
   residencePrefecture: engineerFields.residencePrefecture.optional(),
   nearestStation: engineerFields.nearestStation.optional(),
+  freeSkills: engineerFields.freeSkills.optional(),
   prefecture: engineerFields.prefecture.default(null),
   remoteMode: engineerFields.remoteMode.default(null),
   employmentType: engineerFields.employmentType.optional(),
@@ -229,6 +243,7 @@ export const updateEngineerBodySchema = z.object({
   unitPriceMax: engineerFields.unitPriceMax.optional(),
   residencePrefecture: engineerFields.residencePrefecture.optional(),
   nearestStation: engineerFields.nearestStation.optional(),
+  freeSkills: engineerFields.freeSkills.optional(),
   prefecture: engineerFields.prefecture.optional(),
   remoteMode: engineerFields.remoteMode.optional(),
   employmentType: engineerFields.employmentType.optional(),

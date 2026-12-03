@@ -2616,7 +2616,7 @@ GRANT SELECT (id, tenant_id, owner_partner_company_id, availability, available_f
 
 | テーブル | GRANT しない列 |
 |---|---|
-| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02。自由記述）`career_summary` `initials` `gender`（✅ 2026-12-02 同日の追加）`career_summary_draft` `career_summary_ai_*`（✅ 2026-12-02。AI の下書きと出所。§7.14） |
+| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02。自由記述）`career_summary` `initials` `gender`（✅ 2026-12-02 同日の追加）`career_summary_draft` `career_summary_ai_*`（✅ 2026-12-02。AI の下書きと出所。§7.14）`nearest_station` `free_skills`（✅ 2026-12-03） |
 | `engineer_snapshots` | `display_name` `affiliation_label` `skills` `careers` |
 | 🔴 **`engineer_careers`**（T-09-12） | `role` `description` `technologies`（**業務内容にはエンド企業名・現場名・商流が書かれる**。運営者に必要なのは「件数・状態・エラー」であって「内容」ではない。`CLAUDE.md` §10.5）。**`GRANT` するのは `id` / `tenant_id` / `owner_partner_company_id` / `engineer_id` / `period_from` / `period_to` / `source` / `skill_sheet_extraction_id` / `created_at` / `updated_at` のみ** —— これで `A-005` / `A-011` に必要な件数・抽出由来の割合は数えられ、**中身は 1 文字も読めない** |
 | `skill_sheets` | `object_key` `note`（🔴 **版のメモは利用者の自由入力**であり、氏名・案件名・単価が書かれうる。T-05-06） |
@@ -4693,6 +4693,17 @@ packages/domain/src/gate/types.ts       ゲートの値集合と `GateFinding`�
 | 環境 | AI がモックの環境（`development` / `demo` / テスト）では**このジョブ専用の**モック（`MOCK_CAREER_SUMMARY_SCRIPT`。決定的な 3 行）を起動時に選ぶ（`runtime.ts`）。ゲートの既定台本（Issue #44）は変えない。`development` の実 Claude への opt-in は足さない（`CLAUDE.md` §11 が許すのは候補検索と登録時の技術名整理だけ） |
 | 検証 | ユニット `packages/domain/src/ledger/career-summary.test.ts` / `packages/ai/src/roles/proposal-drafter.test.ts` / `apps/worker/src/jobs/engineer-career-summary.test.ts`（🔴 LLM への送信に氏名・連絡先・単価・企業名などが載らない / 冪等 / 上限 / 承認モード）/ `apps/web/lib/engineers/career-summary.test.ts` / render。結合 `tests/isolation/engineer-career-summary.test.ts`（18 件。AUTO でも下書き〔ユニット〕/ 失敗で同じ入力の下書きと出所が残る / 採用の監査に出所） |
 
+**✅ 2026-12-03（宮田の指示）: `engineers` の列の追加 2 つ（最寄り駅・辞書に無いスキル）**
+
+| 項目 | 内容 |
+|---|---|
+| 列 | migration `20261203010000_engineer_nearest_station`: `nearest_station`（TEXT。50 文字まで。CHECK）/ `20261203020000_engineer_free_skills`: `free_skills`（JSONB。`[{ label, yearsOfExperience }]`。既定 `'[]'`。CHECK = 配列かつ 50 件まで）。いずれも列の追加のみ |
+| API（#16 / #16b） | `nearestStation`（自社人材のときだけ送る）/ `freeSkills`（名前 80 文字まで・経験年数は 1 年単位に切り捨て・同じ名前〔NFKC・大文字小文字を無視〕を 2 度持たない。指定すれば置き換え、省けば変えない）。`freeSkills` の名前は従来の新語候補（`SkillAlias` `PROPOSED`）にも起票する |
+| 表示 | `S-006` 基本情報に「最寄り駅」、スキル表に辞書外の行（名前・経験年数・「辞書外」）。`S-007` 新規登録（自社人材）の入力・確認画面。⚠️ 編集画面は `freeSkills` を読み書きしない（未対応。送らない = 変えない） |
+| 🔴 境界 | 匿名候補（経路 4）・`EngineerSnapshot`・検索・マッチング・AI 入力・コピペ用サマリに使わない（読み出しはすべて列を明示した `select`）。`app_platform` / `app_gate_probe` は列単位の GRANT なので読めない（§5.5 の非開示列に追加。分離テストの `PLATFORM_READ_COLUMN_DENYLIST` / `GATE_PROBE_DENIED_COLUMNS` に追加） |
+| 保持・返却 | 保持期間・`PURGED` の削除対象に `nearest_station` と `free_skills`（`EMPTY_JSON_ARRAY`）を加えた（§9.7）。返却では `engineers.csv` に `nearest_station` 列、辞書外スキルは `engineer_skills.csv` の `source = FREE` の行 |
+| ⚠️ 未対応 | 管理者が新語候補を辞書に採用しても、`free_skills` の要素は `engineer_skills` へ移らない（検索・マッチングに使われるのは移す処理ができてから） |
+
 ⚠️ **未確定（人間の確認）**: ①件数の枠が尽きたら止める（§7.6 の超過従量より厳しい）②`proposal-drafter` の v1 を経歴サマリに使った（§7.1 の提案メールの下書きは別 spec・別版で足す）③取引先の人材を生成の対象外にした ④返却データに下書きを含めない。
 
 ## 8. 外部連携層（コネクタ）の設計（`CLAUDE.md` §3.4）
@@ -5229,7 +5240,7 @@ export type OperationalMailDispatch = {                  // T-04-02 で HostOrPl
 //   purgedAtColumn: 消去済みの印（冪等の述語）。provisional: 暫定（Issue 番号 | 'PENDING_ISSUE'）
 export const PURGE_SPEC = {
   delete: [
-    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'public_memo', 'internal_memo', 'career_summary', 'initials', 'gender', 'career_summary_draft', 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
+    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'public_memo', 'internal_memo', 'career_summary', 'initials', 'gender', 'career_summary_draft', 'nearest_station', { name: 'free_skills', erase: 'EMPTY_JSON_ARRAY' }, 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
     { table: 'skill_sheets', columns: ['object_key', 'note'], objectKeyColumns: ['object_key'], purgedAtColumn: 'purged_at' },
     { table: 'skill_sheet_extractions', columns: [{ name: 'payload', erase: 'EMPTY_JSON_OBJECT' }] },
     { table: 'engineer_careers', rows: 'ALL', provisional: 'ISSUE-48' },   // 🔴 T-09-12（暫定。Issue #48）
@@ -5259,7 +5270,7 @@ export const PURGE_SPEC = {
 
   | 区分 | 表 | 消す列（`erase` 無し = NULL 化） |
   |---|---|---|
-  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `public_memo` `internal_memo` `career_summary` `initials` `gender`（✅ 2026-12-02）`career_summary_draft`（✅ 2026-12-02。§7.14）`affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
+  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `public_memo` `internal_memo` `career_summary` `initials` `gender`（✅ 2026-12-02）`career_summary_draft`（✅ 2026-12-02。§7.14）`nearest_station` `free_skills`（`EMPTY_JSON_ARRAY`。✅ 2026-12-03）`affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
   | | `skill_sheets` | `object_key`（S3）`note` + `purged_at` |
   | | `skill_sheet_extractions` | `payload`（`EMPTY_JSON_OBJECT`） |
   | | `engineer_careers` | **行削除**（Issue #48） |

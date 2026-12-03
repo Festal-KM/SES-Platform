@@ -15,6 +15,7 @@
 //    新語候補（`PROPOSED`）として起票するだけで、**辞書には 1 行も足さない**（`F-010 AC-1` /
 //    `AC-2`）。辞書表そのものへの書き込み権限は `app_tenant` に無い
 //    （migration 20260906000000 は `GRANT SELECT` のみ）。
+import { readFreeSkills, type EngineerFreeSkill } from './free-skills';
 import {
   CAREER_SUMMARY_DRAFT_VIEW_SELECT,
   toCareerSummaryDraftView,
@@ -116,6 +117,8 @@ export type EngineerBaseView = {
   readonly utilizationRate?: number | null;
   readonly residencePrefecture?: PrefectureCode | null;
   readonly nearestStation?: string | null;
+  /** ✅ 2026-12-03: 辞書に無いスキル（名前と経験年数）。 */
+  readonly freeSkills?: readonly EngineerFreeSkill[];
   readonly unitPriceMin: number | null;
   readonly unitPriceMax: number | null;
   readonly prefecture: PrefectureCode | null;
@@ -339,6 +342,7 @@ export async function createEngineer(
         utilizationRate: input.utilizationRate ?? null,
         residencePrefecture: input.residencePrefecture ?? null,
         nearestStation: emptyToNullText(input.nearestStation),
+        freeSkills: input.freeSkills ?? [],
         unitPriceMin: input.unitPriceMin,
         unitPriceMax: input.unitPriceMax,
         prefecture: input.prefecture,
@@ -362,7 +366,8 @@ export async function createEngineer(
     if (skills.length > 0) {
       await db.engineerSkill.createMany({ data: skillRows(ctx, created.id, skills) });
     }
-    await proposeSkillAliases(db, ctx, input.newSkillLabels);
+    // ✅ 2026-12-03: 辞書に無いスキルの名前も新語候補として起票する（管理者が辞書に加えられるように）。
+    await proposeSkillAliases(db, ctx, [...input.newSkillLabels, ...(input.freeSkills ?? []).map((skill) => skill.label)]);
     // 🔴 T-09-12: 経歴は同じトランザクションで書き、行ごとの `engineer_career.create` を残す。
     //    0 行なら何も書かず `[]` を返す（0 行は正常。`F-008 AC-5`）。
     const careers = await replaceEngineerCareers(db, ctx, created.id, input.careers, meta);
@@ -422,6 +427,7 @@ export async function updateEngineer(
       ...(patch.utilizationRate === undefined ? {} : { utilizationRate: patch.utilizationRate }),
       ...(patch.residencePrefecture === undefined ? {} : { residencePrefecture: patch.residencePrefecture }),
       ...(patch.nearestStation === undefined ? {} : { nearestStation: emptyToNullText(patch.nearestStation) }),
+      ...(patch.freeSkills === undefined ? {} : { freeSkills: patch.freeSkills }),
       ...(patch.unitPriceMin === undefined ? {} : { unitPriceMin: patch.unitPriceMin }),
       ...(patch.unitPriceMax === undefined ? {} : { unitPriceMax: patch.unitPriceMax }),
       ...(patch.prefecture === undefined ? {} : { prefecture: patch.prefecture }),
@@ -451,7 +457,7 @@ export async function updateEngineer(
         await db.engineerSkill.createMany({ data: skillRows(ctx, id, skills) });
       }
     }
-    await proposeSkillAliases(db, ctx, patch.newSkillLabels ?? []);
+    await proposeSkillAliases(db, ctx, [...(patch.newSkillLabels ?? []), ...(patch.freeSkills ?? []).map((skill) => skill.label)]);
     // 🔴 T-09-12: `careers` が未指定なら経歴を**変更しない**（`undefined` と `[]` を区別する。
     //    `[]` は全行の削除）。指定があれば置き換え、行ごとの監査を同じトランザクションで書く。
     const careers =
@@ -477,6 +483,7 @@ const ENGINEER_BASE_SELECT = {
   utilizationRate: true,
   residencePrefecture: true,
   nearestStation: true,
+  freeSkills: true,
   unitPriceMin: true,
   unitPriceMax: true,
   prefecture: true,
@@ -505,6 +512,7 @@ type EngineerBaseRow = {
   readonly utilizationRate: number | null;
   readonly residencePrefecture: string | null;
   readonly nearestStation: string | null;
+  readonly freeSkills: unknown;
   readonly unitPriceMin: { toString(): string } | null;
   readonly unitPriceMax: { toString(): string } | null;
   readonly prefecture: string | null;
@@ -533,6 +541,7 @@ function toEngineerBaseView(
     utilizationRate: row.utilizationRate,
     residencePrefecture: row.residencePrefecture as PrefectureCode | null,
     nearestStation: row.nearestStation,
+    freeSkills: readFreeSkills(row.freeSkills),
     unitPriceMin: decimalToNumber(row.unitPriceMin),
     unitPriceMax: decimalToNumber(row.unitPriceMax),
     prefecture: row.prefecture as PrefectureCode | null,

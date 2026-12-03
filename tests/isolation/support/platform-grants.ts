@@ -764,6 +764,9 @@ export const PLATFORM_READ_COLUMN_DENYLIST: Record<string, readonly string[]> = 
     // ✅ 2026-12-02: 経歴サマリの AI 下書きと出所（migration 20261202050000 は GRANT を足していない）。
     'career_summary_draft',
     'career_summary_ai_input_hash',
+    // ✅ 2026-12-03: 最寄り駅・辞書に無いスキル（migration 20261203010000 / 20261203020000 は GRANT を足していない）。
+    'nearest_station',
+    'free_skills',
     'unit_price_min',
     'unit_price_max',
   ],
