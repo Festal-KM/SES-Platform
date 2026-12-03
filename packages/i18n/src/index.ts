@@ -2475,7 +2475,7 @@ const ja = {
 
   'engineers.section.basic': '基本',
   'engineers.section.skills': 'スキル',
-  'engineers.section.careers': '経験内容と従事期間',
+  'engineers.section.careers': '経歴',
   'engineers.section.availability': '稼働',
   'engineers.section.conditions': '条件',
   'engineers.section.contact': '連絡先',
@@ -2545,7 +2545,7 @@ const ja = {
   'engineers.careers.ongoing.toggle': '継続中（終了年月なし）',
   'engineers.careers.source.MANUAL': '手入力',
   'engineers.careers.source.EXTRACTED': 'AI 抽出を採用',
-  'engineers.careers.add': '行を追加',
+  'engineers.careers.add': '経歴を追加',
   'engineers.careers.remove': '削除',
   'engineers.careers.restore': '元に戻す',
   'engineers.careers.removedNote': '保存すると削除されます。',
@@ -2686,7 +2686,7 @@ const ja = {
   'engineers.detail.section.basic': '基本情報',
   'engineers.detail.section.skills': 'スキル',
   // 🔴 T-09-12: セクション 8（docs/04 §S-006。配置は基本情報の直下）。
-  'engineers.detail.section.careers': '経験内容と従事期間',
+  'engineers.detail.section.careers': '経歴',
   'engineers.detail.section.skillSheets': 'スキルシートの版',
   'engineers.detail.section.proposals': '提案履歴',
   'engineers.detail.edit': 'この人材を編集',
