@@ -56,6 +56,8 @@ export type DropdownMenuLinkItem = {
   readonly kind: 'link';
   readonly label: string;
   readonly href: string;
+  /** 項目の `data-testid`（凍結済みの導線の testid を、移した先の項目で引き継ぐときに使う）。 */
+  readonly testId?: string;
 };
 
 /**
@@ -139,7 +141,7 @@ export function DropdownMenu({
         >
           {items.map((item) =>
             item.kind === 'link' ? (
-              <DropdownMenuPrimitive.Item key={item.label} asChild>
+              <DropdownMenuPrimitive.Item key={item.label} asChild data-testid={item.testId}>
                 <Link href={item.href} className={DROPDOWN_MENU_ITEM_CLASSES}>
                   {item.label}
                 </Link>

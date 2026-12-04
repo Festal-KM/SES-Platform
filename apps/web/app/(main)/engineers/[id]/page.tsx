@@ -109,6 +109,12 @@ const detailSearchParamsSchema = z.object({ [ENGINEER_DETAIL_DIFF_PARAM]: z.uuid
 
 const jstDay = (iso: string): string => toJstIsoDay(new Date(iso));
 
+/**
+ * ✅ 2026-12-04（宮田の指示「提案履歴セクションは一旦非表示にしておいて」）: 提案履歴・凍結情報との差分（T-12-16）を出さない。
+ * 部品・データの経路は残す（戻すときはこの値を `true` にするだけ）。E2E `audit-k7.spec.ts` ⑤ も同じ間 skip している。
+ */
+const SHOW_PROPOSAL_SECTIONS: boolean = false;
+
 export default async function EngineerDetailPage({
   params,
   searchParams,
@@ -132,10 +138,10 @@ export default async function EngineerDetailPage({
   );
 
   // --- 提案履歴（T-12-16。#45 と同じ関数・同じ射影。母集団は `proposals` の RLS〔C5〕）---
-  const proposals = await listProposals(
-    outcome.ctx,
-    proposalListQuerySchema.parse({ engineerId: view.id, limit: PAGE_SIZE_MAX }),
-  );
+  // ✅ 2026-12-04（宮田の指示「提案履歴セクションは一旦非表示にしておいて」）: 表示しない間は読みもしない。
+  const proposals = SHOW_PROPOSAL_SECTIONS
+    ? await listProposals(outcome.ctx, proposalListQuerySchema.parse({ engineerId: view.id, limit: PAGE_SIZE_MAX }))
+    : { items: [] };
   const parsedSearch = detailSearchParamsSchema.safeParse(await searchParams);
   const requestedDiffId = parsedSearch.success ? (parsedSearch.data[ENGINEER_DETAIL_DIFF_PARAM] ?? null) : null;
   // 🔴 選択は提案履歴の行に限る（行に無い ID は未選択）。
@@ -184,7 +190,8 @@ export default async function EngineerDetailPage({
   // ✅ 2026-12-04（改訂 52。宮田の指示「セクションごとの編集でよい」）: 「すべての項目を編集」は外した
   //    （連絡先も基本情報タブのセクションで直せる。ページ全体を編集する入口を置かない）。
   const moreItems = [
-    { kind: 'link' as const, label: t('engineers.detail.action.skillSheets'), href: skillSheetsHref },
+    // ✅ 2026-12-04: スキルシートカード右上の「版の管理・追加」を外したので、S-008 への導線の testid をこの項目が引き継ぐ。
+    { kind: 'link' as const, label: t('engineers.detail.action.skillSheets'), href: skillSheetsHref, testId: 'engineer-detail-skill-sheets-link' },
     ...(canManageShares ? [{ kind: 'link' as const, label: t('engineerShares.open'), href: '/engineer-shares' }] : []),
   ] as unknown as DropdownMenuItems;
 
@@ -215,8 +222,10 @@ export default async function EngineerDetailPage({
         dictionary={skillDictionary.map((skill) => ({ id: skill.id, name: skill.name, category: skill.category }))}
       />
       <EngineerCareerSummaryCard aiDraft={editExtras?.careerSummaryDraft ?? null} />
-      {/* 🔴 提案履歴・凍結情報との差分は従来の部品をそのまま使う（T-12-16）。 */}
-      <EngineerProposalSections history={history} diff={diff} messages={engineerProposalSectionsMessages()} />
+      {/* 🔴 提案履歴・凍結情報との差分は従来の部品をそのまま使う（T-12-16）。✅ 2026-12-04: 一旦非表示（`SHOW_PROPOSAL_SECTIONS`）。 */}
+      {SHOW_PROPOSAL_SECTIONS ? (
+        <EngineerProposalSections history={history} diff={diff} messages={engineerProposalSectionsMessages()} />
+      ) : null}
     </div>
   );
 
@@ -274,7 +283,6 @@ export default async function EngineerDetailPage({
                 <EngineerSkillSheetsCard
                   engineerId={view.id}
                   items={sheetItems}
-                  manageHref={skillSheetsHref}
                   canManage={canManageSkillSheets(outcome.ctx.role)}
                   canDownload={canDownload}
                   careers={view.careers}

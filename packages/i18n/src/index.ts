@@ -2529,7 +2529,7 @@ const ja = {
     '所属はサインイン中のアカウントから決まります。この画面では変更できません。',
   // 🔴 `BR-52`: 集めない情報を明示する（自由記述欄の推奨用途にもしない）。
   'engineers.collectionScope':
-    '登録できるのは営業判断に必要な情報だけです。本籍・家族構成・健康状態・信条にあたる内容は、希望条件などの自由記述欄にも記入しないでください。',
+    '登録できるのは営業判断に必要な情報だけです。本籍・家族構成・健康状態・信条にあたる内容は、補足情報などの自由記述欄にも記入しないでください。',
 
   'engineers.skills.search.label': 'スキル辞書から検索',
   'engineers.skills.add': '追加',
@@ -2609,7 +2609,7 @@ const ja = {
   'engineers.remoteMode.FULL_REMOTE': 'フルリモート可',
   'engineers.remoteMode.PARTIAL_REMOTE': '一部リモート可',
   'engineers.remoteMode.ONSITE_ONLY': '常駐のみ',
-  'engineers.preferenceNote.label': '希望条件',
+  'engineers.preferenceNote.label': '補足情報', // ✅ 2026-12-04 宮田の指示で「希望条件」から改称
   // ✅ 2026-12-02: 公開メモ・内部メモ（宮田の指示）。
   'engineers.publicMemo.label': '公開メモ',
   'engineers.publicMemo.hint': '提案先など社外に伝えてよい内容を書きます。',
@@ -2926,7 +2926,7 @@ const ja = {
   // 🔴 未実装を隠さない（「保存先も表示元も無いセクションを隠さずに予告する」規律。`S-006` の注記と同じ）。何ができないのかを書く。
   //    ✅ T-06-04 で検索条件と 2 つの絞り込みが入ったため、残りだけを書く。
   'engineers.list.searchComingSoon':
-    '列の表示切替（希望条件・登録日・担当）は、後続のリリースで追加されます。所属区分は、この一覧に出る人材が常に自社の人材のみであるため、検索条件として置いていません。',
+    '列の表示切替（補足情報・登録日・担当）は、後続のリリースで追加されます。所属区分は、この一覧に出る人材が常に自社の人材のみであるため、検索条件として置いていません。',
   // 🔴 検索条件の「経験年数」が何を指すかを明示する（集約の定義は `docs/05` §6.4
   //    「#15 の実装の決着（T-06-04）」で決着済み）。列としての表示だけが後続である。
   'engineers.list.experienceComingSoon':
@@ -2934,7 +2934,7 @@ const ja = {
   // --- 検索条件（`docs/04` §S-005 セクション 1・2 / `F-009`）。T-06-04 ---
   'engineers.searchPanel.title': '自社人材管理',
   'engineers.searchPanel.unknownSkill': '不明なスキル',
-  'engineers.searchPanel.keywordTargets': '検索対象：氏名・希望条件（部分一致）。',
+  'engineers.searchPanel.keywordTargets': '検索対象：氏名・補足情報（部分一致）。',
   'engineers.list.panel.title': '人材サマリ',
   'engineers.list.panel.empty': '表示する人材がありません。',
   'engineers.list.panel.detail': '詳細を開く',
@@ -2997,7 +2997,7 @@ const ja = {
   'engineers.searchPanel.expand': '検索条件を開く',
   'engineers.searchPanel.noConditions': '条件は指定されていません。',
   'engineers.list.search.legend': '検索条件',
-  'engineers.list.search.q': 'フリーワード（氏名・希望条件）',
+  'engineers.list.search.q': 'フリーワード（氏名・補足情報）',
   'engineers.list.search.skills': 'スキル',
   'engineers.list.search.skillsHint': '辞書から選択します（Ctrl / Command で複数選択）。',
   'engineers.list.search.skillMode': 'スキルの組み合わせ',
@@ -5152,7 +5152,7 @@ const ja = {
   'retention.schedule.column.count': '件数',
   'retention.schedule.column.scheduledOn': '削除予定日',
   'retention.schedule.unit': '件',
-  'retention.schedule.kind.engineers': 'エンジニアの氏名・連絡先・生年月日・現所属・希望条件',
+  'retention.schedule.kind.engineers': 'エンジニアの氏名・連絡先・生年月日・現所属・補足情報',
   'retention.schedule.kind.skill_sheets': 'スキルシートの原本',
   'retention.schedule.kind.skill_sheet_extractions': 'スキルシートの抽出結果',
   'retention.schedule.kind.engineer_careers': 'エンジニアの経歴（行ごと）',

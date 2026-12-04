@@ -16,10 +16,9 @@
 //    🔴 中身はサーバにも AI にも送らない。🔴 アップロードが失敗したら経歴も変えない。
 //    🔴 他のセクションを編集中は「はい」を押せない（保存がその編集を閉じてしまうため）。
 import { useMemo, useRef, useState, useTransition, type DragEvent } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { t } from '@ses/i18n';
-import { Badge, Button, CARD_ACTION_LINK_CLASSES, Icon, cn } from '@ses/ui';
+import { Badge, Button, Icon, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
 import { careerRowsFromSheetText, type SheetCareerRow } from '../../../../lib/ai-intake/career-rows';
 import { extractTextFromFile, intakeFileKind } from '../../../../lib/ai-intake/file-text';
@@ -51,7 +50,6 @@ function uploadErrorText(code: string | null): string {
 export function EngineerSkillSheetsCard({
   engineerId,
   items,
-  manageHref,
   canManage,
   canDownload,
   careers,
@@ -60,7 +58,6 @@ export function EngineerSkillSheetsCard({
 }: {
   readonly engineerId: string;
   readonly items: readonly EngineerSkillSheetItem[];
-  readonly manageHref: string;
   readonly canManage: boolean;
   readonly canDownload: boolean;
   /** 登録済みの経歴（「はい」のときの反映先）。 */
@@ -172,11 +169,8 @@ export function EngineerSkillSheetsCard({
   return (
     <SectionCard
       title={t('engineers.detail.card.files')}
-      action={
-        <Link className={CARD_ACTION_LINK_CLASSES} href={manageHref} data-testid="engineer-detail-skill-sheets-link">
-          {t('engineers.detail.link.manageFiles')}
-        </Link>
-      }
+      // ✅ 2026-12-04（宮田の指示「右上の『版の管理・追加』は不要」）: 見出しの導線を外した。版の管理（S-008）は
+      //    ヘッダーの三点リーダー「スキルシートの版管理」から辿る。
       section="skill-sheets"
       className="flex flex-col lg:h-(--detail-sheet-height)"
       bodyClassName="flex min-h-0 flex-1 flex-col gap-3"

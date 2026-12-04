@@ -478,6 +478,8 @@ const FROZEN_EXACT: readonly string[] = [
   'engineer-detail-share-link',
   'engineer-detail-skill-empty',
   'engineer-detail-skill-sheets-lead',
+  // ✅ 2026-12-04: スキルシートカード右上の「版の管理・追加」は宮田の指示「不要」で外し、同じ S-008 への導線である
+  //    三点リーダーの「スキルシートの版管理」がこの testid を引き継いだ。
   'engineer-detail-skill-sheets-link',
   'engineer-detail-skill-table',
   'engineer-detail-view-recorded',
@@ -1822,6 +1824,9 @@ describe('🔴 `packages/ui` の testid は「リテラル / テンプレート 
       // ✅ 2026-12-03: アバターを上部バー以外（人材登録の確認画面）でも使うため `testId` を素通しする
       //    （既定は従来の `app-header-avatar`。呼び出し側は文字列リテラル）。
       'packages/ui/src/components/avatar.tsx',
+      // ✅ 2026-12-04: リンク項目の `testId` を素通しする（S-006 の「版の管理・追加」を外し、凍結済みの
+      //    `engineer-detail-skill-sheets-link` を三点リーダーの同じ導線が引き継ぐため。呼び出し側は文字列リテラル）。
+      'packages/ui/src/components/dropdown-menu.tsx',
       'packages/ui/src/components/folded-list.tsx',
       'packages/ui/src/components/name-cell.tsx',
       // ✅ 2026-10-13（Issue #92 = A）: 挨拶行が作成の導線を受け取るようになり、その `testId` を

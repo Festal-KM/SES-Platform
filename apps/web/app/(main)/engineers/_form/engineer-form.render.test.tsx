@@ -90,7 +90,7 @@ const messages: EngineerFormMessages = {
   unitPriceUnit: '円',
   prefectureLabel: '勤務地（都道府県）',
   remoteModeLabel: 'リモート可否',
-  preferenceNoteLabel: '希望条件',
+  preferenceNoteLabel: '補足情報',
   valueUnset: '指定しない',
 
   contactEmailLabel: 'メールアドレス',
