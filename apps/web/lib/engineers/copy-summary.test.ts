@@ -47,6 +47,7 @@ function panel(overrides: Partial<EngineerPanelView> = {}): EngineerPanelView {
     initials: 'Y.Y',
     gender: 'MALE',
     birthDate: '1997-04-10',
+    affiliationKind: 'OWN',
     ...overrides,
   };
 }
@@ -153,10 +154,19 @@ describe('人材のコピペ用サマリ（2026-12-02 の形）', () => {
     expect(careerOnly).not.toContain('【備考】');
   });
 
+  it('✅ 2026-12-04（暫定: Issue #254）: 所属が BP の人材は【所属】を行ごと出さない（BP・所属企業名・商流を載せない）', () => {
+    const bp = text({ employmentType: 'FREELANCE' }, { affiliationKind: 'BP' });
+    expect(bp).not.toContain('【所属】');
+    expect(bp).not.toContain('BP');
+    expect(bp).not.toContain('社先');
+    expect(text({ employmentType: 'FREELANCE' })).toContain('【所属】弊社フリーランス');
+  });
+
   it('未設定の項目は行ごと出さない（並行は稼働状況なので常に出る）', () => {
     const source: EngineerCopySource = {
       ownership: 'PARTNER',
       employmentType: null,
+      affiliationKind: 'OWN',
       residencePrefecture: null,
       availability: 'WORKING',
       availableFrom: null,

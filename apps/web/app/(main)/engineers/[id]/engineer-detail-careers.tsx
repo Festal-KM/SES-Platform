@@ -122,6 +122,7 @@ export function EngineerCareersTab({
         title={t('engineers.detail.section.careers')}
         note={t('engineers.detail.card.careersNote')}
         section="careers-all"
+        lead="offset"
         action={
           session.canEdit ? (
             <Button type="button" variant="secondary" size="sm" onClick={() => open({ ...EMPTY, key: `new-${Date.now()}` })} data-testid="engineer-detail-career-add">

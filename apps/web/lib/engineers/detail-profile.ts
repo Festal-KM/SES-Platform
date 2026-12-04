@@ -16,6 +16,7 @@ import type { CareerRowView } from './careers';
 import { formatUnitPrice, formatYears } from './detail';
 import type { EngineerFreeSkill } from './free-skills';
 import {
+  ENGINEER_AVAILABILITY_MESSAGE_KEYS,
   ENGINEER_CAREER_SOURCE_MESSAGE_KEYS,
   ENGINEER_GENDER_MESSAGE_KEYS,
   SKILL_CATEGORY_ORDER,
@@ -36,7 +37,7 @@ export function unsetLabel(): string {
 
 /** ヘッダー中央の重要情報（ラベル小・値大）。 */
 export type EngineerProfileFact = {
-  readonly key: 'unitPrice' | 'availableFrom' | 'prefecture' | 'remoteMode';
+  readonly key: 'unitPrice' | 'availableFrom' | 'remoteMode';
   readonly label: string;
   readonly value: string;
   /** 未登録（「未設定」を控えめに描く）。 */
@@ -48,6 +49,10 @@ function slashDate(isoDay: string): string {
   return isoDay.replaceAll('-', '/');
 }
 
+/**
+ * ✅ 2026-12-04（改訂 52。宮田の指示「勤務地と希望勤務地はいらない」）: 単価 / 稼働可能時期 / 希望勤務形態の 3 つ。
+ *    勤務地（`prefecture`）は画面に出さない（登録と同じく在住地から保存される値。候補検索・匿名候補が使う）。
+ */
 export function engineerProfileFacts(view: EngineerDetailView): readonly EngineerProfileFact[] {
   const unitPriceValue = view.unitPriceMax ?? view.unitPriceMin;
   const workStyle = engineerWorkStyleLabel(view.remoteMode, view.officeDaysPerWeek ?? null);
@@ -66,12 +71,6 @@ export function engineerProfileFacts(view: EngineerDetailView): readonly Enginee
       unset: view.availableFrom === null,
     },
     {
-      key: 'prefecture',
-      label: t('engineers.detail.profile.prefecture'),
-      value: view.prefecture === null ? unsetLabel() : t(PREFECTURE_MESSAGE_KEYS[view.prefecture]),
-      unset: view.prefecture === null,
-    },
-    {
       key: 'remoteMode',
       label: t('engineers.workStyle.label'),
       value: workStyle ?? unsetLabel(),
@@ -80,10 +79,10 @@ export function engineerProfileFacts(view: EngineerDetailView): readonly Enginee
   ];
 }
 
-/** 所属区分（自社プロパー / 自社フリーランス / 取引先所属）。🔴 取引先側の表示は ctx 由来のラベル（`F-008 AC-2`）。 */
+/** 所属区分（自社プロパー / 自社フリーランス / BPプロパー / BPフリーランス / 取引先所属）。🔴 取引先側の表示は ctx 由来のラベル（`F-008 AC-2`）。 */
 export function engineerOwnershipText(view: EngineerDetailView, ownershipLabel: string): string {
   return view.ownership === 'HOST' && view.employmentType
-    ? engineerOwnershipDisplay('HOST', view.employmentType)
+    ? engineerOwnershipDisplay('HOST', view.employmentType, view.affiliationKind)
     : ownershipLabel;
 }
 
@@ -108,49 +107,51 @@ export type EngineerInfoRow = {
   readonly unset: boolean;
 };
 
-export type EngineerBasicGrid = {
-  readonly left: readonly EngineerInfoRow[];
-  readonly right: readonly EngineerInfoRow[];
-  /** 長文（希望条件）。横幅全体を使う。未登録なら `null`（任意項目は省略してよい。§10）。 */
-  readonly wide: EngineerInfoRow | null;
-};
-
-function optionalRow(key: string, label: string, value: string | null | undefined): EngineerInfoRow | null {
-  return value ? { key, label, value, unset: false } : null;
+function row(key: string, label: string, value: string | null | undefined): EngineerInfoRow {
+  return value ? { key, label, value, unset: false } : { key, label, value: unsetLabel(), unset: true };
 }
 
 /**
- * 🔴 **重要項目**（所属区分 / 勤務地 / 希望勤務形態）は未登録でも行を残して「未設定」。
- *    **補足項目**（イニシャル / 性別 / 在住 / 最寄り駅 / 希望条件）は未登録なら行ごと省略する。
- * 🔴 稼働状況・稼働可能時期・単価はヘッダーに出すので、ここに重ねない（人間の指示 §6-1）。
+ * ✅ 2026-12-04（改訂 52）: セクションは登録画面（`S-007` 新規登録）と同じ切り方・同じ語にする
+ *    （基本情報 / 稼働情報・営業条件 / 連絡先）。🔴 **登録できる項目は未登録でも行を残して「未設定」**
+ *    （何を登録できるかが見えるように。宮田の指示「在住地と最寄駅の登録が必要」）。
+ * 🔴 在住地・最寄り駅は自社の人材だけ（`canUseResidence`。`S-007` と同じ線）。
  */
-export function engineerBasicGrid(view: EngineerDetailView, ownershipLabel: string): EngineerBasicGrid {
+export function engineerBasicRows(view: EngineerDetailView, canUseResidence: boolean): readonly EngineerInfoRow[] {
+  return [
+    row('displayName', t('engineers.displayName.label'), view.displayName),
+    row('initials', t('engineers.initials.label'), view.initials),
+    row('gender', t('engineers.gender.label'), view.gender ? t(ENGINEER_GENDER_MESSAGE_KEYS[view.gender]) : null),
+    ...(canUseResidence
+      ? [
+          row('residencePrefecture', t('engineers.residence.label'), view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : null),
+          row('nearestStation', t('engineers.nearestStation.label'), view.nearestStation),
+        ]
+      : []),
+  ];
+}
+
+/** 稼働情報・営業条件。所属区分は ctx 由来のラベル（取引先の人材は「取引先（自社）」等。`F-008 AC-2`）。 */
+export function engineerConditionRows(view: EngineerDetailView, ownershipText: string): readonly EngineerInfoRow[] {
+  const unitPriceValue = view.unitPriceMax ?? view.unitPriceMin;
   const workStyle = engineerWorkStyleLabel(view.remoteMode, view.officeDaysPerWeek ?? null);
-  const left = [
-    { key: 'ownership', label: t('engineers.ownership.label'), value: engineerOwnershipText(view, ownershipLabel), unset: false },
-    optionalRow('initials', t('engineers.initials.label'), view.initials),
-    optionalRow('gender', t('engineers.gender.label'), view.gender ? t(ENGINEER_GENDER_MESSAGE_KEYS[view.gender]) : null),
+  return [
+    row('availability', t('engineers.availability.label'), t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[view.availability])),
+    row('availableFrom', t('engineers.availableFrom.label'), view.availableFrom === null ? null : slashDate(view.availableFrom)),
+    row('utilizationRate', t('engineers.intake.utilization'), view.utilizationRate == null ? null : `${String(view.utilizationRate)}%`),
+    row('unitPrice', t('engineers.intake.unitPriceMonthly'), unitPriceValue === null ? null : formatUnitPrice(view.unitPriceMin, view.unitPriceMax)),
+    { key: 'ownership', label: t('engineers.ownership.label'), value: ownershipText, unset: false },
+    row('remoteMode', t('engineers.workStyle.label'), workStyle),
+    row('preferenceNote', t('engineers.preferenceNote.label'), view.preferenceNote),
   ];
-  const right = [
-    {
-      key: 'prefecture',
-      label: t('engineers.detail.profile.prefecture'),
-      value: view.prefecture === null ? unsetLabel() : t(PREFECTURE_MESSAGE_KEYS[view.prefecture]),
-      unset: view.prefecture === null,
-    },
-    optionalRow(
-      'residencePrefecture',
-      t('engineers.list.column.residence'),
-      view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : null,
-    ),
-    optionalRow('nearestStation', t('engineers.nearestStation.label'), view.nearestStation),
-    { key: 'remoteMode', label: t('engineers.workStyle.label'), value: workStyle ?? unsetLabel(), unset: workStyle === null },
+}
+
+/** 連絡先（`S-007` と同じ 2 項目。読めるのは編集できるロールだけ = 呼び出し側が判断する）。 */
+export function engineerContactRows(contact: { readonly email: string | null; readonly phone: string | null }): readonly EngineerInfoRow[] {
+  return [
+    row('contactEmail', t('engineers.contact.email.label'), contact.email),
+    row('contactPhone', t('engineers.contact.phone.label'), contact.phone),
   ];
-  return {
-    left: left.filter((row): row is EngineerInfoRow => row !== null),
-    right: right.filter((row): row is EngineerInfoRow => row !== null),
-    wide: optionalRow('preferenceNote', t('engineers.preferenceNote.label'), view.preferenceNote),
-  };
 }
 
 // ----------------------------------------------------------------------------

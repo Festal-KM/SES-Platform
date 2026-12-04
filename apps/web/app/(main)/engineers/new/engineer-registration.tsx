@@ -46,8 +46,18 @@ import { Tooltip } from '@ses/ui/client';
 import { engineerIntakeFromText, jstToday } from '../../../../lib/ai-intake/engineer-intake';
 import { extractTextFromFile, INTAKE_FILE_ACCEPT, INTAKE_TEXT_MAX_LENGTH, type FileTextOutcome } from '../../../../lib/ai-intake/file-text';
 import { mergeIntake, type IntakeCandidate, type IntakeSourceResult } from '../../../../lib/ai-intake/merge';
-import { ENGINEER_GENDER_MESSAGE_KEYS, ENGINEER_GENDER_OPTIONS, skillCategoryLabel as categoryLabel } from '../../../../lib/engineers/labels';
+import {
+  ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS,
+  ENGINEER_AFFILIATION_KIND_OPTIONS,
+  ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS,
+  ENGINEER_COMMERCIAL_TIER_OPTIONS,
+  ENGINEER_GENDER_MESSAGE_KEYS,
+  ENGINEER_GENDER_OPTIONS,
+  engineerOwnershipDisplay,
+  skillCategoryLabel as categoryLabel,
+} from '../../../../lib/engineers/labels';
 import { SKILL_SHEET_CONTENT_TYPES } from '../../../../lib/skill-sheets/schemas';
+import { SkillPicker } from '../_form/skill-picker';
 import { uploadSkillSheet } from '../../../../lib/skill-sheets/upload-client';
 import {
   toRequestBody,
@@ -55,7 +65,6 @@ import {
   type CareerRowErrors,
   type EngineerFormCareer,
   type EngineerFormMessages,
-  type EngineerFormSkill,
   type EngineerFormValues,
   type SelectOption,
   type SkillDictionaryOption,
@@ -92,13 +101,6 @@ const FILE_ERROR_KEYS = {
 } as const satisfies Record<FileErrorReason, MessageKey>;
 
 
-/** スキル名の比較用（全角・半角と大文字・小文字の違いを無視する）。 */
-/** カテゴリの選択肢「その他（自由入力）」の値。辞書のカテゴリと重ならない。 */
-const FREE_SKILL_CATEGORY = '__FREE__';
-
-function skillKey(name: string): string {
-  return name.normalize('NFKC').trim().toLowerCase();
-}
 
 function isSkillSheetType(contentType: string): boolean {
   return (SKILL_SHEET_CONTENT_TYPES as readonly string[]).includes(contentType);
@@ -178,8 +180,9 @@ async function generateCareerSummaryWithAi(values: EngineerFormValues): Promise<
           birthDates: [],
           emails: present([values.contactEmail]),
           phones: present([values.contactPhone]),
-          affiliations: [],
-          unitPrices: present([values.unitPrice]),
+          // ✅ 2026-12-04: 所属企業名（BP）と本人希望単価も伏せる値に入れる（入力中の値。保存はしない）。
+          affiliations: present([values.affiliationKind === 'BP' ? values.affiliationLabel : '']),
+          unitPrices: present([values.unitPrice, values.employmentType === 'FREELANCE' ? values.desiredUnitPrice : '']),
         },
       }),
     });
@@ -428,11 +431,6 @@ export function EngineerRegistration({
   const [missingName, setMissingName] = useState(false);
   const [careerErrors, setCareerErrors] = useState<Readonly<Record<string, CareerRowErrors>>>({});
   const [createdWithoutSheet, setCreatedWithoutSheet] = useState<string | null>(null);
-  const [skillCategory, setSkillCategory] = useState('');
-  const [skillDraftId, setSkillDraftId] = useState('');
-  const [skillDraftName, setSkillDraftName] = useState('');
-  const [skillDraftYears, setSkillDraftYears] = useState('');
-  const [skillDuplicate, setSkillDuplicate] = useState(false);
   const [summaryGeneration, setSummaryGeneration] = useState<CareerSummaryGeneration>('IDLE');
   /** 最後に「AIで生成」した実行記録（登録時に渡し、出所を残す）。 */
   const [summaryRunId, setSummaryRunId] = useState<string | null>(null);
@@ -561,41 +559,9 @@ export function EngineerRegistration({
 
   // ---------------------------------------------------------------- スキル・経歴
   const categoryOf = useMemo(() => new Map(skillDictionary.map((entry) => [entry.id, entry.category])), [skillDictionary]);
-  const dictionaryByKey = useMemo(() => new Map(skillDictionary.map((entry) => [skillKey(entry.name), entry])), [skillDictionary]);
-  const categories = useMemo(() => [...new Set(skillDictionary.map((entry) => entry.category))], [skillDictionary]);
-  const skillChoices = skillDictionary.filter((entry) => (skillCategory === '' || entry.category === skillCategory) && !values.skills.some((skill) => skill.skillId === entry.id));
   const freeSkills = values.freeSkills ?? [];
   const skillCount = values.skills.length + freeSkills.length;
 
-  /**
-   * ✅ 2026-12-03（宮田の指示）: カテゴリ → スキルの順に辞書から選ぶ。辞書に無い名前は、カテゴリで
-   * 「その他」を選ぶと自由に入力でき、「辞書外」として名前と経験年数ごと保存する（`engineers.free_skills`）。
-   * 自由入力の名前が辞書の名前と一致したときは辞書のスキルとして足す。
-   */
-  function addSkill(): void {
-    const years = skillDraftYears.trim() === '' ? '0' : skillDraftYears.trim();
-    const entry = skillCategory === FREE_SKILL_CATEGORY
-      ? dictionaryByKey.get(skillKey(skillDraftName.trim()))
-      : skillDictionary.find((item) => item.id === skillDraftId);
-    const name = skillDraftName.trim();
-    if (entry === undefined && (skillCategory !== FREE_SKILL_CATEGORY || name === '')) return;
-    const duplicate = entry !== undefined
-      ? values.skills.some((skill) => skill.skillId === entry.id)
-      : freeSkills.some((skill) => skillKey(skill.label) === skillKey(name));
-    if (duplicate) { setSkillDuplicate(true); return; }
-    if (entry !== undefined) {
-      update({ skills: [...values.skills, { skillId: entry.id, name: entry.name, yearsOfExperience: years, level: '' }] });
-    } else {
-      update({ freeSkills: [...freeSkills, { label: name, yearsOfExperience: years }] });
-    }
-    setSkillDraftId('');
-    setSkillDraftName('');
-    setSkillDraftYears('');
-    setSkillDuplicate(false);
-  }
-  function updateSkill(skillId: string, patch: Partial<EngineerFormSkill>): void {
-    update({ skills: values.skills.map((skill) => (skill.skillId === skillId ? { ...skill, ...patch } : skill)) });
-  }
   async function generateSummary(): Promise<void> {
     setSummaryGeneration('RUNNING');
     const result = await generateCareerSummaryWithAi(values);
@@ -878,11 +844,38 @@ export function EngineerRegistration({
             </WithUnit>
           </Item>
           <Item review={review} field="employmentType" label={t('engineers.employmentType.label')}>
-            <Select value={values.employmentType || 'PROPER'} onChange={(event) => update({ employmentType: event.target.value })} disabled={locked} data-testid="engineer-employment-type">
-              <option value="PROPER">{t('engineers.employmentType.PROPER')}</option>
-              <option value="FREELANCE">{t('engineers.employmentType.FREELANCE')}</option>
+            <Select value={values.employmentType || 'PROPER'} onChange={(event) => update({ employmentType: event.target.value, ...(event.target.value === 'FREELANCE' ? {} : { desiredUnitPrice: '' }) })} disabled={locked} data-testid="engineer-employment-type">
+              <option value="PROPER">{t('engineers.employmentType.option.PROPER')}</option>
+              <option value="FREELANCE">{t('engineers.employmentType.option.FREELANCE')}</option>
             </Select>
           </Item>
+          {/* ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）。BP なら所属企業名・商流（※非公開）。 */}
+          <Item review={review} label={t('engineers.affiliationKind.label')}>
+            <Select value={values.affiliationKind || 'OWN'} onChange={(event) => update({ affiliationKind: event.target.value, ...(event.target.value === 'BP' ? {} : { affiliationLabel: '', commercialTier: '' }) })} disabled={locked} data-testid="engineer-affiliation-kind">
+              {ENGINEER_AFFILIATION_KIND_OPTIONS.map((kind) => <option key={kind} value={kind}>{t(ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS[kind])}</option>)}
+            </Select>
+          </Item>
+          {values.affiliationKind === 'BP' ? (
+            <Item review={review} label={t('engineers.affiliationLabel.label')} help={t('engineers.affiliationLabel.hint')}>
+              <Input value={values.affiliationLabel ?? ''} maxLength={100} onChange={(event) => update({ affiliationLabel: event.target.value })} disabled={locked} data-testid="engineer-affiliation-label" />
+            </Item>
+          ) : null}
+          {values.affiliationKind === 'BP' ? (
+            <Item review={review} label={t('engineers.commercialTier.label')} help={t('engineers.commercialTier.hint')}>
+              <Select value={values.commercialTier ?? ''} onChange={(event) => update({ commercialTier: event.target.value })} disabled={locked} data-testid="engineer-commercial-tier">
+                <option value="">{messages.valueUnset}</option>
+                {ENGINEER_COMMERCIAL_TIER_OPTIONS.map((tier) => <option key={tier} value={String(tier)}>{t(ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS[tier])}</option>)}
+              </Select>
+            </Item>
+          ) : null}
+          {/* ✅ 2026-12-04（宮田の指示）: フリーランスの本人希望単価（※非公開。社内だけの仕入れ値）。 */}
+          {values.employmentType === 'FREELANCE' ? (
+            <Item review={review} label={t('engineers.desiredUnitPrice.label')} help={t('engineers.desiredUnitPrice.hint')}>
+              <WithUnit unit={t('engineers.intake.manYen')}>
+                <Input type="number" inputMode="decimal" min={0} step={1} value={yenToMan(values.desiredUnitPrice ?? '')} onChange={(event) => update({ desiredUnitPrice: manToYen(event.target.value) })} disabled={locked} data-testid="engineer-desired-unit-price" />
+              </WithUnit>
+            </Item>
+          ) : null}
           <Item review={review} field="remoteMode" label={t('engineers.workStyle.label')}>
             <Select value={values.remoteMode} onChange={(event) => update({ remoteMode: event.target.value, ...(event.target.value === 'PARTIAL_REMOTE' ? {} : { officeDaysPerWeek: '' }) })} disabled={locked} data-testid="engineer-remote-mode">
               <option value="">{messages.valueUnset}</option>
@@ -909,130 +902,16 @@ export function EngineerRegistration({
           title={`${messages.sectionSkills}（${String(skillCount)}${messages.reviewUnit}）`}
           aside={aiFilled.has('skills') ? <span className="inline-flex items-center gap-1 text-xs text-brand"><Icon name="sparkles" size="sm" />{t('engineers.intake.aiFilledTip')}</span> : null}
         />
-        {/* 入力（上）→ 一覧（下）。カテゴリ → スキルの順に選ぶ（「その他」は自由入力）。 */}
-        <div className="flex flex-wrap items-end gap-2">
-          <Field as="div" width="auto" label={t('engineers.intake.skillCategory')}>
-            <Select value={skillCategory} onChange={(event) => { setSkillCategory(event.target.value); setSkillDraftId(''); setSkillDraftName(''); setSkillDuplicate(false); }} disabled={locked} data-testid="engineer-skill-category">
-              <option value="">{t('engineers.intake.allCategories')}</option>
-              {categories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}
-              <option value={FREE_SKILL_CATEGORY}>{t('engineers.intake.skillFreeOption')}</option>
-            </Select>
-          </Field>
-          {skillCategory === FREE_SKILL_CATEGORY ? (
-            <Field as="div" width="auto" className="min-w-64 flex-1" label={messages.skillColumnSkill}>
-              <Input
-                value={skillDraftName}
-                maxLength={80}
-                placeholder={t('engineers.intake.skillInputPlaceholder')}
-                onChange={(event) => { setSkillDraftName(event.target.value); setSkillDuplicate(false); }}
-                onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); addSkill(); } }}
-                disabled={locked}
-                data-testid="engineer-skill-name"
-              />
-            </Field>
-          ) : (
-            <Field as="div" width="auto" className="min-w-64 flex-1" label={messages.skillColumnSkill}>
-              <Select value={skillDraftId} onChange={(event) => { setSkillDraftId(event.target.value); setSkillDuplicate(false); }} disabled={locked} data-testid="engineer-skill-select">
-                <option value="">{messages.valueUnset}</option>
-                {skillChoices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-              </Select>
-            </Field>
-          )}
-          <Field as="div" width="auto" label={messages.skillColumnYears}>
-            <WithUnit unit={t('engineers.intake.yearsUnit')}>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step={1}
-                className="w-20"
-                value={skillDraftYears}
-                onChange={(event) => setSkillDraftYears(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addSkill(); } }}
-                disabled={locked}
-                data-testid="engineer-skill-years"
-              />
-            </WithUnit>
-          </Field>
-          <Button type="button" variant="secondary" onClick={addSkill} disabled={locked || (skillCategory === FREE_SKILL_CATEGORY ? skillDraftName.trim() === '' : skillDraftId === '')} data-testid="engineer-skill-add">
-            <Icon name="plus" size="sm" />
-            {messages.skillAdd}
-          </Button>
-        </div>
-        {skillDuplicate ? <p role="alert" className="m-0 mt-1 text-xs text-danger">{t('engineers.intake.skillDuplicate')}</p> : null}
-        <div className="mt-4">
-          <Table data-testid="engineer-skill-table">
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('engineers.intake.skillCategory')}</TableHead>
-                <TableHead>{messages.skillColumnSkill}</TableHead>
-                <TableHead>{messages.skillColumnYears}</TableHead>
-                <TableHead><span className="sr-only">{messages.skillColumnActions}</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {values.skills.map((skill) => (
-                <TableRow key={skill.skillId} data-testid={`engineer-skill-row-${skill.skillId}`}>
-                  <TableCell className="text-fg-muted">{categoryLabel(categoryOf.get(skill.skillId) ?? '')}</TableCell>
-                  <TableCell>{skill.name}</TableCell>
-                  <TableCell>
-                    <WithUnit unit={t('engineers.intake.yearsUnit')}>
-                      <Input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        step={1}
-                        className="w-20"
-                        aria-label={`${skill.name} ${messages.skillColumnYears}`}
-                        value={skill.yearsOfExperience}
-                        onChange={(event) => updateSkill(skill.skillId, { yearsOfExperience: event.target.value })}
-                        disabled={locked}
-                        data-testid={`engineer-skill-years-${skill.skillId}`}
-                      />
-                    </WithUnit>
-                  </TableCell>
-                  <TableCell>
-                    <Button type="button" variant="ghost" size="sm" aria-label={`${skill.name} ${messages.skillRemove}`} onClick={() => update({ skills: values.skills.filter((item) => item.skillId !== skill.skillId) })} disabled={locked} data-testid={`engineer-skill-remove-${skill.skillId}`}>
-                      <Icon name="trash" size="sm" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {freeSkills.map((skill, index) => (
-                <TableRow key={`free-${skill.label}`} data-testid={`engineer-skill-free-row-${String(index)}`}>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-1">
-                      <Badge variant="neutral" shape="outline">{t('engineers.intake.skillFreeCategory')}</Badge>
-                      <Help text={t('engineers.intake.skillFreeTip')} />
-                    </span>
-                  </TableCell>
-                  <TableCell>{skill.label}</TableCell>
-                  <TableCell>
-                    <WithUnit unit={t('engineers.intake.yearsUnit')}>
-                      <Input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        step={1}
-                        className="w-20"
-                        aria-label={`${skill.label} ${messages.skillColumnYears}`}
-                        value={skill.yearsOfExperience}
-                        onChange={(event) => update({ freeSkills: freeSkills.map((item, i) => (i === index ? { ...item, yearsOfExperience: event.target.value } : item)) })}
-                        disabled={locked}
-                        data-testid={`engineer-skill-free-years-${String(index)}`}
-                      />
-                    </WithUnit>
-                  </TableCell>
-                  <TableCell>
-                    <Button type="button" variant="ghost" size="sm" aria-label={`${skill.label} ${messages.skillRemove}`} onClick={() => update({ freeSkills: freeSkills.filter((_, i) => i !== index) })} disabled={locked}>
-                      <Icon name="trash" size="sm" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        {/* ✅ 2026-12-04: 入力（カテゴリ → スキル〔「その他」は自由入力〕→ 経験年数 → 追加）と一覧は共通部品
+            （`_form/skill-picker.tsx`。人材詳細のスキルのセクションと同じ操作にする）。 */}
+        <SkillPicker
+          dictionary={skillDictionary}
+          skills={values.skills}
+          freeSkills={freeSkills}
+          makeSkill={(entry, years) => ({ skillId: entry.id, name: entry.name, yearsOfExperience: years, level: '' })}
+          onChange={(next) => update({ skills: [...next.skills], freeSkills: [...next.freeSkills] })}
+          disabled={locked}
+        />
       </section>
 
       {/* 経歴 */}
@@ -1158,7 +1037,11 @@ export function EngineerRegistration({
 
   // ---------------------------------------------------------------- 確認画面
   const labelOf = (options: readonly SelectOption[], value: string | undefined): string => options.find((option) => option.value === value)?.label ?? '';
-  const employmentLabel = t(values.employmentType === 'FREELANCE' ? 'engineers.employmentType.FREELANCE' : 'engineers.employmentType.PROPER');
+  const employmentLabel = engineerOwnershipDisplay('HOST', values.employmentType === 'FREELANCE' ? 'FREELANCE' : 'PROPER', values.affiliationKind === 'BP' ? 'BP' : 'OWN');
+  const isBp = values.affiliationKind === 'BP';
+  const tierValue = Number(values.commercialTier ?? '');
+  const tierLabel = tierValue >= 1 && tierValue <= 5 ? t(ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS[tierValue as 1 | 2 | 3 | 4 | 5]) : '';
+  const privateMark = <span className="ml-2 text-warning">{t('engineers.intake.confirm.private')}</span>;
   const genderLabel = values.gender ? t(ENGINEER_GENDER_MESSAGE_KEYS[values.gender as keyof typeof ENGINEER_GENDER_MESSAGE_KEYS]) : '';
   const residenceLabel = labelOf(prefectureOptions, values.residencePrefecture);
   const station = (values.nearestStation ?? '').trim();
@@ -1242,6 +1125,11 @@ export function EngineerRegistration({
             <Value label={messages.availabilityLabel} value={availabilityLabel} />
             <Value label={t('engineers.employmentType.label')} value={employmentLabel} />
             <Value label={t('engineers.intake.unitPriceMonthly')} value={values.unitPrice === '' ? '' : `${yenToMan(values.unitPrice)}${t('engineers.intake.manYen')}`} />
+            {values.employmentType === 'FREELANCE' ? (
+              <Value label={<>{t('engineers.desiredUnitPrice.label')}{privateMark}</>} value={(values.desiredUnitPrice ?? '') === '' ? '' : `${yenToMan(values.desiredUnitPrice ?? '')}${t('engineers.intake.manYen')}`} />
+            ) : null}
+            {isBp ? <Value label={t('engineers.affiliationLabel.label')} value={(values.affiliationLabel ?? '').trim()} /> : null}
+            {isBp ? <Value label={<>{t('engineers.commercialTier.label')}{privateMark}</>} value={tierLabel} /> : null}
             <Value label={t('engineers.workStyle.label')} value={workStyleLabel} />
             <Value label={messages.preferenceNoteLabel} value={values.preferenceNote} className="col-span-2" />
           </dl>

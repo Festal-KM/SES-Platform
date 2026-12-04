@@ -26,12 +26,21 @@ import {
   type CareerSummaryDraftView,
   type EngineerAvailability,
   type RemoteMode,
+  type EngineerAffiliationKind,
   type EngineerEmploymentType,
   type EngineerGender,
 } from '@ses/db';
 import type { PrefectureCode } from '@ses/domain';
 import { NotFoundError, ValidationError } from '../api/errors';
-import { employmentTypeForCreate, employmentTypeForUpdate, officeDaysToStore } from './work-style-rules';
+import {
+  affiliationKindForCreate,
+  assertHostOnlyEngineerFields,
+  conditionalFieldForCreate,
+  conditionalFieldForUpdate,
+  employmentTypeForCreate,
+  employmentTypeForUpdate,
+  officeDaysToStore,
+} from './work-style-rules';
 // 🔴 T-06-01: `decimalToNumber` / `toIsoDay` はこのファイルにあったが、案件側
 //    （`lib/projects/service.ts`）も同じ変換を要するため `lib/format/db-values.ts` へ移した。
 //    「エンジニアのサービスから案件のサービスが import する」形にすると、機能モジュール間に
@@ -106,7 +115,7 @@ export type EngineerSkillView = {
 
 /**
  * `S-006`（詳細）と `S-007`（編集）が共通で出す項目（docs/05 §6.4 #17 の `OwnEngineerDetailView`）。
- * 🔴 `docs/05` §3.4 の列をすべて出さない —— `birthDate` / `affiliationLabel` / `city` は
+ * 🔴 `docs/05` §3.4 の列をすべて出さない —— `birthDate` / `city` は
  *    どちらの画面の項目でもない（`BR-52` / `F-008 AC-1`）ため読み出しもしない。
  */
 export type EngineerBaseView = {
@@ -128,6 +137,20 @@ export type EngineerBaseView = {
   readonly remoteMode: RemoteMode | null;
   /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
   readonly employmentType?: EngineerEmploymentType | null;
+  /**
+   * ✅ 2026-12-04: 本人希望単価（月額・円。自社フリーランスの社内の仕入れ値）。
+   * 🔴 ホストの利用者が自社所属の人材を開いたときだけ非 null（取引先の利用者には値を返さない）。
+   *    一覧（#15）・匿名候補・提案の凍結・コピペ用サマリ・AI 入力には載せない。
+   */
+  readonly desiredUnitPrice?: number | null;
+  /**
+   * ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）・所属企業名・商流（何社先）。
+   * 🔴 `desiredUnitPrice` と同じく、ホストの利用者が自社所属の人材を開いたときだけ非 null。
+   *    所属企業名は提案の凍結（経路 2）には従来どおり載るが、一覧（#15）・匿名候補・コピペ用サマリには載せない。
+   */
+  readonly affiliationKind?: EngineerAffiliationKind | null;
+  readonly affiliationLabel?: string | null;
+  readonly commercialTier?: number | null;
   /** ✅ 2026-12-02: 「週○回まで出社可能」の回数。 */
   readonly officeDaysPerWeek?: number | null;
   readonly preferenceNote: string | null;
@@ -321,6 +344,19 @@ function emptyToNullText(value: string | null | undefined): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
+/** 🔴 #16 PATCH で自社人材だけが持つ項目（取引先の利用者・取引先の人材からは受け付けない）。 */
+const HOST_ONLY_UPDATE_FIELDS = [
+  'residencePrefecture',
+  'nearestStation',
+  'employmentType',
+  'affiliationKind',
+  'affiliationLabel',
+  'commercialTier',
+  'desiredUnitPrice',
+] as const;
+/** 🔴 #16 POST で取引先の利用者から受け付けない項目（在住・最寄り駅は従来どおり受け付ける）。 */
+const HOST_ONLY_CREATE_FIELDS = ['affiliationKind', 'affiliationLabel', 'commercialTier', 'desiredUnitPrice'] as const;
+
 /**
  * `POST /api/engineers`（#16）。
  *
@@ -334,6 +370,14 @@ export async function createEngineer(
 ): Promise<EngineerSaveOutcome> {
   assertUnitPriceRange(input.unitPriceMin, input.unitPriceMax);
   const skills = normalizeSkills(input.skills);
+  // 🔴 所属・所属企業名・商流・本人希望単価は自社人材だけ（取引先の利用者が登録する人材は取引先所属になる）。
+  assertHostOnlyEngineerFields(
+    { partnerCompanyId: ctx.partnerCompanyId, ownerPartnerCompanyId: ctx.partnerCompanyId },
+    input,
+    HOST_ONLY_CREATE_FIELDS,
+  );
+  const employmentType = employmentTypeForCreate(ctx.partnerCompanyId, input.employmentType);
+  const affiliationKind = affiliationKindForCreate(input.affiliationKind);
 
   return withTenant(ctx, async (db) => {
     await assertSkillsExist(db, skills);
@@ -358,7 +402,13 @@ export async function createEngineer(
         prefecture: input.prefecture,
         remoteMode: input.remoteMode,
         // 🔴 自社人材は必ず 2 値のどちらか / 取引先は持たない（`work-style-rules.ts`）。
-        employmentType: employmentTypeForCreate(ctx.partnerCompanyId, input.employmentType),
+        employmentType,
+        // ✅ 2026-12-04: 本人希望単価は自社フリーランスのときだけ保存する（`work-style-rules.ts`）。
+        desiredUnitPrice: conditionalFieldForCreate(employmentType === 'FREELANCE', input.desiredUnitPrice),
+        // ✅ 2026-12-04（暫定: Issue #254）: 所属企業名・商流は所属が BP のときだけ保存する。
+        affiliationKind,
+        affiliationLabel: conditionalFieldForCreate(affiliationKind === 'BP', emptyToNullText(input.affiliationLabel)),
+        commercialTier: conditionalFieldForCreate(affiliationKind === 'BP', input.commercialTier),
         // 🔴 回数は「週○回まで出社可能」のときだけ意味を持つ（それ以外では保存しない）。
         officeDaysPerWeek: officeDaysToStore(input.remoteMode, input.officeDaysPerWeek),
         preferenceNote: input.preferenceNote,
@@ -418,10 +468,37 @@ export async function updateEngineer(
   return withTenant(ctx, async (db) => {
     const current = await db.engineer.findFirst({
       where: { id },
-      select: { id: true, unitPriceMin: true, unitPriceMax: true, remoteMode: true, officeDaysPerWeek: true },
+      select: {
+        id: true,
+        ownerPartnerCompanyId: true,
+        employmentType: true,
+        affiliationKind: true,
+        unitPriceMin: true,
+        unitPriceMax: true,
+        remoteMode: true,
+        officeDaysPerWeek: true,
+      },
     });
     if (current === null) throw new NotFoundError();
+    const scope = { partnerCompanyId: ctx.partnerCompanyId, ownerPartnerCompanyId: current.ownerPartnerCompanyId };
+    // 🔴 在住・最寄り駅・所属区分・所属・所属企業名・商流・本人希望単価は自社人材だけ。
+    //    取引先の利用者・取引先の人材には 400（画面が送らないことに頼らない）。
+    assertHostOnlyEngineerFields(scope, patch, HOST_ONLY_UPDATE_FIELDS);
     const employmentType = employmentTypeForUpdate(ctx.partnerCompanyId, patch.employmentType);
+    // ✅ 2026-12-04: 条件つきの項目は**更新後の値**で判定する（プロパー / 自社に切り替えたら消す）。
+    const desiredUnitPrice = conditionalFieldForUpdate(
+      { applies: (employmentType ?? current.employmentType) === 'FREELANCE', touched: employmentType !== undefined },
+      patch.desiredUnitPrice,
+    );
+    const affiliationCondition = {
+      applies: (patch.affiliationKind ?? current.affiliationKind) === 'BP',
+      touched: patch.affiliationKind !== undefined,
+    };
+    const affiliationLabel = conditionalFieldForUpdate(
+      affiliationCondition,
+      patch.affiliationLabel === undefined ? undefined : emptyToNullText(patch.affiliationLabel),
+    );
+    const commercialTier = conditionalFieldForUpdate(affiliationCondition, patch.commercialTier);
     // 🔴 回数は**更新後の勤務形態**で判定する（回数だけの PATCH でも、勤務形態が「週○回まで出社可能」でなければ保存しない）。
     const officeDaysTouched = patch.remoteMode !== undefined || patch.officeDaysPerWeek !== undefined;
     const officeDaysPerWeek = officeDaysToStore(
@@ -453,6 +530,10 @@ export async function updateEngineer(
       ...(patch.prefecture === undefined ? {} : { prefecture: patch.prefecture }),
       ...(patch.remoteMode === undefined ? {} : { remoteMode: patch.remoteMode }),
       ...(employmentType === undefined ? {} : { employmentType }),
+      ...(desiredUnitPrice === undefined ? {} : { desiredUnitPrice }),
+      ...(patch.affiliationKind === undefined ? {} : { affiliationKind: patch.affiliationKind }),
+      ...(affiliationLabel === undefined ? {} : { affiliationLabel }),
+      ...(commercialTier === undefined ? {} : { commercialTier }),
       // 🔴 回数は「週○回まで出社可能」のときだけ保存する（勤務形態を変えたら日数を消す）。
       ...(officeDaysTouched ? { officeDaysPerWeek } : {}),
       ...(patch.preferenceNote === undefined ? {} : { preferenceNote: patch.preferenceNote }),
@@ -492,7 +573,8 @@ export async function updateEngineer(
 
 /**
  * 詳細・編集が共通で読む列（docs/05 §3.4 のうち `BR-52` の範囲だけ）。
- * 🔴 `birthDate` / `affiliationLabel` / `city` を**書かない**（読めば、いつか画面に出る）。
+ * 🔴 `birthDate` / `city` を**書かない**（読めば、いつか画面に出る）。
+ *    ✅ 2026-12-04: `affiliationLabel` はホスト × 自社人材のときだけ応答に載せる（`toEngineerBaseView`）。
  */
 const ENGINEER_BASE_SELECT = {
   id: true,
@@ -509,6 +591,10 @@ const ENGINEER_BASE_SELECT = {
   prefecture: true,
   remoteMode: true,
   employmentType: true,
+  desiredUnitPrice: true,
+  affiliationKind: true,
+  affiliationLabel: true,
+  commercialTier: true,
   officeDaysPerWeek: true,
   preferenceNote: true,
   publicMemo: true,
@@ -538,6 +624,10 @@ type EngineerBaseRow = {
   readonly prefecture: string | null;
   readonly remoteMode: string | null;
   readonly employmentType: string | null;
+  readonly desiredUnitPrice: number | null;
+  readonly affiliationKind: string;
+  readonly affiliationLabel: string | null;
+  readonly commercialTier: number | null;
   readonly officeDaysPerWeek: number | null;
   readonly preferenceNote: string | null;
   readonly publicMemo: string | null;
@@ -548,10 +638,12 @@ type EngineerBaseRow = {
 };
 
 function toEngineerBaseView(
+  ctx: AuthenticatedTenantCtx,
   row: EngineerBaseRow,
   skills: readonly EngineerSkillView[],
   careers: readonly CareerRowView[],
 ): EngineerBaseView {
+  const hostOwned = ctx.partnerCompanyId === null && row.ownerPartnerCompanyId === null;
   return {
     id: row.id,
     displayName: row.displayName,
@@ -567,6 +659,11 @@ function toEngineerBaseView(
     prefecture: row.prefecture as PrefectureCode | null,
     remoteMode: row.remoteMode as RemoteMode | null,
     employmentType: row.employmentType as EngineerEmploymentType | null,
+    // 🔴 ホストの利用者 × 自社所属の人材のときだけ値を返す（取引先の利用者に仕入れ値・商流を見せない）。
+    desiredUnitPrice: hostOwned ? row.desiredUnitPrice : null,
+    affiliationKind: hostOwned ? (row.affiliationKind as EngineerAffiliationKind) : null,
+    affiliationLabel: hostOwned ? row.affiliationLabel : null,
+    commercialTier: hostOwned ? row.commercialTier : null,
     officeDaysPerWeek: row.officeDaysPerWeek,
     preferenceNote: row.preferenceNote,
     publicMemo: row.publicMemo,
@@ -686,6 +783,7 @@ export async function readEngineerDetail(
     // 🔴 T-09-12: 経歴の閲覧に別 action を作らない —— `BR-27` の「エンジニア詳細の閲覧」の一部である。
     return {
       ...toEngineerBaseView(
+        ctx,
         row,
         await readEngineerSkills(db, row.id),
         await readEngineerCareers(db, row.id),
@@ -726,6 +824,7 @@ export async function readEngineerForEdit(
 
     return {
       ...toEngineerBaseView(
+        ctx,
         row,
         await readEngineerSkills(db, row.id),
         await readEngineerCareers(db, row.id),

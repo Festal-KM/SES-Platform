@@ -68,6 +68,10 @@ export const EMPTY_ENGINEER_FORM_VALUES: EngineerFormValues = {
   residencePrefecture: '',
   nearestStation: '',
   employmentType: '',
+  affiliationKind: 'OWN',
+  affiliationLabel: '',
+  commercialTier: '',
+  desiredUnitPrice: '',
   unitPrice: '',
   prefecture: '',
   remoteMode: '',
@@ -96,6 +100,11 @@ export function toEngineerFormValues(view: EngineerEditView): EngineerFormValues
     residencePrefecture: view.residencePrefecture ?? '',
     nearestStation: view.nearestStation ?? '',
     employmentType: view.employmentType ?? '',
+    // ✅ 2026-12-04: ホスト × 自社人材のときだけ値が来る（取引先の画面では入力欄も出さない）。
+    affiliationKind: view.affiliationKind ?? 'OWN',
+    affiliationLabel: view.affiliationLabel ?? '',
+    commercialTier: view.commercialTier == null ? '' : String(view.commercialTier),
+    desiredUnitPrice: view.desiredUnitPrice == null ? '' : String(view.desiredUnitPrice),
     // ✅ 2026-12-02: 単価は 1 つの値（既存のレンジは上限、無ければ下限）。
     unitPrice: String(view.unitPriceMax ?? view.unitPriceMin ?? ''),
     prefecture: view.prefecture ?? '',

@@ -421,6 +421,12 @@ model Engineer {
   publicMemo            String?   @map("public_memo")
   /// ✅ 2026-12-02: 内部メモ（社内だけ。2000 文字まで。CHECK）。🔴 社外に出る画面・文面・AI 入力・検索には使わない
   internalMemo          String?   @map("internal_memo")
+  /// ✅ 2026-12-04: 本人希望単価（月額・円。CHECK >= 0）。自社人材かつ `employment_type = FREELANCE` のときだけ意味を持つ。🔴 社内だけの仕入れ値。一覧・匿名候補・提案の凍結・コピペ用サマリ・検索・AI 入力・運営者/ゲートの DB ロールには出さない
+  desiredUnitPrice      Int?      @map("desired_unit_price")
+  /// ✅ 2026-12-04（暫定: Issue #254）: 所属（OWN = 自社 / BP = パートナー。TEXT + CHECK）。自社人材だけが意味を持つ。🔴 一覧（#15）・匿名候補・提案の凍結・コピペ用サマリ・AI 入力・運営者/ゲートの DB ロールには出さない
+  affiliationKind       String    @default("OWN") @map("affiliation_kind")
+  /// ✅ 2026-12-04（暫定: Issue #254）: 商流（何社先。1〜5。CHECK）。`affiliation_kind = BP` のときだけ意味を持つ。🔴 非開示の扱いは本人希望単価と同じ
+  commercialTier        Int?      @map("commercial_tier")
   /// ✅ 2026-12-02: 経歴サマリ（コピペ用サマリの最後に載る経歴の要約文。2000 文字まで。CHECK）。🔴 コピペ用サマリ以外の社外に出る画面・文面（匿名候補・提案の凍結）・AI 入力・検索には使わない
   careerSummary         String?   @map("career_summary")
   /// ✅ 2026-12-02: イニシャル（「Y.Y」。英字・ドット・空白で 10 文字まで。大文字に揃える）。🔴 コピペ用サマリの【氏名】だけに使う。匿名候補・提案の凍結・AI 入力・検索・マッチングには使わない

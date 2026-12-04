@@ -85,7 +85,14 @@ import {
   cn,
 } from '@ses/ui';
 import { YEAR_MONTH_PATTERN, floorExperienceYears } from '@ses/domain';
-import { ENGINEER_GENDER_MESSAGE_KEYS, ENGINEER_GENDER_OPTIONS } from '../../../../lib/engineers/labels';
+import {
+  ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS,
+  ENGINEER_AFFILIATION_KIND_OPTIONS,
+  ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS,
+  ENGINEER_COMMERCIAL_TIER_OPTIONS,
+  ENGINEER_GENDER_MESSAGE_KEYS,
+  ENGINEER_GENDER_OPTIONS,
+} from '../../../../lib/engineers/labels';
 // 🔴 ステッパーの状態は純関数（`lib/engineers/registration-steps.ts`）。画面は結果を描くだけである。
 import {
   canImportDocuments,
@@ -149,6 +156,13 @@ export type EngineerFormValues = {
   readonly nearestStation?: string;
   /** ✅ 2026-12-02: 所属区分（`PROPER` / `FREELANCE`。自社人材だけ）。 */
   readonly employmentType?: string;
+  /** ✅ 2026-12-04（暫定: Issue #254）: 所属（`OWN` / `BP`。自社人材だけ）。BP のときだけ所属企業名・商流を送る。 */
+  readonly affiliationKind?: string;
+  readonly affiliationLabel?: string;
+  /** 商流（何社先。`'1'`〜`'5'`、`''` = 未設定）。 */
+  readonly commercialTier?: string;
+  /** ✅ 2026-12-04: 本人希望単価（円の文字列。フリーランスのときだけ送る）。🔴 社内だけの値。 */
+  readonly desiredUnitPrice?: string;
   /**
    * ✅ 2026-12-02（宮田の指示）: 単価は**1 つの値**。送信時に下限・上限の両方へ同じ値を入れる
    * （検索の重なり判定・匿名候補の丸めはそのまま働く）。
@@ -382,6 +396,18 @@ function numberOrNull(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** ✅ 2026-12-04: 所属が BP のときの所属企業名・商流と、フリーランスのときの本人希望単価（自社人材だけ）。 */
+export function conditionalEngineerFields(values: EngineerFormValues) {
+  const bp = values.affiliationKind === 'BP';
+  const freelance = values.employmentType === 'FREELANCE';
+  return {
+    affiliationKind: bp ? ('BP' as const) : ('OWN' as const),
+    affiliationLabel: bp ? emptyToNull(values.affiliationLabel ?? '') : null,
+    commercialTier: bp ? numberOrNull(values.commercialTier ?? '') : null,
+    desiredUnitPrice: freelance ? numberOrNull(values.desiredUnitPrice ?? '') : null,
+  };
+}
+
 /**
  * 送信する body（docs/05 §6.4 #16 の `EngineerInput`）。
  * 🔴 ここに `ownerPartnerCompanyId` を組み立てる余地が無い（値そのものを画面が知らない）。
@@ -395,6 +421,9 @@ export function toRequestBody(values: EngineerFormValues, canUseResidence: boole
     ...(canUseResidence ? { residencePrefecture: emptyToNull(values.residencePrefecture ?? '') } : {}),
     ...(canUseResidence ? { nearestStation: emptyToNull(values.nearestStation ?? '') } : {}),
     ...(canUseResidence ? { employmentType: values.employmentType || 'PROPER' } : {}),
+    // ✅ 2026-12-04: 所属・所属企業名・商流・本人希望単価は自社人材だけ（取引先の画面は送らない = サーバは 400 で拒否する）。
+    //    条件を満たさない項目は `null` を送る（サーバも同じ規則で `null` を保存する）。
+    ...(canUseResidence ? conditionalEngineerFields(values) : {}),
     unitPriceMin: numberOrNull(values.unitPrice),
     unitPriceMax: numberOrNull(values.unitPrice),
     prefecture: emptyToNull(values.prefecture),
@@ -1437,11 +1466,29 @@ export function EngineerForm({
         </Field>
         {/* ✅ 2026-12-02: 所属区分（自社人材だけ。取引先の人材には出さない）。 */}
         {canUseResidence ? <Field className="mb-4" label={t('engineers.employmentType.label')}>
-          <Select name="employmentType" value={values.employmentType || 'PROPER'} onChange={(event) => update({ employmentType: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-employment-type">
+          <Select name="employmentType" value={values.employmentType || 'PROPER'} onChange={(event) => update({ employmentType: event.target.value, ...(event.target.value === 'FREELANCE' ? {} : { desiredUnitPrice: '' }) })} disabled={phase === 'submitting'} data-testid="engineer-employment-type">
             {/* 🔴 未設定を選ばせない（自社人材の所属区分は 2 値のどちらか。未指定はサーバが「自社プロパー」にする）。 */}
-            <option value="PROPER">{t('engineers.employmentType.PROPER')}</option>
-            <option value="FREELANCE">{t('engineers.employmentType.FREELANCE')}</option>
+            <option value="PROPER">{t('engineers.employmentType.option.PROPER')}</option>
+            <option value="FREELANCE">{t('engineers.employmentType.option.FREELANCE')}</option>
           </Select>
+        </Field> : null}
+        {/* ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）。BP なら所属企業名・商流。フリーランスなら本人希望単価（※非公開）。 */}
+        {canUseResidence ? <Field className="mb-4" label={t('engineers.affiliationKind.label')}>
+          <Select name="affiliationKind" value={values.affiliationKind || 'OWN'} onChange={(event) => update({ affiliationKind: event.target.value, ...(event.target.value === 'BP' ? {} : { affiliationLabel: '', commercialTier: '' }) })} disabled={phase === 'submitting'} data-testid="engineer-affiliation-kind">
+            {ENGINEER_AFFILIATION_KIND_OPTIONS.map((kind) => <option key={kind} value={kind}>{t(ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS[kind])}</option>)}
+          </Select>
+        </Field> : null}
+        {canUseResidence && values.affiliationKind === 'BP' ? <Field className="mb-4" label={t('engineers.affiliationLabel.label')} description={t('engineers.affiliationLabel.hint')}>
+          <Input name="affiliationLabel" value={values.affiliationLabel ?? ''} maxLength={100} onChange={(event) => update({ affiliationLabel: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-affiliation-label" />
+        </Field> : null}
+        {canUseResidence && values.affiliationKind === 'BP' ? <Field className="mb-4" label={t('engineers.commercialTier.label')} description={t('engineers.commercialTier.hint')}>
+          <Select name="commercialTier" value={values.commercialTier ?? ''} onChange={(event) => update({ commercialTier: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-commercial-tier">
+            <option value="">{messages.valueUnset}</option>
+            {ENGINEER_COMMERCIAL_TIER_OPTIONS.map((tier) => <option key={tier} value={String(tier)}>{t(ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS[tier])}</option>)}
+          </Select>
+        </Field> : null}
+        {canUseResidence && values.employmentType === 'FREELANCE' ? <Field className="mb-4" label={t('engineers.desiredUnitPrice.label')} description={t('engineers.desiredUnitPrice.hint')}>
+          <Input name="desiredUnitPrice" type="number" inputMode="numeric" min={0} value={values.desiredUnitPrice ?? ''} onChange={(event) => update({ desiredUnitPrice: event.target.value })} disabled={phase === 'submitting'} data-testid="engineer-desired-unit-price" />
         </Field> : null}
         {canUseResidence ? <Field className="mb-4" label={t('engineers.searchPanel.residence')}>
           <Select name="residencePrefecture" value={values.residencePrefecture ?? ''} onChange={(event) => update({ residencePrefecture: event.target.value })} data-testid="engineer-residence-prefecture">

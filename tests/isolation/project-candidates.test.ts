@@ -243,6 +243,9 @@ const FORBIDDEN_KEYS_IN_ANONYMOUS: readonly string[] = [
   'preferenceNote',
   'publicMemo', // ✅ 2026-12-02
   'internalMemo', // ✅ 2026-12-02
+  'desiredUnitPrice', // ✅ 2026-12-04（本人希望単価）
+  'affiliationKind', // ✅ 2026-12-04（所属。暫定: Issue #254）
+  'commercialTier', // ✅ 2026-12-04（商流。暫定: Issue #254）
   'careerSummary', // ✅ 2026-12-02
   'careerSummaryDraft', // ✅ 2026-12-02
   'initials', // ✅ 2026-12-02

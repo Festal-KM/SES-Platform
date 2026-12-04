@@ -41,21 +41,19 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { z } from 'zod';
-import {
-  Badge,
-  CARD_ACTION_LINK_CLASSES,
-  PageBody,
-  SECONDARY_LINK_CLASSES,
-  cn,
-} from '@ses/ui';
+import { PageBody, SECONDARY_LINK_CLASSES } from '@ses/ui';
 import { PAGE_SIZE_MAX } from '@ses/config';
 import { t } from '@ses/i18n';
 import { NotFoundError } from '../../../../lib/api/errors';
 import { readRequestMeta, resolveTenantCtxOutcome } from '../../../../lib/auth/session';
-import { engineerSkillSheetItems } from '../../../../lib/engineers/detail-profile';
+import { engineerOwnershipText, engineerSkillSheetItems } from '../../../../lib/engineers/detail-profile';
+import { readEngineerEditExtras } from '../../../../lib/engineers/contacts';
 import { isEngineerShareRole } from '../../../../lib/engineer-shares/policy';
 import {
-  ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS,
+  ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS,
+  ENGINEER_AFFILIATION_KIND_OPTIONS,
+  ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS,
+  ENGINEER_COMMERCIAL_TIER_OPTIONS,
   ENGINEER_GENDER_MESSAGE_KEYS,
   ENGINEER_GENDER_OPTIONS,
   engineerOwnershipLabel,
@@ -71,21 +69,25 @@ import { toJstIsoDay } from '../../../../lib/format/datetime';
 import { listProposals } from '../../../../lib/proposals/list';
 import { proposalListQuerySchema } from '../../../../lib/proposals/schemas';
 import { readProposalSnapshotDiff } from '../../../../lib/proposals/snapshot-diff';
-import { canDownloadSkillSheet, isSkillSheetShareable } from '../../../../lib/skill-sheets/policy';
+import { canDownloadSkillSheet, canManageSkillSheets } from '../../../../lib/skill-sheets/policy';
 import { listSkillSheetVersionsForDetail } from '../../../../lib/skill-sheets/service';
 import { listSkills } from '../../../../lib/skills/service';
 import { CopySummaryPane } from '../../_shared/copy-summary-pane';
 import { availabilityOptions, engineerFormMessages, prefectureOptions, remoteModeOptions } from '../_form/form-props';
 import { EngineerProposalSections, type EngineerSnapshotDiffState } from './engineer-proposal-sections';
 import { engineerProposalSectionsMessages } from './proposal-sections-props';
-import {
-  EngineerDetailTabs,
-  SkillSheetDownloadButton,
-  type DropdownMenuItems,
-  type TabsItems,
-} from './engineer-detail-client';
+import { EngineerDetailTabs, type DropdownMenuItems, type TabsItems } from './engineer-detail-client';
 import { EngineerEditSession } from './engineer-detail-edit';
-import { EngineerBasicEditor, EngineerBasicInfoCard, EngineerCareerSummaryCard, EngineerProfileHeader } from './engineer-detail-basic';
+import {
+  EngineerBasicInfoCard,
+  EngineerCareerSummaryCard,
+  EngineerConditionsCard,
+  EngineerContactCard,
+  EngineerDetailProvider,
+  EngineerProfileHeader,
+} from './engineer-detail-basic';
+import { EngineerSkillSheetsCard } from './engineer-detail-skill-sheets';
+import { EngineerDetailColumnSync } from './column-sync';
 import { EngineerSkillsCard } from './engineer-detail-skills';
 import { EngineerCareersTab } from './engineer-detail-careers';
 import { EngineerMemosCard } from './engineer-detail-memos';
@@ -160,11 +162,14 @@ export default async function EngineerDetailPage({
 
   // ✅ 2026-12-04: スキルシートの版（メタデータだけ）・コピペ用サマリ（ホストだけ）・スキル辞書（編集できるときだけ）。
   //    いずれも監査ログを書かない —— 氏名を出すこの画面の閲覧は上で記録済み。
-  const [skillSheetVersions, copySummary, skillDictionary] = await Promise.all([
+  //    ✅ 2026-12-04（改訂 52）: 連絡先（編集できるときだけ。`S-007` で見られるのと同じ範囲）。
+  const [skillSheetVersions, copySummary, skillDictionary, editExtras] = await Promise.all([
     listSkillSheetVersionsForDetail(outcome.ctx, view.id),
     readEngineerCopySummary(outcome.ctx, view.id, today),
     canEdit ? listSkills(outcome.ctx, {}).then((list) => list.items) : Promise.resolve([]),
+    canEdit ? readEngineerEditExtras(outcome.ctx, view.id) : Promise.resolve(null),
   ]);
+  const contact = editExtras?.contact ?? null;
 
   // 🔴 所属区分は**行の値ではなく ctx** から作る（`F-008 AC-2`）。
   const ownership = engineerOwnershipLabel(outcome.ctx.partnerCompanyId);
@@ -173,13 +178,13 @@ export default async function EngineerDetailPage({
   const canManageShares = isEngineerShareRole(outcome.ctx.role);
   // 🔴 T-05-07: `VIEWER` はダウンロードの導線を持たない（`F-012 AC-3`）。判定は API と同じ関数。
   const canDownload = canDownloadSkillSheet(outcome.ctx.role);
-  const editHref = `/engineers/${view.id}/edit`;
   const skillSheetsHref = `/engineers/${view.id}/skill-sheets`;
 
-  // 三点リーダー: スキルシートの版管理 /（編集できるとき）すべての項目を編集（連絡先・AI 下書きは `S-007` だけ）/ 匿名共有の設定。
+  // 三点リーダー: スキルシートの版管理 / 匿名共有の設定。
+  // ✅ 2026-12-04（改訂 52。宮田の指示「セクションごとの編集でよい」）: 「すべての項目を編集」は外した
+  //    （連絡先も基本情報タブのセクションで直せる。ページ全体を編集する入口を置かない）。
   const moreItems = [
     { kind: 'link' as const, label: t('engineers.detail.action.skillSheets'), href: skillSheetsHref },
-    ...(canEdit ? [{ kind: 'link' as const, label: t('engineers.detail.edit.editAll'), href: editHref }] : []),
     ...(canManageShares ? [{ kind: 'link' as const, label: t('engineerShares.open'), href: '/engineer-shares' }] : []),
   ] as unknown as DropdownMenuItems;
 
@@ -188,7 +193,13 @@ export default async function EngineerDetailPage({
     availability: availabilityOptions,
     prefecture: prefectureOptions,
     remoteMode: remoteModeOptions,
-    employmentType: (['PROPER', 'FREELANCE'] as const).map((value) => ({ value, label: t(ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS[value]) })),
+    employmentType: [
+      { value: 'PROPER', label: t('engineers.employmentType.option.PROPER') },
+      { value: 'FREELANCE', label: t('engineers.employmentType.option.FREELANCE') },
+    ],
+    // ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）と商流（何社先）。
+    affiliationKind: ENGINEER_AFFILIATION_KIND_OPTIONS.map((value) => ({ value, label: t(ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS[value]) })),
+    commercialTier: ENGINEER_COMMERCIAL_TIER_OPTIONS.map((value) => ({ value: String(value), label: t(ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS[value]) })),
     gender: ENGINEER_GENDER_OPTIONS.map((value) => ({ value, label: t(ENGINEER_GENDER_MESSAGE_KEYS[value]) })),
   };
 
@@ -196,12 +207,14 @@ export default async function EngineerDetailPage({
   const basicTab = (
     <div className="flex flex-col gap-4">
       <EngineerBasicInfoCard collectionScope={t('engineers.detail.collectionScope')} />
+      <EngineerConditionsCard />
+      {contact === null ? null : <EngineerContactCard contact={contact} />}
       <EngineerSkillsCard
         skills={view.skills}
         freeSkills={view.freeSkills ?? []}
         dictionary={skillDictionary.map((skill) => ({ id: skill.id, name: skill.name, category: skill.category }))}
       />
-      <EngineerCareerSummaryCard />
+      <EngineerCareerSummaryCard aiDraft={editExtras?.careerSummaryDraft ?? null} />
       {/* 🔴 提案履歴・凍結情報との差分は従来の部品をそのまま使う（T-12-16）。 */}
       <EngineerProposalSections history={history} diff={diff} messages={engineerProposalSectionsMessages()} />
     </div>
@@ -235,66 +248,36 @@ export default async function EngineerDetailPage({
     <main className="py-6">
       <PageBody widthClass="full">
         <EngineerEditSession engineerId={view.id} canEdit={canEdit}>
-          <EngineerBasicEditor view={view} ownershipLabel={ownership} canUseResidence={isHost} options={basicOptions}>
+          <EngineerDetailProvider
+            view={view}
+            contact={contact}
+            ownershipText={engineerOwnershipText(view, ownership)}
+            canUseResidence={isHost}
+            options={basicOptions}
+          >
             {/* 🔴 「人材」は `S-005`（一覧）へのリンク（`lib/shell/page-trail.ts`）。タイトルは氏名（下の h1）なので帯に渡さない。 */}
             <PageHeading trail={ENGINEER_DETAIL_TRAIL} linkTestId="engineer-detail-list-link" />
 
-            {/* ---------------- プロフィールヘッダー（写真・アバターを置かない） ---------------- */}
+            {/* ---------------- プロフィールヘッダー（閲覧専用。編集は各セクション） ---------------- */}
             <EngineerProfileHeader moreItems={moreItems} />
 
-            {/* ---------------- 本体（lg 以上で左 2/3 = タブ / 右 1/3 = 常に表示。狭い幅は縦に積む） ---------------- */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {/* ---------------- 本体（lg 以上で左 2/3 = タブ / 右 1/3 = 常に表示。狭い幅は縦に積む） ----------------
+                ✅ 改訂 52: 右カラムの上端をタブの先頭のカードに、スキルシートの高さを基本情報に揃える（`column-sync.tsx`）。 */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-detail-grid>
+              <EngineerDetailColumnSync />
               <div className="min-w-0 lg:col-span-2">
                 <EngineerDetailTabs items={tabs} initialTab="basic" label={t('engineers.detail.tabs.label')} />
               </div>
 
-              <div className="flex min-w-0 flex-col gap-4">
-                {/* 🔴 T-05-06: 版の管理（アップロード・最新の切替・削除・中身の閲覧）は `S-008` に一本化する（編集単位「ファイル」）。 */}
-                <SectionCard
-                  title={t('engineers.detail.card.files')}
-                  action={
-                    <Link className={CARD_ACTION_LINK_CLASSES} href={skillSheetsHref} data-testid="engineer-detail-skill-sheets-link">
-                      {t('engineers.detail.link.manageFiles')}
-                    </Link>
-                  }
-                  section="skill-sheets"
-                >
-                  {sheetItems.length === 0 ? (
-                    <p className="m-0 text-body text-fg-muted" data-testid="engineer-detail-skill-sheets-lead">
-                      {t('engineers.detail.empty.files')}
-                    </p>
-                  ) : (
-                    <ul className="m-0 flex list-none flex-col p-0">
-                      {sheetItems.map((item) => (
-                        <li key={item.id} className="flex items-start gap-3 border-b border-border-row py-2 first:pt-0 last:border-b-0 last:pb-0" data-testid={`engineer-detail-file-${item.id}`}>
-                          <span className="flex h-8 w-11 shrink-0 items-center justify-center rounded-xs border border-border bg-bg-subtle text-micro font-semibold text-fg-muted">
-                            {item.format}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                              <p className="m-0 flex flex-wrap items-center gap-2 text-body font-medium text-fg">
-                                {item.title}
-                                {item.isLatest ? <Badge variant="success">{t('skillSheets.versions.latestBadge')}</Badge> : null}
-                              </p>
-                              {/* 🔴 ダウンロードは `CLEAN` かつ `VIEWER` でないときだけ描く（`F-011 AC-1` / `F-012 AC-3`）。 */}
-                              {canDownload && isSkillSheetShareable(item.scanStatus) ? (
-                                <SkillSheetDownloadButton
-                                  skillSheetId={item.id}
-                                  label={t('skillSheets.actions.download')}
-                                  submittingLabel={t('skillSheets.actions.downloadSubmitting')}
-                                  errorLabel={t('engineers.detail.files.downloadError')}
-                                />
-                              ) : null}
-                            </div>
-                            <p className={cn('m-0 mt-1 text-xs', item.scanStatus === 'CLEAN' ? 'text-fg-muted' : item.scanStatus === 'INFECTED' ? 'text-danger' : 'text-warning')}>
-                              {item.size} ・ {item.uploadedOn} ・ {item.scanLabel}
-                            </p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </SectionCard>
+              <div className="flex min-w-0 flex-col gap-4 lg:pt-(--detail-right-offset)">
+                {/* 🔴 スキルシートの追加はここ（S-008 と同じ経路・ウイルス検査つき）。版の切替・削除は `S-008`。 */}
+                <EngineerSkillSheetsCard
+                  engineerId={view.id}
+                  items={sheetItems}
+                  manageHref={skillSheetsHref}
+                  canManage={canManageSkillSheets(outcome.ctx.role)}
+                  canDownload={canDownload}
+                />
 
                 {/* 🔴 コピペ用サマリはホストだけ（社外に貼る文面。氏名・連絡先・内部メモを載せない = `lib/engineers/copy-summary.ts`）。 */}
                 {copySummary === null ? null : (
@@ -330,7 +313,7 @@ export default async function EngineerDetailPage({
                 </p>
               </div>
             </div>
-          </EngineerBasicEditor>
+          </EngineerDetailProvider>
         </EngineerEditSession>
       </PageBody>
     </main>

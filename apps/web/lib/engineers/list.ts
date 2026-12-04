@@ -44,6 +44,7 @@ import {
   type EngineerWhereFragment,
   type RemoteMode,
   type EngineerEmploymentType,
+  type EngineerAffiliationKind,
   type EngineerGender,
 } from '@ses/db';
 import type { PrefectureCode } from '@ses/domain';
@@ -273,6 +274,11 @@ export type EngineerPanelView = {
    * （`EngineerListRowView` に載せない = クライアントへ送らない。`lib/engineers/copy-summary.ts`）。
    */
   readonly birthDate: string | null;
+  /**
+   * ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）。🔴 所属区分の表示（「BPプロパー」等）とコピペ用サマリの
+   * 【所属】を出すかどうかの判定だけに使う（値そのものを画面・文面・#15 に出さない）。
+   */
+  readonly affiliationKind: EngineerAffiliationKind;
 };
 
 /** 一覧 + 人材サマリ用の値（行 ID → 値）。🔴 画面専用（API に返さない）。 */
@@ -402,6 +408,7 @@ const ENGINEER_PANEL_SELECT = {
   initials: true,
   gender: true,
   birthDate: true,
+  affiliationKind: true,
 } as const;
 
 type EngineerPanelRow = {
@@ -411,6 +418,7 @@ type EngineerPanelRow = {
   readonly initials: string | null;
   readonly gender: string | null;
   readonly birthDate: Date | null;
+  readonly affiliationKind: string;
 };
 
 function toEngineerPanelView(
@@ -425,6 +433,7 @@ function toEngineerPanelView(
     initials: memo?.initials ?? null,
     gender: (memo?.gender ?? null) as EngineerGender | null,
     birthDate: memo?.birthDate ? toIsoDay(memo.birthDate) : null,
+    affiliationKind: memo?.affiliationKind === 'BP' ? 'BP' : 'OWN',
   };
 }
 

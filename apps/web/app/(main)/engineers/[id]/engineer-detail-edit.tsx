@@ -3,7 +3,8 @@
 // ✅ 2026-12-04（宮田の指示「人材詳細ページの編集機能に関する追加仕様」/ docs/04 §S-006 改訂 51）:
 //    人材詳細の中で編集を完結させるための「編集の場」。
 //
-// 🔴 **編集の単位は 基本情報 / スキル / 経歴 / メモ の 4 つ**（ファイルは `S-008` のまま）。**同時に開けるのは 1 つだけ**。
+// 🔴 **編集の単位はセクション**（基本情報 / 稼働情報・営業条件 / 連絡先 / スキル / 経歴サマリ / 経歴 / メモ。改訂 52）。
+//    スキルシートは右カラムで追加する（版の管理は `S-008`）。**同時に開けるのは 1 つだけ**。
 //    未保存の変更がある単位から別の単位へ移る・ページから離れるときは確認ダイアログを挟む。
 // 🔴 **保存は既存の `PATCH /api/engineers/{id}`（#16）だけ**を通す（部分更新。送った項目だけが変わる）。
 //    権限・監査ログ（`engineer.update`。値ではなく項目名を残す）・検証は API 側のまま。
@@ -15,7 +16,11 @@ import { t } from '@ses/i18n';
 import { Button, Icon, StatusBadge, type StatusBadgeState } from '@ses/ui';
 import { Dialog, DropdownMenu, type DropdownMenuItems } from '@ses/ui/client';
 
-export type EngineerEditUnit = 'basic' | 'skills' | 'careers' | 'memos';
+/**
+ * ✅ 2026-12-04（改訂 52。宮田の指示「セクションごとの編集でよい」）: 編集はセクション単位だけ。
+ * ページ全体を編集する入口（ヘッダーの「編集」・「すべての項目を編集」）は置かない。
+ */
+export type EngineerEditUnit = 'basic' | 'conditions' | 'contact' | 'skills' | 'summary' | 'careers' | 'memos';
 
 /** `PATCH /api/engineers/{id}`（#16）。失敗は例外（呼び出し側が文言を出す）。 */
 export async function patchEngineer(id: string, patch: Readonly<Record<string, unknown>>): Promise<void> {
@@ -223,13 +228,20 @@ export function EditActions({
   /** 保存ボタンが送る `<form>` の id。 */
   readonly formId: string;
   /** testid の接頭辞（`engineer-detail-${unit}`）。 */
-  readonly testIdPrefix: 'engineer-detail-basic' | 'engineer-detail-skills' | 'engineer-detail-memos';
+  readonly testIdPrefix: `engineer-detail-${string}`;
 }) {
   const session = useEngineerEdit();
   if (!session.canEdit) return null;
   if (session.active !== unit) {
     return (
-      <Button type="button" variant="ghost" size="sm" onClick={() => session.begin(unit)} data-testid={`${testIdPrefix}-edit`}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => session.begin(unit)}
+        // 🔴 基本情報の「編集」は凍結済みの testid（`engineer-detail-edit-link`。旧ヘッダーの「編集」）を引き継ぐ。
+        data-testid={unit === 'basic' ? 'engineer-detail-edit-link' : `${testIdPrefix}-edit`}
+      >
         <Icon name="pencil" size="sm" />
         {t('engineers.detail.action.edit')}
       </Button>

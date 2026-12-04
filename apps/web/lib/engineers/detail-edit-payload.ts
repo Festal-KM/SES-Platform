@@ -14,19 +14,33 @@ export type CareerDraftRow = {
   readonly technologies: string;
 };
 
+/**
+ * セクション編集の下書き（すべて入力欄の文字列）。✅ 2026-12-04（改訂 52）: セクションごとに編集する
+ * （基本情報 / 稼働情報・営業条件 / 連絡先 / 経歴サマリ）。どのセクションも同じ下書きの形を持ち、
+ * `basicPatch` が**変わった項目だけ**を載せる（= そのセクションの項目だけが送られる）。
+ * 🔴 `unitPrice` / `desiredUnitPrice` は円（画面は登録と同じく万円で入力し、ここには円で入れる）。
+ */
 export type BasicDraft = {
   readonly displayName: string;
-  readonly unitPrice: string;
-  readonly availableFrom: string;
-  readonly prefecture: string;
-  readonly remoteMode: string;
-  readonly officeDaysPerWeek: string;
-  readonly employmentType: string;
   readonly initials: string;
   readonly gender: string;
   readonly residencePrefecture: string;
   readonly nearestStation: string;
+  readonly availability: string;
+  readonly availableFrom: string;
+  readonly utilizationRate: string;
+  readonly unitPrice: string;
+  readonly employmentType: string;
+  /** 所属（`OWN` = 自社 / `BP`）。Issue #254 の既定。 */
+  readonly affiliationKind: string;
+  readonly desiredUnitPrice: string;
+  readonly affiliationLabel: string;
+  readonly commercialTier: string;
+  readonly remoteMode: string;
+  readonly officeDaysPerWeek: string;
   readonly preferenceNote: string;
+  readonly contactEmail: string;
+  readonly contactPhone: string;
   readonly careerSummary: string;
 };
 
@@ -37,36 +51,70 @@ export const numberOrNull = (value: string): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-/** 変わった項目だけの `PATCH` body。氏名が空なら `null`（保存させない）。 */
+/** 円 → 万円の入力値（登録画面と同じ。`650000` → `65`、`655000` → `65.5`）。 */
+export function yenToMan(yen: string): string {
+  const value = numberOrNull(yen);
+  return value === null ? '' : String(Math.round(value / 1000) / 10);
+}
+
+/** 万円の入力値 → 円。 */
+export function manToYen(man: string): string {
+  const value = numberOrNull(man);
+  return value === null ? '' : String(Math.round(value * 10000));
+}
+
+/**
+ * 変わった項目だけの `PATCH` body。氏名が空なら `null`（保存させない）。
+ * 🔴 所属区分・本人希望単価・所属企業・商流・在住地・最寄り駅は自社の人材だけ（`canUseResidence`）。
+ *    取引先の人材では下書きが変わっていても載せない（サーバも拒否する）。
+ * 🔴 在住地を変えたら勤務地（`prefecture`）も同じ値にする —— 登録画面と同じ決まり
+ *    （勤務地は画面に出さないが、候補検索の「通勤できる」と匿名候補の勤務地が使う）。
+ * 🔴 本人希望単価はフリーランス（自社・BP とも）、所属企業・商流は所属が BP のときだけ値を送り、それ以外は `null`
+ *    （所属区分を変えたときに古い値を残さない。Issue #254 の既定）。
+ */
 export function basicPatch(base: BasicDraft, draft: BasicDraft, canUseResidence: boolean): Record<string, unknown> | null {
   if (draft.displayName.trim() === '') return null;
   const patch: Record<string, unknown> = {};
   const changed = (key: keyof BasicDraft): boolean => base[key].trim() !== draft[key].trim();
   if (changed('displayName')) patch.displayName = draft.displayName.trim();
+  if (changed('initials')) patch.initials = orNull(draft.initials);
+  if (changed('gender')) patch.gender = orNull(draft.gender);
+  if (changed('availability') && draft.availability !== '') patch.availability = draft.availability;
+  if (changed('availableFrom')) patch.availableFrom = orNull(draft.availableFrom);
+  if (changed('utilizationRate')) patch.utilizationRate = numberOrNull(draft.utilizationRate);
   if (changed('unitPrice')) {
     const price = numberOrNull(draft.unitPrice);
     patch.unitPriceMin = price;
     patch.unitPriceMax = price;
   }
-  if (changed('availableFrom')) patch.availableFrom = orNull(draft.availableFrom);
-  if (changed('prefecture')) patch.prefecture = orNull(draft.prefecture);
   if (changed('remoteMode') || changed('officeDaysPerWeek')) {
     patch.remoteMode = orNull(draft.remoteMode);
     patch.officeDaysPerWeek = draft.remoteMode === 'PARTIAL_REMOTE' ? numberOrNull(draft.officeDaysPerWeek) : null;
   }
-  if (changed('initials')) patch.initials = orNull(draft.initials);
-  if (changed('gender')) patch.gender = orNull(draft.gender);
   if (changed('preferenceNote')) patch.preferenceNote = orNull(draft.preferenceNote);
+  if (changed('contactEmail')) patch.contactEmail = orNull(draft.contactEmail);
+  if (changed('contactPhone')) patch.contactPhone = orNull(draft.contactPhone);
   if (changed('careerSummary')) patch.careerSummary = orNull(draft.careerSummary);
-  // 🔴 所属区分・在住・最寄り駅はホストの人材だけ（`S-007` の `canUseResidence` と同じ線）。
   if (canUseResidence) {
-    if (changed('employmentType')) patch.employmentType = orNull(draft.employmentType) ?? 'PROPER';
-    if (changed('residencePrefecture')) patch.residencePrefecture = orNull(draft.residencePrefecture);
+    const employmentType = orNull(draft.employmentType) ?? 'PROPER';
+    const affiliationKind = orNull(draft.affiliationKind) ?? 'OWN';
+    if (changed('employmentType')) patch.employmentType = employmentType;
+    if (changed('affiliationKind')) patch.affiliationKind = affiliationKind;
+    if (changed('employmentType') || changed('desiredUnitPrice')) {
+      patch.desiredUnitPrice = employmentType === 'FREELANCE' ? numberOrNull(draft.desiredUnitPrice) : null;
+    }
+    if (changed('affiliationKind') || changed('affiliationLabel') || changed('commercialTier')) {
+      patch.affiliationLabel = affiliationKind === 'BP' ? orNull(draft.affiliationLabel) : null;
+      patch.commercialTier = affiliationKind === 'BP' ? numberOrNull(draft.commercialTier) : null;
+    }
+    if (changed('residencePrefecture')) {
+      patch.residencePrefecture = orNull(draft.residencePrefecture);
+      patch.prefecture = orNull(draft.residencePrefecture);
+    }
     if (changed('nearestStation')) patch.nearestStation = orNull(draft.nearestStation);
   }
   return patch;
 }
-
 
 /** 経歴 1 行を #16 の `careers[]` の形にする（既存行は `id` を付ける = 編集・削除が区別される）。 */
 export function toInput(row: CareerDraftRow) {

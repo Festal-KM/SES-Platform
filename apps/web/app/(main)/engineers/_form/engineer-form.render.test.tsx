@@ -16,6 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   EngineerForm,
+  toRequestBody,
   type EngineerFormMessages,
   type EngineerFormProps,
   type EngineerFormValues,
@@ -735,5 +736,42 @@ describe('経歴サマリの AI 下書き', () => {
   it('🔴 取引先の利用者・新規登録では出さない（下書きを渡さない）', () => {
     expect(render({ mode: 'EDIT', engineerId: EDIT_ENGINEER_ID })).not.toContain('engineer-career-summary-draft');
     expect(render({ careerSummaryDraft: draftView })).not.toContain('engineer-career-summary-draft');
+  });
+});
+
+// ✅ 2026-12-04: 所属（自社 / BP）・所属企業名・商流（暫定: Issue #254）と本人希望単価（フリーランスだけ）。
+describe('所属・商流・本人希望単価（S-007）', () => {
+  it('所属は自社人材の登録・編集にだけ出す。BP なら所属企業名・商流、フリーランスなら本人希望単価', () => {
+    expect(render({ canUseResidence: true })).toContain('data-testid="engineer-affiliation-kind"');
+    const own = render({ canUseResidence: true, initial: { ...EMPTY_VALUES, employmentType: 'PROPER', affiliationKind: 'OWN' } });
+    expect(own).not.toContain('data-testid="engineer-affiliation-label"');
+    expect(own).not.toContain('data-testid="engineer-commercial-tier"');
+    expect(own).not.toContain('data-testid="engineer-desired-unit-price"');
+    const bpFreelance = render({ canUseResidence: true, initial: { ...EMPTY_VALUES, employmentType: 'FREELANCE', affiliationKind: 'BP' } });
+    expect(bpFreelance).toContain('data-testid="engineer-affiliation-label"');
+    expect(bpFreelance).toContain('data-testid="engineer-commercial-tier"');
+    expect(bpFreelance).toContain('data-testid="engineer-desired-unit-price"');
+    expect(bpFreelance).toContain('5社先');
+  });
+
+  it('🔴 取引先の画面には出さない（値が残っていても）', () => {
+    const html = render({ initial: { ...EMPTY_VALUES, employmentType: 'FREELANCE', affiliationKind: 'BP' } });
+    for (const id of ['engineer-affiliation-kind', 'engineer-affiliation-label', 'engineer-commercial-tier', 'engineer-desired-unit-price']) {
+      expect(html).not.toContain(`data-testid="${id}"`);
+    }
+  });
+
+  it('🔴 送信: 取引先の画面はキーごと送らない / 条件を満たさない値は null', () => {
+    const values: EngineerFormValues = {
+      ...EMPTY_VALUES, employmentType: 'PROPER', affiliationKind: 'OWN', affiliationLabel: 'サンプル株式会社', commercialTier: '2', desiredUnitPrice: '700000',
+    };
+    const partner = toRequestBody(values, false);
+    for (const key of ['affiliationKind', 'affiliationLabel', 'commercialTier', 'desiredUnitPrice', 'residencePrefecture', 'nearestStation', 'employmentType']) {
+      expect(partner).not.toHaveProperty(key);
+    }
+    expect(toRequestBody(values, true)).toMatchObject({ affiliationKind: 'OWN', affiliationLabel: null, commercialTier: null, desiredUnitPrice: null });
+    expect(toRequestBody({ ...values, employmentType: 'FREELANCE', affiliationKind: 'BP' }, true)).toMatchObject({
+      affiliationKind: 'BP', affiliationLabel: 'サンプル株式会社', commercialTier: 2, desiredUnitPrice: 700_000,
+    });
   });
 });

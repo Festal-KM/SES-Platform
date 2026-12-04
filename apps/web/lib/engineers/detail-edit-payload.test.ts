@@ -1,5 +1,5 @@
 // apps/web/lib/engineers/detail-edit-payload.test.ts
-// `S-006` 改訂 51 のその場編集が #16 に送る body を固定する。
+// `S-006` 改訂 51〜52 のセクション編集が #16 に送る body を固定する。
 // 🔴 取引先の人材（`canUseResidence = false`）では所属区分・在住・最寄り駅を載せない ——
 //    #16 のサーバ側は所属区分だけを拒否するので、在住・最寄り駅はここが唯一の止め（レビュー指摘）。
 import { describe, expect, it } from 'vitest';
@@ -7,17 +7,24 @@ import { basicPatch, careersAfterDelete, careersAfterSave, skillsPayload, type B
 
 const BASE: BasicDraft = {
   displayName: 'サンプル 一郎',
-  unitPrice: '650000',
-  availableFrom: '2026-11-30',
-  prefecture: 'AICHI',
-  remoteMode: 'PARTIAL_REMOTE',
-  officeDaysPerWeek: '2',
-  employmentType: 'PROPER',
   initials: 'S.I',
   gender: 'MALE',
-  residencePrefecture: 'TOKYO',
+  residencePrefecture: '13',
   nearestStation: '新宿駅',
+  availability: 'STANDBY',
+  availableFrom: '2026-11-30',
+  utilizationRate: '100',
+  unitPrice: '650000',
+  employmentType: 'PROPER',
+  affiliationKind: 'OWN',
+  desiredUnitPrice: '',
+  affiliationLabel: '',
+  commercialTier: '',
+  remoteMode: 'PARTIAL_REMOTE',
+  officeDaysPerWeek: '2',
   preferenceNote: '長期希望',
+  contactEmail: 'a@example.com',
+  contactPhone: '',
   careerSummary: 'サマリ',
 };
 
@@ -30,10 +37,10 @@ describe('basicPatch', () => {
     expect(basicPatch(BASE, { ...BASE, nearestStation: '品川駅', initials: ' S.I ' }, true)).toEqual({ nearestStation: '品川駅' });
   });
 
-  it('🔴 取引先の人材では所属区分・在住・最寄り駅を下書きが変わっていても載せない', () => {
+  it('🔴 取引先の人材では所属区分・所属・本人希望単価・所属企業・商流・在住・最寄り駅を下書きが変わっていても載せない', () => {
     const patch = basicPatch(
       BASE,
-      { ...BASE, employmentType: 'FREELANCE', residencePrefecture: 'OSAKA', nearestStation: '梅田駅', initials: 'Y.Y' },
+      { ...BASE, employmentType: 'FREELANCE', desiredUnitPrice: '600000', affiliationKind: 'BP', affiliationLabel: '架空', commercialTier: '2', residencePrefecture: '27', nearestStation: '梅田駅', initials: 'Y.Y' },
       false,
     );
     expect(patch).toEqual({ initials: 'Y.Y' });
@@ -47,6 +54,39 @@ describe('basicPatch', () => {
   it('出社日数は「週◯回まで出社」のときだけ。他の形態では null', () => {
     expect(basicPatch(BASE, { ...BASE, officeDaysPerWeek: '3' }, true)).toEqual({ remoteMode: 'PARTIAL_REMOTE', officeDaysPerWeek: 3 });
     expect(basicPatch(BASE, { ...BASE, remoteMode: 'FULL_REMOTE' }, true)).toEqual({ remoteMode: 'FULL_REMOTE', officeDaysPerWeek: null });
+  });
+
+  it('🔴 在住地を変えたら勤務地（prefecture）も同じ値にする（登録画面と同じ）', () => {
+    expect(basicPatch(BASE, { ...BASE, residencePrefecture: '14' }, true)).toEqual({ residencePrefecture: '14', prefecture: '14' });
+    expect(basicPatch(BASE, { ...BASE, residencePrefecture: '' }, true)).toEqual({ residencePrefecture: null, prefecture: null });
+  });
+
+  it('稼働状況・稼働率・連絡先', () => {
+    expect(basicPatch(BASE, { ...BASE, availability: 'WORKING', utilizationRate: '80', contactPhone: '090-0000-0000', contactEmail: '' }, true)).toEqual({
+      availability: 'WORKING',
+      utilizationRate: 80,
+      contactPhone: '090-0000-0000',
+      contactEmail: null,
+    });
+  });
+
+  it('本人希望単価はフリーランスのときだけ値を送り、プロパーに戻すと null', () => {
+    expect(basicPatch(BASE, { ...BASE, employmentType: 'FREELANCE', desiredUnitPrice: '600000' }, true)).toEqual({
+      employmentType: 'FREELANCE',
+      desiredUnitPrice: 600000,
+    });
+    const freelance = { ...BASE, employmentType: 'FREELANCE', desiredUnitPrice: '600000' };
+    expect(basicPatch(freelance, { ...freelance, employmentType: 'PROPER' }, true)).toEqual({ employmentType: 'PROPER', desiredUnitPrice: null });
+  });
+
+  it('所属企業・商流は所属が BP のときだけ値を送り、自社に戻すと null（Issue #254 の既定）', () => {
+    expect(basicPatch(BASE, { ...BASE, affiliationKind: 'BP', affiliationLabel: '架空システム', commercialTier: '2' }, true)).toEqual({
+      affiliationKind: 'BP',
+      affiliationLabel: '架空システム',
+      commercialTier: 2,
+    });
+    const bp = { ...BASE, affiliationKind: 'BP', affiliationLabel: '架空システム', commercialTier: '2' };
+    expect(basicPatch(bp, { ...bp, affiliationKind: 'OWN' }, true)).toEqual({ affiliationKind: 'OWN', affiliationLabel: null, commercialTier: null });
   });
 
   it('空にした任意項目は null を送る', () => {

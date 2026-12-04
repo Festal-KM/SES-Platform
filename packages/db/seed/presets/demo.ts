@@ -930,7 +930,10 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number, profile: Tenant
       tenantId: ids.tenantId,
       ownerPartnerCompanyId: engineer.ownerPartnerCompanyId,
       displayName: engineer.displayName,
-      affiliationLabel: engineer.affiliationLabel,
+      // ✅ 2026-12-04（暫定: Issue #254）: 自社台帳の一部を BP にし、合成の所属企業名と商流を入れる。
+      affiliationLabel: engineer.affiliationLabel ?? (engineer.ownerPartnerCompanyId === null && engineer.seq % 5 === 2 ? 'サンプルBP株式会社' : null),
+      affiliationKind: engineer.ownerPartnerCompanyId === null && engineer.seq % 5 === 2 ? 'BP' : 'OWN',
+      commercialTier: engineer.ownerPartnerCompanyId === null && engineer.seq % 5 === 2 ? (engineer.seq % 3) + 1 : null,
       contactEmail: seedEmail(tenantIndex, `engineer-${engineer.seq}`),
       availability: engineer.availability,
       availableFrom: engineer.availableFrom,
@@ -940,6 +943,8 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number, profile: Tenant
       remoteMode: engineer.remoteMode,
       // ✅ 2026-12-02: 自社人材は「自社プロパー / 自社フリーランス」のどちらか（取引先の人材は持たない）。
       employmentType: engineer.ownerPartnerCompanyId === null ? (engineer.seq % 4 === 0 ? 'FREELANCE' : 'PROPER') : null,
+      // ✅ 2026-12-04: 自社フリーランスの本人希望単価（合成の値）。
+      desiredUnitPrice: engineer.ownerPartnerCompanyId === null && engineer.seq % 4 === 0 ? 600_000 + (engineer.seq % 5) * 10_000 : null,
       // ✅ 2026-12-02: 公開メモ・内部メモ（自社人材の一部だけ。合成の定型文）。
       publicMemo: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '長期の案件を希望しています。\n出社とリモートの併用ができます。' : null,
       internalMemo: engineer.ownerPartnerCompanyId === null && engineer.seq % 3 === 1 ? '前回の面談の評価が高い。単価の見直しを検討中。' : null,

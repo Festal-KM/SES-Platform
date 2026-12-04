@@ -185,7 +185,7 @@ export async function readCareerSummaryJobState(
       where: { id: engineerId, ownerPartnerCompanyId: null },
       select: {
         displayName: true, birthDate: true, contactEmail: true, contactPhone: true, affiliationLabel: true,
-        initials: true, unitPriceMin: true, unitPriceMax: true, careerSummaryAiInputHash: true,
+        initials: true, unitPriceMin: true, unitPriceMax: true, desiredUnitPrice: true, careerSummaryAiInputHash: true,
       },
     });
     if (row === null) return null;
@@ -203,7 +203,12 @@ export async function readCareerSummaryJobState(
         emails: nonEmpty([row.contactEmail]),
         phones: nonEmpty([row.contactPhone]),
         affiliations: nonEmpty([row.affiliationLabel]),
-        unitPrices: [...unitPriceTerm(row.unitPriceMin), ...unitPriceTerm(row.unitPriceMax)],
+        // ✅ 2026-12-04（レビュー指摘）: 本人希望単価（仕入れ値）も伏せる（登録画面の「AIで生成」と同じ。§3.2）。
+        unitPrices: [
+          ...unitPriceTerm(row.unitPriceMin),
+          ...unitPriceTerm(row.unitPriceMax),
+          ...(row.desiredUnitPrice === null ? [] : [String(row.desiredUnitPrice)]),
+        ],
         endClientNames,
       },
     };

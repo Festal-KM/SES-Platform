@@ -213,7 +213,7 @@ export function engineerBasicRows(
       key: 'ownership',
       label: t('engineers.ownership.label'),
       // ✅ 2026-12-02: 自社人材は「自社プロパー」「自社フリーランス」で出す（取引先側の表示は ctx 由来のまま）。
-      value: view.ownership === 'HOST' && view.employmentType ? engineerOwnershipDisplay('HOST', view.employmentType) : ownershipLabel,
+      value: view.ownership === 'HOST' && view.employmentType ? engineerOwnershipDisplay('HOST', view.employmentType, view.affiliationKind) : ownershipLabel,
     },
     ...engineerHeadlineRows(view),
     {

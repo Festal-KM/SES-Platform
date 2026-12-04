@@ -193,6 +193,7 @@ describe('engineerListRow（1 行分の表示値）', () => {
       ],
       publicMemo: '長期希望\n週 3 日まで',
       internalMemo: '  ',
+      affiliationKind: 'OWN',
       careerSummary: null,
       initials: 'Y.Y',
       gender: 'MALE',

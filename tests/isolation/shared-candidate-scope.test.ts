@@ -324,6 +324,12 @@ describe('🔴 ③ 共有スコープで読めるのは匿名 5 項目に対応�
     const gender: unknown = row.gender;
     // @ts-expect-error 2026-12-02: 経歴サマリの AI 下書きは存在しない
     const careerSummaryDraft: unknown = row.careerSummaryDraft;
+    // @ts-expect-error 2026-12-04: 本人希望単価は存在しない
+    const desiredUnitPrice: unknown = row.desiredUnitPrice;
+    // @ts-expect-error 2026-12-04: 所属（自社 / BP）は存在しない
+    const affiliationKind: unknown = row.affiliationKind;
+    // @ts-expect-error 2026-12-04: 商流（何社先）は存在しない
+    const commercialTier: unknown = row.commercialTier;
     expect([
       displayName,
       contactEmail,
@@ -340,7 +346,10 @@ describe('🔴 ③ 共有スコープで読めるのは匿名 5 項目に対応�
       initials,
       gender,
       careerSummaryDraft,
-    ]).toHaveLength(15);
+      desiredUnitPrice,
+      affiliationKind,
+      commercialTier,
+    ]).toHaveLength(18);
   });
 
   it('スキルは辞書の行だけを返す（共有中のエンジニアの分のみ）', async () => {

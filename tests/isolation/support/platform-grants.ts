@@ -757,6 +757,10 @@ export const PLATFORM_READ_COLUMN_DENYLIST: Record<string, readonly string[]> = 
     // ✅ 2026-12-02: 公開メモ・内部メモ（自由記述。migration 20261202030000 は GRANT を足していない）。
     'public_memo',
     'internal_memo',
+    // ✅ 2026-12-04: 本人希望単価・所属・商流（migration 20261204010000 / 20261204020000 は GRANT を足していない）。
+    'desired_unit_price',
+    'affiliation_kind',
+    'commercial_tier',
     // ✅ 2026-12-02: 経歴サマリ・イニシャル・性別（migration 20261202040000 は GRANT を足していない）。
     'career_summary',
     'initials',

@@ -158,7 +158,8 @@ export function engineerListRow(
     id: view.id,
     displayName: view.displayName,
     // ✅ 2026-12-02: 自社人材は「自社プロパー」「自社フリーランス」のいずれか（宮田の指示）。
-    ownership: engineerOwnershipDisplay(view.ownership, view.employmentType),
+    // ✅ 2026-12-04: 所属が BP なら「BPプロパー」「BPフリーランス」（所属企業名・商流は出さない）。
+    ownership: engineerOwnershipDisplay(view.ownership, view.employmentType, panel?.affiliationKind),
     skills: view.primarySkills.map((skill) => skill.name),
     // 🔴 `+N` の N は**画面が器の幅から決める**（`_shared/skill-badges.tsx`）。ここは総数だけを渡す。
     skillCount: view.primarySkills.length + view.moreSkillCount,

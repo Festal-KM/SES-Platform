@@ -252,6 +252,17 @@ describe('ジョブの書き込み', () => {
     expect(after.careerSummaryAiPromptVersion).toBe('proposal-drafter.v1');
   });
 
+  it('🔴 伏せる値に本人希望単価（仕入れ値）が入る（2026-12-04。§3.2 単価を LLM に渡さない）', async () => {
+    const before = await admin.engineer.findUniqueOrThrow({ where: { id: HOST_ENGINEER }, select: { desiredUnitPrice: true, employmentType: true } });
+    await admin.engineer.update({ where: { id: HOST_ENGINEER }, data: { employmentType: 'FREELANCE', desiredUnitPrice: 612345 } });
+    try {
+      const state = await readCareerSummaryJobState(jobCtx(), HOST_ENGINEER);
+      expect(state?.maskValues.unitPrices).toContain('612345');
+    } finally {
+      await admin.engineer.update({ where: { id: HOST_ENGINEER }, data: before });
+    }
+  });
+
   it('上限で止めた帰結は下書きを残さず理由だけを書く', async () => {
     const state = await readCareerSummaryJobState(jobCtx(), HOST_ENGINEER);
     await writeCareerSummaryJobResult(jobCtx(), { engineerId: HOST_ENGINEER, inputHash: state!.inputHash, now: NOW, result: { kind: 'SKIPPED_QUOTA' } });

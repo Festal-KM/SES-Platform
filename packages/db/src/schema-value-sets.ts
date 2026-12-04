@@ -42,6 +42,18 @@ export const ENGINEER_EMPLOYMENT_TYPES = ['PROPER', 'FREELANCE'] as const;
 
 export type EngineerEmploymentType = (typeof ENGINEER_EMPLOYMENT_TYPES)[number];
 
+/**
+ * ✅ 2026-12-04（暫定: Issue #254）: `engineers.affiliation_kind`（TEXT + CHECK。既定 `OWN`）。自社台帳の人材の「所属」
+ * （自社 / BP）。所属区分（`ENGINEER_EMPLOYMENT_TYPES`）とは独立した軸。
+ */
+export const ENGINEER_AFFILIATION_KINDS = ['OWN', 'BP'] as const;
+
+export type EngineerAffiliationKind = (typeof ENGINEER_AFFILIATION_KINDS)[number];
+
+/** ✅ 2026-12-04（暫定: Issue #254）: `engineers.commercial_tier`（商流 = 何社先。CHECK 1..5）。 */
+export const ENGINEER_COMMERCIAL_TIER_MIN = 1;
+export const ENGINEER_COMMERCIAL_TIER_MAX = 5;
+
 /** ✅ 2026-12-02: 人材の性別（`engineers.gender` の CHECK と同じ値集合）。🔴 コピペ用サマリの【氏名】だけに使う。 */
 export const ENGINEER_GENDERS = ['MALE', 'FEMALE', 'OTHER'] as const;
 export type EngineerGender = (typeof ENGINEER_GENDERS)[number];

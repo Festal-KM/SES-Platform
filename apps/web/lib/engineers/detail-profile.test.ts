@@ -1,13 +1,15 @@
 // apps/web/lib/engineers/detail-profile.test.ts
-// ✅ 2026-12-04: `S-006` 改訂 50（プロフィールヘッダー / 情報グリッド / タイムライン / 右カラム）の表示値。
+// ✅ 2026-12-04: `S-006` 改訂 50〜52（プロフィールヘッダー / セクションの行 / タイムライン / 右カラム）の表示値。
 // 🔴 固定するのは ①重要項目の未登録は「未設定」、補足項目は省略 ②登録されていない情報を作らない
 //    ③経験年数を習熟度にしない・年数が無ければ空 の 3 点。
 import { describe, expect, it } from 'vitest';
 import { t } from '@ses/i18n';
 import type { SkillSheetVersionView } from '../skill-sheets/service';
 import {
-  engineerBasicGrid,
+  engineerBasicRows,
   engineerCareerTimeline,
+  engineerConditionRows,
+  engineerContactRows,
   engineerProfileFacts,
   engineerProfileSubline,
   engineerSkillGroups,
@@ -56,19 +58,18 @@ function sheet(overrides: Partial<SkillSheetVersionView> = {}): SkillSheetVersio
 
 const jstDay = (iso: string): string => iso.slice(0, 10);
 
-describe('engineerProfileFacts（ヘッダー中央の 4 項目）', () => {
-  it('単価・稼働可能時期・勤務地・勤務形態を並べる', () => {
+describe('engineerProfileFacts（ヘッダー中央の 3 項目。改訂 52）', () => {
+  it('単価・稼働可能時期・希望勤務形態を並べる（🔴 勤務地は出さない）', () => {
     const facts = engineerProfileFacts(view());
-    expect(facts.map((fact) => fact.key)).toEqual(['unitPrice', 'availableFrom', 'prefecture', 'remoteMode']);
+    expect(facts.map((fact) => fact.key)).toEqual(['unitPrice', 'availableFrom', 'remoteMode']);
     expect(facts[0]?.value).toBe(`750,000 ${t('engineers.unitPrice.unit')}`);
     expect(facts[1]?.value).toBe('2026/10/01');
-    expect(facts[2]?.value).toBe('東京都');
     expect(facts.every((fact) => !fact.unset)).toBe(true);
   });
 
   it('🔴 未登録は「—」ではなく「未設定」', () => {
-    const facts = engineerProfileFacts(view({ unitPriceMin: null, unitPriceMax: null, availableFrom: null, prefecture: null, remoteMode: null }));
-    expect(facts.map((fact) => fact.value)).toEqual([UNSET, UNSET, UNSET, UNSET]);
+    const facts = engineerProfileFacts(view({ unitPriceMin: null, unitPriceMax: null, availableFrom: null, remoteMode: null }));
+    expect(facts.map((fact) => fact.value)).toEqual([UNSET, UNSET, UNSET]);
     expect(facts.every((fact) => fact.unset)).toBe(true);
   });
 
@@ -78,37 +79,29 @@ describe('engineerProfileFacts（ヘッダー中央の 4 項目）', () => {
   });
 });
 
-describe('engineerBasicGrid（2 列の情報グリッド）', () => {
-  it('🔴 補足項目（イニシャル・性別・在住・最寄り駅・希望条件）は未登録なら行ごと省く', () => {
-    const grid = engineerBasicGrid(view(), OWNERSHIP);
-    expect(grid.left.map((row) => row.key)).toEqual(['ownership']);
-    expect(grid.right.map((row) => row.key)).toEqual(['prefecture', 'remoteMode']);
-    expect(grid.wide).toBeNull();
+describe('セクションの行（登録画面と同じ切り方。改訂 52）', () => {
+  it('🔴 基本情報は未登録でも行を残す（何を登録できるかが見える）。在住地・最寄り駅は自社の人材だけ', () => {
+    const host = engineerBasicRows(view(), true);
+    expect(host.map((row) => row.key)).toEqual(['displayName', 'initials', 'gender', 'residencePrefecture', 'nearestStation']);
+    expect(host.filter((row) => row.unset).map((row) => row.value)).toEqual([UNSET, UNSET, UNSET, UNSET]);
+    expect(engineerBasicRows(view(), false).map((row) => row.key)).toEqual(['displayName', 'initials', 'gender']);
+    const filled = engineerBasicRows(view({ residencePrefecture: '14', nearestStation: '新宿駅' }), true);
+    expect(filled.find((row) => row.key === 'residencePrefecture')?.value).toBe('神奈川県');
+    expect(filled.find((row) => row.key === 'nearestStation')?.value).toBe('新宿駅');
   });
 
-  it('登録があれば左右に振り分け、希望条件は全幅', () => {
-    const grid = engineerBasicGrid(
-      view({ initials: 'Y.Y', gender: 'FEMALE', residencePrefecture: '14', nearestStation: '新宿駅', preferenceNote: '長期希望', employmentType: 'PROPER' }),
-      OWNERSHIP,
-    );
-    expect(grid.left.map((row) => row.key)).toEqual(['ownership', 'initials', 'gender']);
-    expect(grid.right.map((row) => row.key)).toEqual(['prefecture', 'residencePrefecture', 'nearestStation', 'remoteMode']);
-    expect(grid.wide?.value).toBe('長期希望');
+  it('稼働情報・営業条件（🔴 勤務地は出さない。所属区分は渡された語のまま）', () => {
+    const rows = engineerConditionRows(view({ utilizationRate: 80, preferenceNote: '長期希望' }), OWNERSHIP);
+    expect(rows.map((row) => row.key)).toEqual(['availability', 'availableFrom', 'utilizationRate', 'unitPrice', 'ownership', 'remoteMode', 'preferenceNote']);
+    expect(rows.find((row) => row.key === 'utilizationRate')?.value).toBe('80%');
+    expect(rows.find((row) => row.key === 'ownership')?.value).toBe(OWNERSHIP);
+    expect(rows.map((row) => row.key)).not.toContain('prefecture');
   });
 
-  it('🔴 稼働状況・稼働可能時期・単価はヘッダーにあるので重ねない', () => {
-    const grid = engineerBasicGrid(view(), OWNERSHIP);
-    const keys = [...grid.left, ...grid.right].map((row) => row.key);
-    expect(keys).not.toContain('availability');
-    expect(keys).not.toContain('availableFrom');
-    expect(keys).not.toContain('unitPrice');
-  });
-
-  it('重要項目（勤務地・勤務形態）は未登録でも「未設定」で残す', () => {
-    const grid = engineerBasicGrid(view({ prefecture: null, remoteMode: null }), OWNERSHIP);
-    expect(grid.right.map((row) => [row.key, row.value])).toEqual([
-      ['prefecture', UNSET],
-      ['remoteMode', UNSET],
+  it('連絡先は 2 項目（未登録は「未設定」）', () => {
+    expect(engineerContactRows({ email: 'a@example.com', phone: null }).map((row) => [row.key, row.value])).toEqual([
+      ['contactEmail', 'a@example.com'],
+      ['contactPhone', UNSET],
     ]);
   });
 });

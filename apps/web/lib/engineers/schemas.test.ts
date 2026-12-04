@@ -123,6 +123,10 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'contactPhone',
         'displayName',
         'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
+        'desiredUnitPrice', // ✅ 2026-12-04: 本人希望単価（フリーランスだけ。社内だけの値）
+        'affiliationKind', // ✅ 2026-12-04: 所属（自社 / BP。暫定: Issue #254）
+        'affiliationLabel', // ✅ 2026-12-04: 所属企業名（BP だけ。暫定: Issue #254）
+        'commercialTier', // ✅ 2026-12-04: 商流（何社先。BP だけ。暫定: Issue #254）
         'gender', // ✅ 2026-12-02: 性別（コピペ用サマリの【氏名】だけ）
         'initials', // ✅ 2026-12-02: イニシャル（同上）
         'internalMemo', // ✅ 2026-12-02: 内部メモ
@@ -552,5 +556,27 @@ describe('✅ 2026-12-03: 辞書に無いスキル（freeSkills）', () => {
   it('51 件以上は拒む', () => {
     const many = Array.from({ length: 51 }, (_, i) => ({ label: `skill-${String(i)}`, yearsOfExperience: 1 }));
     expect(createEngineerBodySchema.safeParse({ ...base, freeSkills: many }).success).toBe(false);
+  });
+});
+
+describe('✅ 2026-12-04 本人希望単価・所属・所属企業名・商流の境界', () => {
+  it('値の範囲（単価は 0 以上の整数 / 商流は 1〜5 / 所属は OWN・BP）', () => {
+    expect(updateEngineerBodySchema.parse({ desiredUnitPrice: 700_000, affiliationKind: 'BP', affiliationLabel: '  サンプル株式会社 ', commercialTier: 5 })).toEqual({
+      desiredUnitPrice: 700_000,
+      affiliationKind: 'BP',
+      affiliationLabel: 'サンプル株式会社',
+      commercialTier: 5,
+    });
+    expect(updateEngineerBodySchema.safeParse({ desiredUnitPrice: -1 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ desiredUnitPrice: 1.5 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ commercialTier: 0 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ commercialTier: 6 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ affiliationKind: 'PARTNER' }).success).toBe(false);
+    expect(createEngineerBodySchema.safeParse({ displayName: 'a', affiliationLabel: 'あ'.repeat(101) }).success).toBe(false);
+  });
+  it('登録時は未指定なら送らない扱い（既定値を入れない。保存値はサービスが決める）', () => {
+    const parsed = createEngineerBodySchema.parse({ displayName: 'a' });
+    expect(parsed.desiredUnitPrice).toBeUndefined();
+    expect(parsed.affiliationKind).toBeUndefined();
   });
 });
