@@ -46,7 +46,7 @@ import { Tooltip } from '@ses/ui/client';
 import { engineerIntakeFromText, jstToday } from '../../../../lib/ai-intake/engineer-intake';
 import { extractTextFromFile, INTAKE_FILE_ACCEPT, INTAKE_TEXT_MAX_LENGTH, type FileTextOutcome } from '../../../../lib/ai-intake/file-text';
 import { mergeIntake, type IntakeCandidate, type IntakeSourceResult } from '../../../../lib/ai-intake/merge';
-import { ENGINEER_GENDER_MESSAGE_KEYS, ENGINEER_GENDER_OPTIONS } from '../../../../lib/engineers/labels';
+import { ENGINEER_GENDER_MESSAGE_KEYS, ENGINEER_GENDER_OPTIONS, skillCategoryLabel as categoryLabel } from '../../../../lib/engineers/labels';
 import { SKILL_SHEET_CONTENT_TYPES } from '../../../../lib/skill-sheets/schemas';
 import { uploadSkillSheet } from '../../../../lib/skill-sheets/upload-client';
 import {
@@ -91,22 +91,6 @@ const FILE_ERROR_KEYS = {
   BROKEN: 'engineers.intake.file.error.BROKEN',
 } as const satisfies Record<FileErrorReason, MessageKey>;
 
-const SKILL_CATEGORY_KEYS: Readonly<Record<string, MessageKey>> = {
-  LANGUAGE: 'engineers.intake.category.LANGUAGE',
-  FRAMEWORK: 'engineers.intake.category.FRAMEWORK',
-  DATABASE: 'engineers.intake.category.DATABASE',
-  CLOUD: 'engineers.intake.category.CLOUD',
-  INFRA: 'engineers.intake.category.INFRA',
-  AI: 'engineers.intake.category.AI',
-  PROCESS: 'engineers.intake.category.PROCESS',
-  SECURITY: 'engineers.intake.category.SECURITY',
-  TOOL: 'engineers.intake.category.TOOL',
-};
-
-function categoryLabel(category: string): string {
-  const key = SKILL_CATEGORY_KEYS[category];
-  return key === undefined ? category : t(key);
-}
 
 /** スキル名の比較用（全角・半角と大文字・小文字の違いを無視する）。 */
 /** カテゴリの選択肢「その他（自由入力）」の値。辞書のカテゴリと重ならない。 */

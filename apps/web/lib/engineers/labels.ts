@@ -108,3 +108,28 @@ export const ENGINEER_CAREER_SOURCE_MESSAGE_KEYS: Readonly<Record<EngineerCareer
 //    案件（`S-012` の勤務地）も同じ写像を使うため、機能モジュールに置いたままだと
 //    「案件の画面がエンジニアの labels を import する」形になる（`lib/format/db-values.ts` と同じ判断）。
 //    re-export は置かない —— 入口が 2 つあると片方だけが残る。
+
+/**
+ * ✅ 2026-12-04: スキル辞書のカテゴリの表示名。新規登録（`S-007` のカテゴリ → スキル選択）と人材詳細
+ *    （`S-006` の右カラムのスキル分類）が同じ 1 つの表を使う（登録画面から移した）。
+ *    🔴 表に無いカテゴリは値をそのまま出す（辞書に新しいカテゴリが足されても画面を落とさない）。
+ */
+export const SKILL_CATEGORY_MESSAGE_KEYS: Readonly<Record<string, MessageKey>> = {
+  LANGUAGE: 'engineers.intake.category.LANGUAGE',
+  FRAMEWORK: 'engineers.intake.category.FRAMEWORK',
+  DATABASE: 'engineers.intake.category.DATABASE',
+  CLOUD: 'engineers.intake.category.CLOUD',
+  INFRA: 'engineers.intake.category.INFRA',
+  AI: 'engineers.intake.category.AI',
+  PROCESS: 'engineers.intake.category.PROCESS',
+  SECURITY: 'engineers.intake.category.SECURITY',
+  TOOL: 'engineers.intake.category.TOOL',
+};
+
+/** 表示の並び（辞書のカテゴリを右カラムで分類するときの順）。 */
+export const SKILL_CATEGORY_ORDER: readonly string[] = Object.keys(SKILL_CATEGORY_MESSAGE_KEYS);
+
+export function skillCategoryLabel(category: string): string {
+  const key = SKILL_CATEGORY_MESSAGE_KEYS[category];
+  return key === undefined ? category : t(key);
+}

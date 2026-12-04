@@ -348,7 +348,8 @@ test.describe('⑤ T-12-16: S-006 → セクション 4（提案履歴）→ 提
       const { id: engineerId } = parseJson(createdResponse) as { id: string };
 
       // セクション 4 が空の状態（「まだ提案されていません」。セクション 5 は無い。プレースホルダも無い）。
-      await session.page.goto(`/engineers/${engineerId}`, { waitUntil: 'domcontentloaded' });
+      // ✅ 2026-12-04（S-006 改訂 50）: 提案履歴はタブの中。ハッシュで提案履歴タブを開く。
+      await session.page.goto(`/engineers/${engineerId}#proposals`, { waitUntil: 'domcontentloaded' });
       await expect(session.page.getByTestId('engineer-detail-proposals-empty')).toBeVisible();
       await expect(session.page.getByTestId('engineer-detail-snapshot-diff')).toHaveCount(0);
       await expect(session.page.getByTestId('engineer-detail-proposals-coming-soon')).toHaveCount(0);
@@ -386,7 +387,8 @@ test.describe('⑤ T-12-16: S-006 → セクション 4（提案履歴）→ 提
       const before = (await engineerViewRows(session, engineerId)).length;
 
       // S-006 → セクション 4 の行 → 「差分を見る」→ セクション 5。
-      await session.page.goto(`/engineers/${engineerId}`, { waitUntil: 'domcontentloaded' });
+      // ✅ 2026-12-04（S-006 改訂 50）: 提案履歴はタブの中。ハッシュで提案履歴タブを開く。
+      await session.page.goto(`/engineers/${engineerId}#proposals`, { waitUntil: 'domcontentloaded' });
       const row = session.page.getByTestId(`engineer-proposal-row-${proposalId}`);
       await expect(row).toBeVisible();
       await expect(row).toContainText('T1216 架空エンド株式会社');

@@ -401,6 +401,31 @@ export async function readSkillSheetVersions(
 }
 
 /**
+ * ✅ 2026-12-04: `S-006`（人材詳細）の右カラム「スキルシート」カードが読む版の一覧（メタデータだけ）。
+ *
+ * 🔴 **監査ログを書かない。** 返すのは版・日時・形式・サイズ・スキャン状態・最新の印だけで、原本にも
+ *    氏名にも触れない（`listQuarantinedSkillSheets` と同じ線引き）。氏名を出す `S-006` 自体の閲覧は
+ *    `readEngineerDetail` が `engineer.view`（`DETAIL`）として記録済みであり、ここで 2 行目を積まない。
+ *    🔴 **呼んでよいのは `readEngineerDetail` の直後だけ**（記録の済んだ詳細画面の内側）。
+ * 🔴 中身の閲覧（#21）・ダウンロード（#20）は従来どおり各 API が記録する（この関数は URL を出さない）。
+ * 🔴 母集団は `skill_sheets` の RLS（C3）が決める。`where` は対象エンジニアの絞り込みだけ。
+ */
+export async function listSkillSheetVersionsForDetail(
+  ctx: AuthenticatedTenantCtx,
+  engineerId: string,
+): Promise<readonly SkillSheetVersionView[]> {
+  return withTenant(ctx, async (db) => {
+    const rows = await db.skillSheet.findMany({
+      where: { engineerId },
+      select: SKILL_SHEET_VIEW_SELECT,
+      orderBy: [{ version: 'desc' }],
+    });
+    const uploaderNames = await readUploaderNames(db, rows);
+    return rows.map((row) => toVersionView(row, uploaderNames));
+  });
+}
+
+/**
  * 🔴 隔離された版（`S-003` / `S-004` の周知ブロック。`F-011` 処理④）。T-05-08。
  *
  * 🔴 **氏名を返さない。** 返すのは版の識別子・版番号・状態・検出時刻だけである ——

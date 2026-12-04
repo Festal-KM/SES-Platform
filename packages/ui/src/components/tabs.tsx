@@ -45,8 +45,14 @@ import { Badge } from './badge.js';
 import { TAB_BAR_HEIGHT_CLASS } from '../lib/layout-tokens.js';
 import { DISABLED_CLASSES, FOCUS_RING_CLASSES, TRANSITION_CLASSES } from '../lib/state-classes.js';
 
-/** 🔴 §10.3「タブを 5 つ以上に増やさない」= 上限 4（ファイル冒頭①）。 */
-export const TABS_MAX_ITEMS = 4;
+/**
+ * 🔴 §10.3「タブを 5 つ以上に増やさない」= 上限 4（ファイル冒頭①）。
+ * ✅ 2026-12-04（宮田の指示「人材詳細ページの UI 改善」）: **上限を 5 にした。** 人材詳細（`S-006`）の
+ *    基本情報 / スキル / 経歴 / 提案履歴 / メモ・活動 の 5 本を人間が明示したため。
+ *    🔴 **5 本は `S-006` に限る例外**であり、他の画面は従来どおり 4 本までで設計する（docs/04 §10.3 の注記）。
+ *    型の壁（5 要素までのタプル）と実行時の壁（6 件目で落ちる）は残す。
+ */
+export const TABS_MAX_ITEMS = 5;
 
 export type TabsItem = {
   /** URL / 状態に載る値。**一意**であること。 */
@@ -67,14 +73,16 @@ export type TabsItem = {
 };
 
 /**
- * 🔴 **1〜4 要素のタプルの合併**（`TABS_MAX_ITEMS` = 4）。
+ * 🔴 **1〜5 要素のタプルの合併**（`TABS_MAX_ITEMS` = 5。5 本は `S-006` だけの例外）。
  *    配列型（`readonly TabsItem[]`）にすると上限が型で表せない。
  */
 export type TabsItems =
   | readonly [TabsItem]
   | readonly [TabsItem, TabsItem]
   | readonly [TabsItem, TabsItem, TabsItem]
-  | readonly [TabsItem, TabsItem, TabsItem, TabsItem];
+  | readonly [TabsItem, TabsItem, TabsItem, TabsItem]
+  // ✅ 2026-12-04: 5 本は `S-006`（人材詳細）だけの例外（`TABS_MAX_ITEMS` の注記）。
+  | readonly [TabsItem, TabsItem, TabsItem, TabsItem, TabsItem];
 
 export type TabsProps = {
   readonly items: TabsItems;
@@ -123,7 +131,7 @@ export function Tabs({
     //    （`new XxxError('…')` の**直接の**引数）から外れ、開発者向けの例外文が
     //    「ビューへの日本語直書き」として検出される（同テストの `isErrorConstructorArgument`）。
     throw new Error(
-      `Tabs: タブは ${String(TABS_MAX_ITEMS)} つまでです（docs/04 §10.3「タブを 5 つ以上に増やさない」）。${String(items.length)} 件渡されました。増えるならフィルタかセクションに置き換えてください。`,
+      `Tabs: タブは ${String(TABS_MAX_ITEMS)} つまでです（docs/04 §10.3。5 本は人材詳細だけの例外）。${String(items.length)} 件渡されました。増えるならフィルタかセクションに置き換えてください。`,
     );
   }
   const first = items[0];

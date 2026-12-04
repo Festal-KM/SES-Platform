@@ -109,3 +109,19 @@ export const PRIMARY_LINK_CLASSES =
   'bg-brand text-brand-fg hover:bg-brand-hover active:bg-brand-active ' +
   'transition-colors duration-150 ease-out ' +
   'outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2';
+
+/**
+ * ✅ 2026-12-04: カード見出しの右端に置く文字の導線（「すべて見る」「スキル詳細を見る」「＋ 追加」）。
+ *    人材詳細（`S-006`）の右カラムで使い、他の詳細画面のカード見出しでも同じ形で使えるようにした。
+ *    🔴 色は藍（§3.3「現在地・primary の操作」ではなく、カード内の移動であることを文字の色だけで示す）。
+ *    ボタンの面を持たない（primary を増やさない）。`<Link>` / `<a>` / `<button type="button">` のどれにも付けてよい。
+ */
+export const CARD_ACTION_LINK_CLASSES =
+  'inline-flex items-center gap-1 rounded-xs text-cell font-medium text-brand hover:underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2';
+
+/**
+ * ✅ 2026-12-04: 行の中の本文をそのまま導線にするときの見た目（人材詳細の活動履歴の「○○に提案」→ 提案詳細）。
+ *    色は本文のまま（藍にしない）で、hover で下線を出すだけ。
+ */
+export const INLINE_TEXT_LINK_CLASSES =
+  'rounded-xs text-cell text-fg underline-offset-2 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2';

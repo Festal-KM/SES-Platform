@@ -100,6 +100,8 @@ export type EngineerSkillView = {
   readonly name: string;
   readonly yearsOfExperience: number;
   readonly level: number | null;
+  /** ✅ 2026-12-04: 辞書のカテゴリ（`S-006` の右カラムでスキルを分類して出す。グローバル辞書の値）。 */
+  readonly category?: string;
 };
 
 /**
@@ -154,7 +156,14 @@ export type EngineerBaseView = {
  *    API が返す状態を作らない**（返せば、詳細を開くだけで連絡先が経路に載る）。連絡先を
  *    読めるのは登録・編集の経路（`S-007` / `EngineerEditView`）だけである。
  */
-export type EngineerDetailView = EngineerBaseView;
+export type EngineerDetailView = EngineerBaseView & {
+  /**
+   * ✅ 2026-12-04: 登録・最終更新の日時（ISO 8601）。`S-006` の活動履歴（「人材を登録」「人材情報を更新」）に使う。
+   *    🔴 誰が更新したかは持たない（監査ログを人材単位で読み出す経路は作らない）。
+   */
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
+};
 
 /** `S-007`（編集）が必要とする項目。詳細に連絡先を足したもの。 */
 export type EngineerEditView = EngineerBaseView & {
@@ -585,7 +594,7 @@ export async function readEngineerSkills(
       skillId: true,
       yearsOfExperience: true,
       level: true,
-      skill: { select: { name: true } },
+      skill: { select: { name: true, category: true } },
     },
     // 🔴 決定的な順序（同じ入力なら同じ並び。docs/05 §4.8）。
     orderBy: [{ skillId: 'asc' }],
@@ -595,6 +604,7 @@ export async function readEngineerSkills(
     name: entry.skill.name,
     yearsOfExperience: Number(entry.yearsOfExperience.toString()),
     level: entry.level,
+    category: entry.skill.category,
   }));
 }
 
@@ -665,17 +675,24 @@ export async function readEngineerDetail(
   meta: EngineerViewMeta,
 ): Promise<EngineerDetailView> {
   return withTenant(ctx, async (db) => {
-    const row = await db.engineer.findFirst({ where: { id }, select: ENGINEER_BASE_SELECT });
+    const row = await db.engineer.findFirst({
+      where: { id },
+      select: { ...ENGINEER_BASE_SELECT, createdAt: true, updatedAt: true },
+    });
     if (row === null) throw new NotFoundError();
 
     await recordEngineerView(db, ctx, row.id, ENGINEER_VIEW_VIA.detail, meta);
 
     // 🔴 T-09-12: 経歴の閲覧に別 action を作らない —— `BR-27` の「エンジニア詳細の閲覧」の一部である。
-    return toEngineerBaseView(
-      row,
-      await readEngineerSkills(db, row.id),
-      await readEngineerCareers(db, row.id),
-    );
+    return {
+      ...toEngineerBaseView(
+        row,
+        await readEngineerSkills(db, row.id),
+        await readEngineerCareers(db, row.id),
+      ),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
   });
 }
 

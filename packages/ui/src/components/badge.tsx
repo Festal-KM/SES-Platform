@@ -305,11 +305,15 @@ export const STATUS_BADGE_APPEARANCES = {
    * 🔴 **緑を「待機中」に使うのは §7.4 の意味（成立・完了）と矛盾しない** —— 台帳の目的は
    *    「出せる人を見つける」ことであり、待機中はその成立である。
    */
+  // ✅✅ 2026-12-04（宮田の指示「人材詳細ページの UI 改善」§9。Issue #111 への回答として扱う）: 割り当てを改めた。
+  //    緑 = 稼働中（正常・活動中）/ 青 = 待機中（稼働可能）/ 橙 = 待機予定（調整中）/ グレー = 非稼働（停止中）。
+  //    🔴 一覧（`S-005`）・サマリ・登録の確認画面も同じ 1 つの表から描くので、どこでも同じ色になる。
+  //    上の「割り当ての軸」の段落は 2026-10-15 時点の判断として残す（打ち消しの代わり）。
   engineer: {
-    STANDBY: { variant: 'success', shape: 'solid' },
-    STANDBY_SCHEDULED: { variant: 'success', shape: 'outline' },
-    WORKING: { variant: 'brand', shape: 'outline' },
-    INACTIVE: { variant: 'neutral', shape: 'outline' },
+    STANDBY: { variant: 'info', shape: 'solid' },
+    STANDBY_SCHEDULED: { variant: 'warning', shape: 'solid' },
+    WORKING: { variant: 'success', shape: 'solid' },
+    INACTIVE: { variant: 'neutral', shape: 'solid' },
   },
   /**
    * サイドバーの未実装項目の `Phase N`（`docs/04` §3.1 / `T-22-05`）。
@@ -341,6 +345,11 @@ export type StatusBadgeProps<E extends StatusBadgeEntity> = Omit<
    *    **色（意味）と形状は渡せない** —— それがこの部品の存在理由である。
    */
   readonly label: string;
+  /**
+   * ✅ 2026-12-04: 語の前に状態の点を添える（「小さなドット + テキスト」の形。宮田の指示）。
+   *    🔴 点の色も同じ表（`STATUS_BADGE_APPEARANCES`）から決まる（画面は色を選べない）。
+   */
+  readonly dot?: boolean;
   /**
    * 経過時間（§5-1: 点線枠の状態〔`GATE_RUNNING` / `SUBMITTING` / `SENDING`〕に添える）。
    * 🔴 解決済みの文字列（「3 分」の組み立ては呼び出し側）。
@@ -415,6 +424,7 @@ export function StatusBadge<E extends StatusBadgeEntity>({
   state,
   label,
   elapsed,
+  dot = false,
   className,
   ...props
 }: StatusBadgeProps<E>) {
@@ -435,6 +445,9 @@ export function StatusBadge<E extends StatusBadgeEntity>({
       data-state={state}
       {...props}
     >
+      {dot ? (
+        <span aria-hidden="true" className={cn('inline-block size-2 shrink-0 rounded-sm', STATUS_DOT_CLASSES[appearance.variant])} />
+      ) : null}
       {label}
       {elapsed === undefined ? null : <span className="font-normal">{elapsed}</span>}
     </Badge>

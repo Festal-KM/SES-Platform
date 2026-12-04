@@ -3,111 +3,97 @@
 //
 // 🔴 **閲覧を `AuditLog` に記録する**（`BR-27` / `F-008 AC-4`）。記録は `readEngineerDetail` の
 //    業務トランザクションの内側で書かれ、**書けなければ内容が返らない**（`F-012 AC-2` と同じ規律）。
-//    画面と `GET /api/engineers/{id}`（#17）が同じ関数を通るので、**経路によって記録が漏れない**
-//    （`CLAUDE.md` §13.3「モバイルだけ記録が漏れる実装にしない」/ `BR-28` と同じ形）。
+//    画面と `GET /api/engineers/{id}`（#17）が同じ関数を通るので、**経路によって記録が漏れない**。
 // 🔴 **境界外の ID は 404**（docs/05 §4.8 / `F-008 AC-3`）。母集団を絞るのは `engineers` の
-//    RLS（C3）であり、この画面に `where` を足さない。ホスト所属の利用者が他パートナー所有の
-//    エンジニア ID を URL 直打ちしても、実名・所属会社名に到達できない。
-// 🔴 `VIEWER` は**到達できる**（閲覧のみ。`F-012 AC-3` / `BR-31`）。編集への導線だけを出さない。
-//
-// 🔴 T2（モバイル閲覧可）。稼働状況・稼働可能時期・単価レンジは**折りたたみの外**に置く
-//    （`CLAUDE.md` §13.3 / docs/04 §S-006「移動中に見る値」）。セクションは `<details open>` で
-//    既定は開いた状態にする —— 折りたためるだけで、既定で隠す項目は 1 つも無い。
+//    RLS（C3）であり、この画面に `where` を足さない。
+// 🔴 `VIEWER` は**到達できる**（閲覧のみ。`F-012 AC-3` / `BR-31`）。編集・ダウンロードへの導線だけを出さない。
 //
 // ============================================================================
-// 🔴 SP-22 段④ で何が変わったか（**見せ方だけ**。人間のワイヤーフレーム
-//    「SES Hub人材プロフィール画面.png」）
+// ✅✅ 2026-12-04 改訂 50（宮田の指示「人材詳細ページの UI 改善」+ UI 画像。docs/04 §S-006）
 // ============================================================================
-// | 変えたもの | 一次資料 | 🔴 変えていないもの |
-// |---|---|---|
-// | `max-w-5xl` + 2 カラムの grid → **`PageBody widthClass="split"`**（クラス B） | `docs/04` §7.1 / `U-23` | 🔴 **セクションの集合・順序・testid** |
-// | 見出し直下の操作行とスキルシートのセクション → **右レール** | ワイヤーフレームの右レール / §S-006 デバイス別「右にスキルシート」 | 🔴 **testid**（`engineer-detail-skill-sheets{,-lead,-link}` / `…-share-link` / `…-view-recorded`） |
-// | `編集` → **帯の primary**（`engineerDetailPrimaryAction`） | ワイヤーフレーム見出し右の `[編集]` / §7.6 / §3.4 | 🔴 **testid `engineer-detail-edit-link`** / `VIEWER` には描かない |
-// | 折りたたみの外の 3 値を **`Card`（白い面）**に入れた | §7.9（ページ地は `--color-bg-subtle`） | 🔴 **`engineer-detail-headline` の 3 行と値の出所** |
-// | 色・文字サイズ → §7.9 の semantic トークン / 6 トークン | §7.9 | — |
+// | 変えたもの | 🔴 変えていないもの |
+// |---|---|
+// | 幅 `split` + 副カラム → **`full`**。プロフィールヘッダー（全幅）+ 2 カラム（lg 以上で左 2/3・右 1/3） | 🔴 取得経路（`readEngineerDetail` / `listProposals` / `readProposalSnapshotDiff`）・監査記録・権限判定・URL |
+// | 左カラム = **5 タブ**（基本情報 / スキル / 経歴 / 提案履歴 / メモ・活動）。切替はクライアント側（読み直さない = 監査ログを積まない） | 🔴 凍結 testid（ヘッダー・基本情報・スキル表・経歴・提案履歴・スキルシートの導線・閲覧の記録） |
+// | 右カラム（タブを替えても常に表示）= スキル分類 / 実務経験サマリ / スキルシート / メモ / 活動履歴 | 🔴 連絡先を出さない（`EngineerDetailView` が持たない） |
+// | 経歴 = 表 → **タイムライン**（新しい順。期間と長さを左、役割・業務内容・使用技術のタグを右） | 🔴 並び順（サーバが確定。ここでソートしない）・入力元ラベル・編集は `S-007` |
+// | 稼働状況 = **状態バッジ（点 + 文字）**。色は `STATUS_BADGE_APPEARANCES.engineer` の 1 つの表 | — |
 //
-// 🔴 **API / 取得経路 / 監査記録 / 権限判定 / URL は 1 つも変えていない。**
-// 🔴 **ワイヤーフレームから意図して落としたもの**:
-//    - **スキルレーダー（チャート）** —— ①チャートライブラリが依存に無く、追加は `CLAUDE.md` §2 の
-//      技術スタックの変更 ②`docs/04` §7.2 がグラフを禁じている ③**「市場需要」のデータ源が存在しない**。
-//      代わりに**スキル表（経験年数・レベル）をそのまま出す**（セクション 2）。
-//    - **AI 生成の人材サマリ** —— `CLAUDE.md` §12.2 の 6 ロールに「人材サマリ生成」は無い
-//      （ロールの追加は人間の承認事項。§8.6）。🔴 **枠だけ置くこともしない。**
-//    - **メモ（社内メモ / 公開メモ）** —— 実体が無い。🔴 **「社内」と「公開」の区別は情報境界
-//      そのもの**であり、実体の無い枠を置くと「社内メモが公開された」と誤解される経路になる。
-//    - **ID・性別・年齢** —— `BR-52` が収集しないと定めた項目であり、DB にも列が無い（`F-008 AC-1`）。
-//    - **カテゴリのタグ** —— 概念が DB にも API にも無い（`S-010` と同じ判断）。
-//    - **タブ 7 本**（基本情報 / 職務経歴 / スキル / 対応履歴 / 提案履歴 / ファイル / メモ）——
-//      🔴 `docs/04` §10.3 が「タブを 5 つ以上に増やさない」と定めており、`@ses/ui` の `Tabs` は
-//      **型で 4 本に制限**されている（`TABS_MAX_ITEMS`）。加えてタブは**既定で 6 面を隠す**ため、
-//      `CLAUDE.md` §13.3「判断材料を隠さない」と `<details open>` の現行（既定で全開）に反する。
-//      セクションの縦積みのままにした。
-//    - **状態バッジ** —— `Engineer.availability`（稼働中 / 待機中 / 待機予定）は `docs/04` §5-1 の
-//      36 状態に無く、`STATUS_BADGE_APPEARANCES` に `engineer` の表が無い。🔴 **色の割り当ては
-//      §7.4 / §5-1 の改訂（人間の判断。§8.6）**であり実装で決めない（`S-010` と同じ結論）。
-//      折りたたみの外の `稼働状況` は素のテキストのままである。
-// ⚠️ **`docs/04` §S-006「デバイス別」は「右にスキルシート・提案履歴・差分」と書いているが、
-//    クラス B の副カラムは 360 / 400 / 480px の固定**であり（§7.1）、**提案履歴（5 列）と凍結差分
-//    （項目 4 列 + 経歴の左右並置）は入らない**。副カラムに置いたのは**スキルシート（セクション 3）
-//    と操作**で、**提案履歴（4）と差分（5）は主カラムに縦積みした**（完了報告で上流へ申し送る）。
-// ⚠️ **副カラムの中身はロールで変わる**（`S-015` が存在しないホスト / `VIEWER` には操作のカードを
-//    描かない）。🔴 **グレーアウトで残さない**（`HANDOFF.md` §3.3 / `BR-44`）。
-//
-// ✅ T-12-16: セクション 4（提案履歴）・5（凍結情報との差分）を実装した（docs/04 §S-006 / §5-6 / `F-019 AC-2` /
-//    docs/05 §6.5 #46b「#46b の境界と記録の確定」）。
-//    - セクション 4 は `listProposals(ctx, { engineerId })`（#45 と同じ関数・同じ射影）。`AuditLog` は #45 と同じく書かない。
-//    - セクション 5 は `?diff=<proposalId>` で選んだ提案を `readProposalSnapshotDiff`（#46b と**同じ関数**）で読む。
-//      🔴 この読み取りは同一トランザクションで `engineer.view`（`via='SNAPSHOT_DIFF'`, `proposalId`）を記録し、記録できなければ
-//      返らない。`S-006` を開いた `DETAIL` と合わせて 2 行残るが、別々の閲覧である（docs/05 §6.5）。
-//    - 🔴 選べるのはセクション 4 の行にある提案だけ（`?diff=` が行に無ければ未選択として扱う。他の人材の提案をこの画面で
-//      描かない）。404（現在値を参照できない）は理由を語らない文言だけを出す（docs/05 §4.8）。
+// 🔴 **画像から意図して落としたもの**（docs/04 §S-006 改訂 50「画像との差分」）:
+//    - **「この人材を提案」** —— `/proposals/new` は案件と人材の両方を必須に取り、人材から案件を選ぶ画面が無い
+//      （押すと 404 になる導線を置かない。`engineerDetailPrimaryAction` の注記。Q-04-13 で人間の判断待ち）。
+//    - **年齢 / 得意領域・強み・担当工程・マネジメント経験 / プロジェクト名 / メモの日時・登録者 / 面談の活動** ——
+//      DB に列・記録が無い。登録されていない情報を推測で作らない。
+//    - **見出しとファイル種別のアイコン** —— アイコンは規約上チャットの画面のボタン・見出しに限る（`UI_GUIDELINES.md` §1）。
+//      ファイル種別は文字のラベル（XLSX / PDF）で示す。
+//    - **万円表記の単価** —— 単価を確定させる面では円表記のまま（`lib/format/number.ts` の注記）。
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 import { z } from 'zod';
 import {
   Badge,
+  CARD_ACTION_LINK_CLASSES,
   Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  INLINE_TEXT_LINK_CLASSES,
   PageBody,
-  SECONDARY_LINK_STACKED_CLASSES,
+  SECONDARY_BUTTON_LINK_CLASSES,
+  SECONDARY_LINK_CLASSES,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  cn,
 } from '@ses/ui';
 import { PAGE_SIZE_MAX } from '@ses/config';
 import { t } from '@ses/i18n';
 import { NotFoundError } from '../../../../lib/api/errors';
 import { readRequestMeta, resolveTenantCtxOutcome } from '../../../../lib/auth/session';
+import { engineerDetailFreeSkillRows, engineerDetailSkillRows } from '../../../../lib/engineers/detail';
 import {
-  engineerBasicRows,
-  engineerDetailCareerRows,
-  engineerDetailPrimaryAction,
-  engineerDetailSkillRows,
-  engineerDetailFreeSkillRows,
-  engineerHeadlineRows,
-} from '../../../../lib/engineers/detail';
+  ACTIVITY_CARD_LIMIT,
+  engineerActivityItems,
+  engineerBasicGrid,
+  engineerCareerTimeline,
+  engineerExperienceSummary,
+  engineerProfileFacts,
+  engineerProfileSubline,
+  engineerSkillGroups,
+  engineerSkillSheetItems,
+  type EngineerActivityItem,
+  type EngineerCareerTimelineItem,
+  type EngineerInfoRow,
+} from '../../../../lib/engineers/detail-profile';
 import { isEngineerShareRole } from '../../../../lib/engineer-shares/policy';
-import { engineerOwnershipLabel } from '../../../../lib/engineers/labels';
+import { ENGINEER_AVAILABILITY_MESSAGE_KEYS, engineerOwnershipLabel } from '../../../../lib/engineers/labels';
 import {
   ENGINEER_DETAIL_DIFF_PARAM,
   engineerProposalHistoryRows,
   snapshotDiffRows,
 } from '../../../../lib/engineers/proposal-sections-rows';
 import { readEngineerDetail } from '../../../../lib/engineers/service';
+import { toJstIsoDay } from '../../../../lib/format/datetime';
 import { listProposals } from '../../../../lib/proposals/list';
 import { proposalListQuerySchema } from '../../../../lib/proposals/schemas';
 import { readProposalSnapshotDiff } from '../../../../lib/proposals/snapshot-diff';
-import { DetailSection } from './detail-section';
+import { canDownloadSkillSheet, isSkillSheetShareable } from '../../../../lib/skill-sheets/policy';
+import { listSkillSheetVersionsForDetail } from '../../../../lib/skill-sheets/service';
 import { EngineerProposalSections, type EngineerSnapshotDiffState } from './engineer-proposal-sections';
 import { engineerProposalSectionsMessages } from './proposal-sections-props';
+import {
+  EngineerDetailMoreMenu,
+  EngineerDetailTabs,
+  SkillSheetDownloadButton,
+  type DropdownMenuItems,
+  type TabsItems,
+} from './engineer-detail-client';
+import { ExpandableText } from '../../../_components/expandable-text';
 import { PageHeading } from '../../_shell/page-heading';
-import { isPageActionRole, ENGINEER_DETAIL_TRAIL } from '../../../../lib/shell/page-trail';
+import { ENGINEER_DETAIL_TRAIL } from '../../../../lib/shell/page-trail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -118,8 +104,13 @@ export const dynamic = 'force-dynamic';
  */
 export const metadata: Metadata = { title: t('engineers.detail.title') };
 
-/** `?diff=<proposalId>`（セクション 4 の行 → セクション 5 の選択）。形が違えば未選択として扱う（探らせない）。 */
+/** `?diff=<proposalId>`（提案履歴の行 → 凍結情報との差分の選択）。形が違えば未選択として扱う（探らせない）。 */
 const detailSearchParamsSchema = z.object({ [ENGINEER_DETAIL_DIFF_PARAM]: z.uuid().optional() });
+
+/** 基本情報タブの経歴カードに出す件数（残りは経歴タブ）。 */
+const CAREER_CARD_LIMIT = 3;
+
+const jstDay = (iso: string): string => toJstIsoDay(new Date(iso));
 
 export default async function EngineerDetailPage({
   params,
@@ -143,18 +134,18 @@ export default async function EngineerDetailPage({
     },
   );
 
-  // --- 4. 提案履歴（T-12-16。#45 と同じ関数・同じ射影。母集団は `proposals` の RLS〔C5〕）---
+  // --- 提案履歴（T-12-16。#45 と同じ関数・同じ射影。母集団は `proposals` の RLS〔C5〕）---
   const proposals = await listProposals(
     outcome.ctx,
     proposalListQuerySchema.parse({ engineerId: view.id, limit: PAGE_SIZE_MAX }),
   );
   const parsedSearch = detailSearchParamsSchema.safeParse(await searchParams);
   const requestedDiffId = parsedSearch.success ? (parsedSearch.data[ENGINEER_DETAIL_DIFF_PARAM] ?? null) : null;
-  // 🔴 選択はセクション 4 の行に限る（行に無い ID は未選択）。
+  // 🔴 選択は提案履歴の行に限る（行に無い ID は未選択）。
   const selectedDiffId = requestedDiffId !== null && proposals.items.some((item) => item.id === requestedDiffId) ? requestedDiffId : null;
   const history = engineerProposalHistoryRows(proposals.items, view.id, selectedDiffId);
 
-  // --- 5. 凍結情報との差分（T-12-16。#46b と同じ関数。`engineer.view`〔SNAPSHOT_DIFF〕は関数の中で記録される）---
+  // --- 凍結情報との差分（T-12-16。#46b と同じ関数。`engineer.view`〔SNAPSHOT_DIFF〕は関数の中で記録される）---
   const diff: EngineerSnapshotDiffState =
     selectedDiffId === null
       ? { kind: 'NONE' }
@@ -167,262 +158,550 @@ export default async function EngineerDetailPage({
           },
         );
 
-  // 🔴 所属区分は**行の値ではなく ctx** から作る（`F-008 AC-2`。`detail.ts` の注記）。
+  // ✅ 2026-12-04: スキルシートの版（メタデータだけ。監査ログは書かない —— 氏名を出すこの画面の閲覧は上で記録済み）。
+  const skillSheetVersions = await listSkillSheetVersionsForDetail(outcome.ctx, view.id);
+
+  // 🔴 所属区分は**行の値ではなく ctx** から作る（`F-008 AC-2`）。
   const ownership = engineerOwnershipLabel(outcome.ctx.partnerCompanyId);
-  const headline = engineerHeadlineRows(view);
-  const basicRows = engineerBasicRows(view, ownership);
+  const currentMonth = toJstIsoDay(new Date()).slice(0, 7);
+  const facts = engineerProfileFacts(view);
+  const subline = engineerProfileSubline(view);
+  const grid = engineerBasicGrid(view, ownership);
+  const ownershipText = grid.left[0]?.value ?? ownership;
+  const freeSkills = view.freeSkills ?? [];
   const skillRows = engineerDetailSkillRows(view.skills);
-  const freeSkillRows = engineerDetailFreeSkillRows(view.freeSkills ?? []);
-  // 🔴 T-09-12: 応答の配列順 = 表示順（サーバ側で確定済み。ここでソートしない。docs/04 §S-006 セクション 8）。
-  const careerRows = engineerDetailCareerRows(view.careers);
-  // 🔴 `VIEWER` は `S-007` に到達できない（docs/04 §S-007 権限差分）。押しても戻されるだけの
-  //    導線を描かない。⚠️ これは UI の配慮であって拒否の本体ではない（本体は #16 のガードと
-  //    `S-007` のリダイレクト）。
+  const freeSkillRows = engineerDetailFreeSkillRows(freeSkills);
+  const skillGroups = engineerSkillGroups(view.skills, freeSkills);
+  const experience = engineerExperienceSummary(view.skills, freeSkills);
+  // 🔴 T-09-12: 応答の配列順 = 表示順（サーバ側で確定済み。ここでソートしない）。
+  const timeline = engineerCareerTimeline(view.careers, currentMonth);
+  const sheetItems = engineerSkillSheetItems(skillSheetVersions, jstDay);
+  const activity = engineerActivityItems({
+    proposals: history,
+    skillSheets: skillSheetVersions,
+    createdAt: view.createdAt,
+    updatedAt: view.updatedAt,
+    toJstDay: jstDay,
+  });
+  // 🔴 `VIEWER` は `S-007` に到達できない（docs/04 §S-007 権限差分）。押しても戻されるだけの導線を描かない。
   const canEdit = outcome.ctx.role !== 'VIEWER';
-  // 🔴 T-08-02: `S-015`（匿名共有の設定）へ到達できるか。`canEdit` と**同じ値にならない**
-  //    ため共有しない（共有の設定はパートナーロールに限られる。`lib/engineer-shares/policy.ts`）。
+  // 🔴 T-08-02: `S-015`（匿名共有の設定）は取引先ロールだけ（`lib/engineer-shares/policy.ts`）。
   const canManageShares = isEngineerShareRole(outcome.ctx.role);
+  // 🔴 T-05-07: `VIEWER` はダウンロードの導線を持たない（`F-012 AC-3`）。判定は API と同じ関数。
+  const canDownload = canDownloadSkillSheet(outcome.ctx.role);
+  const editHref = `/engineers/${view.id}/edit`;
+  const skillSheetsHref = `/engineers/${view.id}/skill-sheets`;
+
+  const moreItems: DropdownMenuItems = canManageShares
+    ? [
+        { kind: 'link', label: t('engineers.detail.action.skillSheets'), href: skillSheetsHref },
+        { kind: 'link', label: t('engineerShares.open'), href: '/engineer-shares' },
+      ]
+    : [{ kind: 'link', label: t('engineers.detail.action.skillSheets'), href: skillSheetsHref }];
+
+  // ------------------------------------------------------------------ タブの中身
+  const careerEmpty = (
+    <div data-testid="engineer-detail-career-empty">
+      <p className="m-0 text-body text-fg-muted">{t('engineers.careers.empty')}</p>
+      {canEdit ? (
+        <p className="mt-2 mb-0 text-body">
+          <Link className={CARD_ACTION_LINK_CLASSES} href={editHref} data-testid="engineer-detail-career-edit-link">
+            {t('engineers.careers.empty.editLink')}
+          </Link>
+        </p>
+      ) : null}
+    </div>
+  );
+
+  const basicTab = (
+    <div className="flex flex-col gap-4">
+      <SectionCard title={t('engineers.detail.section.basic')} section="basic">
+        <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
+          <InfoRows rows={grid.left} />
+          <InfoRows rows={grid.right} />
+        </div>
+        {grid.wide === null ? null : (
+          <div className="mt-1 border-t border-border-row pt-3">
+            <InfoRows rows={[grid.wide]} />
+          </div>
+        )}
+        {/* 🔴 `BR-52` / `F-008 AC-1`: 集めていない情報を明示する。 */}
+        <p className="mt-3 mb-0 text-xs text-fg-muted" data-testid="engineer-detail-collection-scope">
+          {t('engineers.detail.collectionScope')}
+        </p>
+      </SectionCard>
+
+      <SectionCard title={t('engineers.careerSummary.label')} section="career-summary">
+        {view.careerSummary ? (
+          <ExpandableText
+            text={view.careerSummary}
+            moreLabel={t('engineers.detail.more')}
+            lessLabel={t('engineers.detail.less')}
+            data-testid="engineer-detail-basic-careerSummary"
+          />
+        ) : (
+          <EmptyLine text={t('engineers.detail.empty.careerSummary')} actionHref={canEdit ? editHref : null} />
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title={t('engineers.detail.section.careers')}
+        note={t('engineers.detail.card.careersNote')}
+        action={timeline.length > CAREER_CARD_LIMIT ? <a className={CARD_ACTION_LINK_CLASSES} href="#careers">{t('engineers.detail.link.seeAll')}</a> : null}
+        section="careers"
+      >
+        {timeline.length === 0 ? careerEmpty : <CareerTimeline items={timeline.slice(0, CAREER_CARD_LIMIT)} />}
+      </SectionCard>
+    </div>
+  );
+
+  const skillsTab = (
+    <SectionCard title={t('engineers.detail.section.skills')} section="skills">
+      {skillRows.length === 0 && freeSkillRows.length === 0 ? (
+        <p className="m-0 text-body text-fg-muted" data-testid="engineer-detail-skill-empty">
+          {t('engineers.skills.empty')}
+        </p>
+      ) : (
+        <Table data-testid="engineer-detail-skill-table">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('engineers.skills.column.skill')}</TableHead>
+              <TableHead>{t('engineers.skills.column.years')}</TableHead>
+              <TableHead>{t('engineers.skills.column.level')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {skillRows.map((row) => (
+              <TableRow key={row.skillId}>
+                <TableCell whitespace="normal">{row.name}</TableCell>
+                <TableCell>{row.years}</TableCell>
+                <TableCell>{row.level}</TableCell>
+              </TableRow>
+            ))}
+            {/* ✅ 2026-12-03: 辞書に無いスキル（辞書に加わるまで検索・マッチングには使われない）。 */}
+            {freeSkillRows.map((row) => (
+              <TableRow key={`free-${row.label}`} data-testid="engineer-detail-free-skill-row">
+                <TableCell whitespace="normal">
+                  <span className="inline-flex items-center gap-2">
+                    {row.label}
+                    <Badge variant="neutral" shape="outline">{t('engineers.intake.skillFreeCategory')}</Badge>
+                  </span>
+                </TableCell>
+                <TableCell>{row.years}</TableCell>
+                <TableCell>{t('engineers.detail.valueNone')}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </SectionCard>
+  );
+
+  const careersTab = (
+    <SectionCard title={t('engineers.detail.section.careers')} note={t('engineers.detail.card.careersNote')} section="careers-all">
+      {timeline.length === 0 ? (
+        careerEmpty
+      ) : (
+        <>
+          <p className="mt-0 mb-2 text-xs text-fg-muted" data-testid="engineer-detail-career-order-note">
+            {t('engineers.careers.detailOrderNote')}
+          </p>
+          <CareerTimeline items={timeline} />
+        </>
+      )}
+    </SectionCard>
+  );
+
+  const memoBlocks = (collapsedLines: 3 | 6) => (
+    <div className="flex flex-col gap-3">
+      <MemoBlock label={t('engineers.publicMemo.label')} text={view.publicMemo ?? null} collapsedLines={collapsedLines} field="publicMemo" />
+      <MemoBlock
+        label={t('engineers.internalMemo.label')}
+        privateMark={t('engineers.intake.confirm.private')}
+        text={view.internalMemo ?? null}
+        collapsedLines={collapsedLines}
+        field="internalMemo"
+      />
+    </div>
+  );
+  const hasMemo = Boolean(view.publicMemo) || Boolean(view.internalMemo);
+
+  const memosTab = (
+    <div className="flex flex-col gap-4">
+      <SectionCard
+        title={t('engineers.detail.card.memos')}
+        action={canEdit ? <Link className={CARD_ACTION_LINK_CLASSES} href={editHref}>{t('engineers.detail.link.edit')}</Link> : null}
+        section="memos-all"
+      >
+        {hasMemo ? memoBlocks(6) : <EmptyLine text={t('engineers.detail.empty.memos')} actionHref={null} />}
+      </SectionCard>
+      <SectionCard title={t('engineers.detail.card.activity')} section="activity-all">
+        <ActivityList items={activity} />
+        <p className="mt-3 mb-0 text-xs text-fg-muted">{t('engineers.detail.activity.scopeNote')}</p>
+      </SectionCard>
+    </div>
+  );
+
+  const tabs: TabsItems = [
+    { value: 'basic', label: t('engineers.detail.tab.basic'), content: basicTab, testId: 'engineer-detail-tab-basic' },
+    { value: 'skills', label: t('engineers.detail.tab.skills'), content: skillsTab, testId: 'engineer-detail-tab-skills' },
+    { value: 'careers', label: t('engineers.detail.tab.careers'), content: careersTab, testId: 'engineer-detail-tab-careers' },
+    {
+      value: 'proposals',
+      label: t('engineers.detail.tab.proposals'),
+      // 🔴 提案履歴・凍結情報との差分は従来の部品をそのまま使う（T-12-16）。
+      content: (
+        <div className="flex flex-col gap-4">
+          <EngineerProposalSections history={history} diff={diff} messages={engineerProposalSectionsMessages()} />
+        </div>
+      ),
+      testId: 'engineer-detail-tab-proposals',
+    },
+    { value: 'memos', label: t('engineers.detail.tab.memos'), content: memosTab, testId: 'engineer-detail-tab-memos' },
+  ];
 
   return (
-    // 🔴 幅は `PageBody` の 3 クラスが決める（`docs/04` §7.1 / `U-23`）。`S-006` は
-    //    **クラス B = 分割**である（画面ファイルに `max-w-*` を書かない。検査 (c) / (k)）。
-    //    🔴 副カラムは `lg` 未満では `PageBody` が本体の下に積む（遮断しない。`CLAUDE.md` §13.3）。
-    //    🔴 `Drawer` ではない（`Drawer` は `S-003` / `S-004` の要対応キュー専用。§5-13）。
+    // 🔴 幅は `PageBody` の 3 クラスが決める（画面ファイルに `max-w-*` を書かない）。改訂 50 で `full`。
     <main className="py-6">
-      <PageBody
-        widthClass="split"
-        aside={
-          // 🔴 右レール（ワイヤーフレームのクイックアクション + `docs/04` §S-006 デバイス別
-          //    「デスクトップ = … 右にスキルシート」）。
-          //    🔴 **新しい操作を 1 つも足していない** —— 既存の 3 つ（スキルシートの版の導線 /
-          //       匿名共有の設定 / 閲覧の記録の注記）をここに集めただけである。`編集` は帯の
-          //       primary へ移した（モバイルでは画面下部の固定バーになる。§3.4）。
-          //    🔴 **操作のカードは「操作が 1 つでもあるロール」にしか描かない** ——
-          //       見出しが `この人材への操作` なのに中身が注記だけ、という形を作らない
-          //       （`VIEWER` / ホストに `S-015` は存在しない。`F-016` 関連ロール）。
-          <div className="flex flex-col gap-4">
-            {/* 🔴 T-05-06: 版の管理は `S-008`（docs/04 §S-006 関連画面「→ `S-008`」）。
-                ⚠️ 版の一覧をこの画面に**再掲しない** —— 出すと「どちらが正か」が分かれ、
-                スキャン状態の見え方が 2 実装になる（`F-011 AC-2` の担保が割れる）。 */}
-            <DetailSection id="skill-sheets" title={t('engineers.detail.section.skillSheets')}>
-              <p className="mb-3 text-body text-fg-muted" data-testid="engineer-detail-skill-sheets-lead">
-                {t('engineers.detail.skillSheets.lead')}
-              </p>
-              <Link
-                className={SECONDARY_LINK_STACKED_CLASSES}
-                href={`/engineers/${view.id}/skill-sheets`}
-                data-testid="engineer-detail-skill-sheets-link"
-              >
-                {t('engineers.detail.skillSheets.link')}
-              </Link>
-            </DetailSection>
+      <PageBody widthClass="full">
+        {/* 🔴 「人材」は `S-005`（一覧）へのリンク（`lib/shell/page-trail.ts`）。タイトルは氏名（下の h1）なので帯に渡さない。 */}
+        <PageHeading trail={ENGINEER_DETAIL_TRAIL} linkTestId="engineer-detail-list-link" />
 
-            {canManageShares ? (
-              <Card data-testid="engineer-detail-rail">
-                <CardHeader>
-                  {/* 🔴 `h1` にしない —— この画面の `h1` は氏名（`engineer-detail-name`）である。
-                      `CardTitle` は `h2` である（`tests/static/page-heading-single.test.ts`）。 */}
-                  <CardTitle>{t('engineers.detail.rail.title')}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {/* 🔴 T-08-02: `S-015`（匿名共有の設定）への導線（docs/04 §S-006 関連画面「→ `S-015`」）。
-                      「この人の稼働が決まった」と分かるのは詳細を開いたときであり、そこから 1 手で
-                      共有を止められないと、ホストに無効な候補が出続ける（`F-016 AC-2` の実運用面）。
-                      🔴 到達できるロール（`PARTNER_ADMIN` / `PARTNER_SALES`）にだけ描く ——
-                      ホストと `VIEWER` には `S-015` が存在しない（`F-016` 関連ロール）。
-                      ⚠️ **この画面から共有を切り替えない。** 切り替えは `S-015` の
-                      開示プレビュー付きの確認ステップを必ず通す（`docs/04` §S-015「操作と結果」）。 */}
-                  <Link
-                    className={SECONDARY_LINK_STACKED_CLASSES}
-                    href="/engineer-shares"
-                    data-testid="engineer-detail-share-link"
+        {/* ---------------- プロフィールヘッダー（写真・アバターを置かない。人間の指示 §4） ---------------- */}
+        <Card className="mb-4" data-testid="engineer-detail-profile">
+          <div className="flex flex-wrap items-start gap-4 px-5 py-4 xl:flex-nowrap xl:items-center xl:gap-5">
+            {/* 1 行目 = 氏名と稼働状況、2 行目 = 所属区分・イニシャル・性別（1280px でも 4 項目と操作が 1 行に収まる幅にする）。 */}
+            <div className="order-1 min-w-0 flex-1 xl:flex-none xl:basis-64">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h1 className="m-0 min-w-0 break-words text-title font-semibold text-fg" data-testid="engineer-detail-name">
+                  {view.displayName}
+                </h1>
+                <StatusBadge
+                  dot
+                  entity="engineer"
+                  state={view.availability}
+                  label={t(ENGINEER_AVAILABILITY_MESSAGE_KEYS[view.availability])}
+                  data-testid="engineer-detail-headline-availability"
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-fg-muted">
+                <Badge variant="neutral" shape="outline" data-testid="engineer-detail-ownership">
+                  {ownershipText}
+                </Badge>
+                {subline === null ? null : <span data-testid="engineer-detail-profile-subline">{subline}</span>}
+              </div>
+            </div>
+
+            {/* 🔴 移動中に見る値（`CLAUDE.md` §13.3）。モバイルでも折りたたまず、2 列に折り返す。
+                xl 未満は 氏名と操作の行 → この 4 項目 の 2 段（`order-*`）、xl 以上は 1 行に並べる。 */}
+            {/* 値の長さに合わせて横に並べ、入らなければ項目ごと折り返す（値の途中で改行させない）。 */}
+            <dl className="order-3 m-0 grid min-w-0 basis-full grid-cols-2 gap-x-3 gap-y-3 md:flex md:flex-wrap md:items-start xl:order-2 xl:flex-1 xl:basis-auto xl:border-l xl:border-border xl:pl-5" data-testid="engineer-detail-headline">
+              {facts.map((fact, index) => (
+                <div key={fact.key} className={cn('min-w-0', index > 0 && 'md:border-l md:border-border md:pl-3')}>
+                  <dt className="text-xs text-fg-muted">{fact.label}</dt>
+                  <dd
+                    className={cn('m-0 mt-1 break-words md:whitespace-nowrap', fact.unset ? 'text-body text-fg-muted' : 'text-lg font-semibold text-fg')}
+                    data-testid={`engineer-detail-headline-${fact.key}`}
                   >
-                    {t('engineerShares.open')}
-                  </Link>
-                </CardContent>
-              </Card>
+                    {fact.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="order-2 flex shrink-0 items-center gap-2 xl:order-3 xl:self-start">
+              {canEdit ? (
+                <Link className={SECONDARY_BUTTON_LINK_CLASSES} href={editHref} data-testid="engineer-detail-edit-link">
+                  {t('engineers.detail.action.edit')}
+                </Link>
+              ) : null}
+              <EngineerDetailMoreMenu items={moreItems} label={t('engineers.detail.action.more')} />
+            </div>
+          </div>
+        </Card>
+
+        {/* ---------------- 本体（lg 以上で左 2/3 = タブ / 右 1/3 = 常に表示。狭い幅は縦に積む） ---------------- */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="min-w-0 lg:col-span-2">
+            <EngineerDetailTabs
+              items={tabs}
+              initialTab={selectedDiffId === null ? 'basic' : 'proposals'}
+              label={t('engineers.detail.tabs.label')}
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-4">
+            <SectionCard
+              title={t('engineers.detail.section.skills')}
+              action={<a className={CARD_ACTION_LINK_CLASSES} href="#skills">{t('engineers.detail.link.skillDetail')}</a>}
+              section="skill-groups"
+            >
+              {skillGroups.length === 0 ? (
+                <p className="m-0 text-body text-fg-muted">{t('engineers.skills.empty')}</p>
+              ) : (
+                <dl className="m-0 flex flex-col gap-2">
+                  {skillGroups.map((group) => (
+                    <div key={group.key} className="flex gap-3">
+                      <dt className="w-28 shrink-0 text-cell text-fg-muted">{group.label}</dt>
+                      <dd className="m-0 flex min-w-0 flex-wrap gap-1.5">
+                        {group.names.map((name) => (
+                          <Badge key={name} variant="neutral">{name}</Badge>
+                        ))}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </SectionCard>
+
+            {/* 🔴 年数を算出できるデータが無ければセクションごと出さない（人間の指示 §7-2）。 */}
+            {experience.length === 0 ? null : (
+              <SectionCard title={t('engineers.detail.card.experience')} section="experience">
+                <dl className="m-0 flex flex-col">
+                  {experience.map((row) => (
+                    <div key={row.key} className="flex items-baseline justify-between gap-3 border-b border-border-row py-1.5 last:border-b-0">
+                      <dt className="min-w-0 break-words text-body text-fg">{row.name}</dt>
+                      <dd className="m-0 shrink-0 text-body font-semibold text-fg tabular-nums">{row.years}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </SectionCard>
+            )}
+
+            {/* 🔴 T-05-06: 版の管理（アップロード・最新の切替・削除・中身の閲覧）は `S-008` に一本化する。 */}
+            <SectionCard
+              title={t('engineers.detail.card.files')}
+              action={
+                <Link className={CARD_ACTION_LINK_CLASSES} href={skillSheetsHref} data-testid="engineer-detail-skill-sheets-link">
+                  {t('engineers.detail.link.manageFiles')}
+                </Link>
+              }
+              section="skill-sheets"
+            >
+              {sheetItems.length === 0 ? (
+                <p className="m-0 text-body text-fg-muted" data-testid="engineer-detail-skill-sheets-lead">
+                  {t('engineers.detail.empty.files')}
+                </p>
+              ) : (
+                <ul className="m-0 flex list-none flex-col p-0">
+                  {sheetItems.map((item) => (
+                    <li key={item.id} className="flex items-start gap-3 border-b border-border-row py-2 first:pt-0 last:border-b-0 last:pb-0" data-testid={`engineer-detail-file-${item.id}`}>
+                      <span className="flex h-8 w-11 shrink-0 items-center justify-center rounded-xs border border-border bg-bg-subtle text-micro font-semibold text-fg-muted">
+                        {item.format}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                          <p className="m-0 flex flex-wrap items-center gap-2 text-body font-medium text-fg">
+                            {item.title}
+                            {item.isLatest ? <Badge variant="success">{t('skillSheets.versions.latestBadge')}</Badge> : null}
+                          </p>
+                          {/* 🔴 ダウンロードは `CLEAN` かつ `VIEWER` でないときだけ描く（`F-011 AC-1` / `F-012 AC-3`）。 */}
+                          {canDownload && isSkillSheetShareable(item.scanStatus) ? (
+                            <SkillSheetDownloadButton
+                              skillSheetId={item.id}
+                              label={t('skillSheets.actions.download')}
+                              submittingLabel={t('skillSheets.actions.downloadSubmitting')}
+                              errorLabel={t('engineers.detail.files.downloadError')}
+                            />
+                          ) : null}
+                        </div>
+                        <p className={cn('m-0 mt-1 text-xs', item.scanStatus === 'CLEAN' ? 'text-fg-muted' : item.scanStatus === 'INFECTED' ? 'text-danger' : 'text-warning')}>
+                          {item.size} ・ {item.uploadedOn} ・ {item.scanLabel}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              title={t('engineers.detail.card.memos')}
+              action={<a className={CARD_ACTION_LINK_CLASSES} href="#memos">{t('engineers.detail.link.seeAll')}</a>}
+              section="memos"
+            >
+              {hasMemo ? memoBlocks(3) : <EmptyLine text={t('engineers.detail.empty.memos')} actionHref={canEdit ? editHref : null} />}
+            </SectionCard>
+
+            <SectionCard
+              title={t('engineers.detail.card.activity')}
+              note={activity.length > 0 ? t('engineers.detail.card.activityNote').replace('{count}', String(Math.min(activity.length, ACTIVITY_CARD_LIMIT))) : undefined}
+              action={activity.length > ACTIVITY_CARD_LIMIT ? <a className={CARD_ACTION_LINK_CLASSES} href="#memos">{t('engineers.detail.link.seeAll')}</a> : null}
+              section="activity"
+            >
+              <ActivityList items={activity.slice(0, ACTIVITY_CARD_LIMIT)} />
+            </SectionCard>
+
+            {/* 🔴 T-08-02: `S-015`（匿名共有の設定）への導線は取引先ロールだけ。三点リーダーにもあるが、
+                「稼働が決まったので共有を止める」を 1 手で辿れるよう右カラムの下端にも残す。
+                ⚠️ この画面から共有を切り替えない（`S-015` の確認ステップを必ず通す）。 */}
+            {canManageShares ? (
+              <Link className={SECONDARY_LINK_CLASSES} href="/engineer-shares" data-testid="engineer-detail-share-link">
+                {t('engineerShares.open')}
+              </Link>
             ) : null}
 
-            {/* 🔴 `BR-27` / `F-008 AC-4`: 閲覧が記録されることを利用者にも明示する。
-                🔴 **カードの中に入れない** —— 操作ではなく、この画面そのものの性質である。 */}
+            {/* 🔴 `BR-27` / `F-008 AC-4`: 閲覧が記録されることを利用者にも明示する。 */}
             <p className="m-0 text-xs text-fg-muted" data-testid="engineer-detail-view-recorded">
               {t('engineers.detail.viewRecorded')}
             </p>
           </div>
-        }
-      >
-        {/* 🔴 T-05-09 / T-12-21: 「人材」は `S-005`（一覧）へのリンクである（docs/04 §S-006 関連画面
-            「← `S-005`」の戻り経路。パンくずが文字だけだと一覧へ戻れない）。表は `lib/shell/page-trail.ts`。
-            🔴 **帯にタイトルを渡さない** —— この画面のタイトルは氏名であり、直下の
-               `engineer-detail-name` が `h1` として持つ（タイトルを二重に描かない）。
-            ✅ SP-22 段④: `編集` を帯の primary へ移した（ワイヤーフレームの見出し右の `[編集]`）。
-               testid（`engineer-detail-edit-link`）は移設前から凍結されている値である（`U-22`）。 */}
-        <PageHeading
-          trail={ENGINEER_DETAIL_TRAIL}
-          linkTestId="engineer-detail-list-link"
-          primaryAction={engineerDetailPrimaryAction(canEdit, view.id)}
-          canAct={isPageActionRole(outcome.ctx.role)}
-          testId="engineer-detail-edit-link"
-        />
-
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="text-title font-semibold text-fg" data-testid="engineer-detail-name">
-            {view.displayName}
-          </h1>
-          <Badge variant="outline" data-testid="engineer-detail-ownership">
-            {ownership}
-          </Badge>
-        </div>
-
-        {/* 🔴 折りたたみの外（`CLAUDE.md` §13.3）。移動中の判断に要る 3 値。
-            ✅ SP-22 段④: 白い面（`Card`）に入れた —— ページ地が `--color-bg-subtle` なので、
-               淡い面のままでは地に溶けて「ここが要点である」ことが読めない。 */}
-        <Card className="mb-4">
-          <CardContent className="pt-4">
-            <dl
-              className="grid grid-cols-1 gap-3 text-body sm:grid-cols-3"
-              data-testid="engineer-detail-headline"
-            >
-              {headline.map((row) => (
-                <div key={row.key}>
-                  <dt className="text-fg-muted">{row.label}</dt>
-                  <dd
-                    className="m-0 font-semibold text-fg"
-                    data-testid={`engineer-detail-headline-${row.key}`}
-                  >
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </CardContent>
-        </Card>
-
-        {/* 🔴 セクションは縦積みである（副カラムは操作だけに使う。ファイル冒頭の ⚠️）。 */}
-        <div className="flex flex-col gap-4">
-          <DetailSection id="basic" title={t('engineers.detail.section.basic')}>
-            <dl className="text-body">
-              {basicRows.map((row) => (
-                <div key={row.key} className="flex gap-3 border-b border-border py-2 last:border-b-0">
-                  <dt className="w-32 shrink-0 text-fg-muted">{row.label}</dt>
-                  <dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-fg" data-testid={`engineer-detail-basic-${row.key}`}>
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            {/* 🔴 `BR-52` / `F-008 AC-1`: 集めていない情報を明示する。 */}
-            <p className="mt-3 text-xs text-fg-muted" data-testid="engineer-detail-collection-scope">
-              {t('engineers.detail.collectionScope')}
-            </p>
-          </DetailSection>
-
-          <DetailSection id="skills" title={t('engineers.detail.section.skills')}>
-            {skillRows.length === 0 && freeSkillRows.length === 0 ? (
-              <p className="text-body text-fg-muted" data-testid="engineer-detail-skill-empty">
-                {t('engineers.skills.empty')}
-              </p>
-            ) : (
-              <Table data-testid="engineer-detail-skill-table">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('engineers.skills.column.skill')}</TableHead>
-                    <TableHead>{t('engineers.skills.column.years')}</TableHead>
-                    <TableHead>{t('engineers.skills.column.level')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {skillRows.map((row) => (
-                    <TableRow key={row.skillId}>
-                      <TableCell whitespace="normal">{row.name}</TableCell>
-                      <TableCell>{row.years}</TableCell>
-                      <TableCell>{row.level}</TableCell>
-                    </TableRow>
-                  ))}
-                  {/* ✅ 2026-12-03: 辞書に無いスキル（辞書に加わるまで検索・マッチングには使われない）。 */}
-                  {freeSkillRows.map((row) => (
-                    <TableRow key={`free-${row.label}`} data-testid="engineer-detail-free-skill-row">
-                      <TableCell whitespace="normal">
-                        <span className="inline-flex items-center gap-2">
-                          {row.label}
-                          <Badge variant="neutral" shape="outline">{t('engineers.intake.skillFreeCategory')}</Badge>
-                        </span>
-                      </TableCell>
-                      <TableCell>{row.years}</TableCell>
-                      <TableCell>—</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </DetailSection>
-
-          {/* --- 8. 経験内容と従事期間（T-09-12。docs/04 §S-006 セクション 8。配置は基本情報〔定義リスト +
-              スキル表 = docs/04 のセクション 2〕の直下、版一覧の上）---
-              🔴 列ヘッダに並び替えを付けない（S-023 の凍結側と並べたときに行の入れ替わりと内容の変化を
-              取り違えないため）。編集導線は S-007 への遷移 1 本（インライン編集を持たない）。
-              🔴 0 行は正常な状態（F-008 AC-5）。警告色・注意アイコンを使わない。
-              🔴 モバイルでも全行に到達できる（行数で打ち切らない。CLAUDE.md §13.3）。 */}
-          <DetailSection id="careers" title={t('engineers.detail.section.careers')}>
-            {careerRows.length === 0 ? (
-              <div data-testid="engineer-detail-career-empty">
-                <p className="text-body text-fg-muted">{t('engineers.careers.empty')}</p>
-                {canEdit ? (
-                  <p className="mt-2 text-body">
-                    <Link
-                      className={SECONDARY_LINK_STACKED_CLASSES}
-                      href={`/engineers/${view.id}/edit`}
-                      data-testid="engineer-detail-career-edit-link"
-                    >
-                      {t('engineers.careers.empty.editLink')}
-                    </Link>
-                  </p>
-                ) : null}
-              </div>
-            ) : (
-              <>
-                <p className="mb-2 text-xs text-fg-muted" data-testid="engineer-detail-career-order-note">
-                  {t('engineers.careers.detailOrderNote')}
-                </p>
-                <Table data-testid="engineer-detail-career-table">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t('engineers.careers.column.period')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.role')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.description')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.technologies')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.source')}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {careerRows.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        align="top"
-                        data-testid={`engineer-detail-career-row-${row.id}`}
-                      >
-                        <TableCell>{row.period}</TableCell>
-                        <TableCell whitespace="normal">{row.role}</TableCell>
-                        {/* 業務内容は折り返して全文（詳細なので先頭 1 行に畳まない。改行も保つ）。 */}
-                        <TableCell whitespace="normal" className="whitespace-pre-wrap">
-                          {row.description}
-                        </TableCell>
-                        <TableCell whitespace="normal">{row.technologies}</TableCell>
-                        <TableCell>{row.source}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </>
-            )}
-          </DetailSection>
-
-          {/* --- 4. 提案履歴 / 5. 凍結情報との差分（T-12-16）---
-              ⚠️ **副カラムではなく主カラムに置く**（ファイル冒頭の ⚠️。凍結差分は
-              項目 4 列 + 経歴の左右並置であり、360〜480px の副カラムに入らない）。 */}
-          <EngineerProposalSections history={history} diff={diff} messages={engineerProposalSectionsMessages()} />
         </div>
       </PageBody>
     </main>
+  );
+}
+
+// ============================================================================
+// この画面の器（いずれも状態を持たない。面は `Card` だけが持つ）
+// ============================================================================
+
+function SectionCard({
+  title,
+  note,
+  action,
+  section,
+  children,
+}: {
+  readonly title: string;
+  readonly note?: string;
+  readonly action?: ReactNode;
+  /** `engineer-detail-${section}`（`id` と `data-testid`）。 */
+  readonly section: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card id={`engineer-detail-${section}`} data-testid={`engineer-detail-${section}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <h2 className="m-0 text-lg font-semibold text-fg">
+          {title}
+          {note === undefined ? null : <span className="ml-1 text-xs font-normal text-fg-muted">{note}</span>}
+        </h2>
+        {action ?? null}
+      </div>
+      <div className="px-4 py-4">{children}</div>
+    </Card>
+  );
+}
+
+function InfoRows({ rows }: { readonly rows: readonly EngineerInfoRow[] }) {
+  return (
+    <dl className="m-0">
+      {rows.map((row) => (
+        <div key={row.key} className="flex gap-3 border-b border-border-row py-2 last:border-b-0">
+          <dt className="w-28 shrink-0 text-body text-fg-muted">{row.label}</dt>
+          <dd
+            className={cn('m-0 min-w-0 whitespace-pre-wrap break-words text-body', row.unset ? 'text-fg-muted' : 'text-fg')}
+            data-testid={`engineer-detail-basic-${row.key}`}
+          >
+            {row.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function EmptyLine({ text, actionHref }: { readonly text: string; readonly actionHref: string | null }) {
+  return (
+    <p className="m-0 flex flex-wrap items-center gap-3 text-body text-fg-muted">
+      {text}
+      {actionHref === null ? null : (
+        <Link className={CARD_ACTION_LINK_CLASSES} href={actionHref}>
+          {t('engineers.detail.link.edit')}
+        </Link>
+      )}
+    </p>
+  );
+}
+
+function CareerTimeline({ items }: { readonly items: readonly EngineerCareerTimelineItem[] }) {
+  return (
+    <ol className="m-0 list-none p-0" data-testid="engineer-detail-career-table">
+      {items.map((item) => (
+        <li
+          key={item.id}
+          className="grid grid-cols-1 gap-2 border-b border-border-row py-3 first:pt-0 last:border-b-0 last:pb-0 sm:grid-cols-4 sm:gap-4"
+          data-testid={`engineer-detail-career-row-${item.id}`}
+        >
+          <div className="flex gap-2 sm:flex-col sm:gap-0">
+            <p className="m-0 text-body font-semibold text-fg tabular-nums">{item.period}</p>
+            {item.duration === null ? null : <p className="m-0 text-cell text-fg-muted">（{item.duration}）</p>}
+          </div>
+          <div className="min-w-0 sm:col-span-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="m-0 break-words text-body font-semibold text-fg">{item.role}</p>
+              <span className="text-micro text-fg-muted">{item.source}</span>
+            </div>
+            {/* 業務内容は折り返して全文（改行も保つ）。 */}
+            <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-body leading-relaxed text-fg">{item.description}</p>
+            {item.technologies.length === 0 ? null : (
+              <ul className="mt-2 mb-0 flex list-none flex-wrap gap-1.5 p-0">
+                {item.technologies.map((tech) => (
+                  <li key={tech}>
+                    <Badge variant="neutral">{tech}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MemoBlock({
+  label,
+  privateMark,
+  text,
+  collapsedLines,
+  field,
+}: {
+  readonly label: string;
+  readonly privateMark?: string;
+  readonly text: string | null;
+  readonly collapsedLines: 3 | 6;
+  readonly field: 'publicMemo' | 'internalMemo';
+}) {
+  if (!text) return null;
+  return (
+    <div>
+      <p className="m-0 text-cell font-medium text-fg-muted">
+        {label}
+        {privateMark === undefined ? null : <span className="ml-2 text-warning">{privateMark}</span>}
+      </p>
+      <ExpandableText
+        className="mt-1"
+        text={text}
+        collapsedLines={collapsedLines}
+        moreLabel={t('engineers.detail.more')}
+        lessLabel={t('engineers.detail.less')}
+        data-testid={`engineer-detail-basic-${field}`}
+      />
+    </div>
+  );
+}
+
+function ActivityList({ items }: { readonly items: readonly EngineerActivityItem[] }) {
+  if (items.length === 0) return <p className="m-0 text-body text-fg-muted">{t('engineers.detail.empty.activity')}</p>;
+  return (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {items.map((item) => (
+        <li key={item.key} className="flex items-start gap-3 border-b border-border-row py-2 first:pt-0 last:border-b-0 last:pb-0">
+          <Badge variant={item.kind === 'PROPOSAL' ? 'brand' : 'neutral'} className="w-16 shrink-0">
+            {item.kindLabel}
+          </Badge>
+          <span className="shrink-0 text-cell text-fg-muted tabular-nums">{item.date}</span>
+          {item.href === null ? (
+            <span className="min-w-0 break-words text-cell text-fg">{item.text}</span>
+          ) : (
+            <Link className={cn('min-w-0 break-words', INLINE_TEXT_LINK_CLASSES)} href={item.href}>
+              {item.text}
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

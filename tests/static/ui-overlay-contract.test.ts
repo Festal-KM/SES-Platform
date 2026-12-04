@@ -450,15 +450,16 @@ describe('🔴 `Dialog` は「判断材料を押し込まない / スクロー�
 describe('🔴 `Tabs` は 5 つ以上に増やせない（docs/04 §10.3）', () => {
   const source = component('tabs.tsx');
 
-  it('上限が 4 である（「5 つ以上に増やさない」= 5 も含む）', () => {
-    expect(numericConstant(source, 'TABS_MAX_ITEMS')).toBe(4);
+  // ✅ 2026-12-04（宮田の指示）: 上限を 5 にした。🔴 5 本は人材詳細（`S-006`）だけの例外（docs/04 §10.3）。
+  it('上限が 5 である（5 本は S-006 だけの例外）', () => {
+    expect(numericConstant(source, 'TABS_MAX_ITEMS')).toBe(5);
   });
 
-  it('🔴 型が 1〜4 要素のタプルの合併である（5 個目はコンパイルが通らない）', () => {
+  it('🔴 型が 1〜5 要素のタプルの合併である（6 個目はコンパイルが通らない）', () => {
     expect(
       tupleUnionArities(source, 'TabsItems'),
       '🔴 配列型（`readonly TabsItem[]`）にすると上限が型で表せません。',
-    ).toEqual([1, 2, 3, 4]);
+    ).toEqual([1, 2, 3, 4, 5]);
   });
 
   it('🔴 実行時にも上限を守る（キャストで型の壁を越えた入力を黙って描かない）', () => {
