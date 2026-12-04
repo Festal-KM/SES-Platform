@@ -65,11 +65,15 @@
 // - 🔴 **文言を持たない**（`../index.ts` 規約 5）。`label` も `value` も `packages/i18n` と
 //   API の応答から呼び出し側が組む。
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import type { ComponentType } from 'react';
+import type { ComponentType, FormEvent, ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
+import { Button } from './button.js';
 import { SECONDARY_LINK_CLASSES } from '../lib/link-classes.js';
 import {
   DRAWER_PANEL_CLASSES,
+  FORM_DRAWER_BODY_CLASSES,
+  FORM_DRAWER_FOOTER_CLASSES,
+  FORM_DRAWER_PANEL_CLASSES,
   OVERLAY_BACKDROP_CLASSES,
   OVERLAY_BODY_CLASSES,
   OVERLAY_DEFINITION_LIST_CLASSES,
@@ -208,3 +212,85 @@ export function Drawer({
     </DialogPrimitive.Root>
   );
 }
+
+// ============================================================================
+// ✅ 2026-12-04（宮田の指示「経歴の新規追加・編集は画面右側からドロワー」/ docs/04 §S-006 改訂 51）:
+//    **`FormDrawer` —— 自分の台帳の 1 件を編集するための側面フォーム。**
+// ============================================================================
+// 🔴 **上の `Drawer`（読み取り専用）とは別の部品である。** `Drawer` の型の約束（`children` / `footer` /
+//    実行系の prop を持たない）は 1 文字も緩めない —— 承認 / 送信 / 再送 / 応諾 / 公開 / 解除の導線は
+//    引き続きどの側面パネルにも置けない。
+// 🔴 **`FormDrawer` に置いてよいのは「その画面の対象を自分で直す入力」だけ**（人材の経歴 1 行など）。
+//    ゲート・承認・外部送信には使わない。利用箇所は `tests/static/form-drawer-scope.test.ts` が列挙で固定する
+//    （最初で唯一の利用: `S-006` の経歴）。
+// 🔴 下部の操作は**保存とキャンセルの 2 つに固定**（`saveLabel` / `cancelLabel`）。任意の要素を下部に
+//    置けない（`footer: ReactNode` を持たない）。保存は `<form>` の submit であり、二重送信は `saving` で止める。
+// 幅は 520px（`sm:w-130`。指示の 480〜560px）。狭い画面では全幅。
+export type FormDrawerProps = {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly title: string;
+  /** 入力欄（`Field` + `Input` / `Select` / `Textarea`）。 */
+  readonly children: ReactNode;
+  readonly onSubmit: () => void;
+  readonly saveLabel: string;
+  readonly cancelLabel: string;
+  /** 保存中（保存ボタンを止め、`aria-busy` を出す）。 */
+  readonly saving: boolean;
+  /** 保存できなかった理由（1 文）。 */
+  readonly error?: string;
+  readonly 'data-testid'?: string;
+};
+
+export function FormDrawer({
+  open,
+  onOpenChange,
+  title,
+  children,
+  onSubmit,
+  saveLabel,
+  cancelLabel,
+  saving,
+  error,
+  ...passThrough
+}: FormDrawerProps) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className={OVERLAY_BACKDROP_CLASSES} />
+        <DialogPrimitive.Content className={FORM_DRAWER_PANEL_CLASSES} aria-describedby={undefined} {...passThrough}>
+          <form
+            method="post"
+            className="flex min-h-0 flex-1 flex-col"
+            noValidate
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              if (!saving) onSubmit();
+            }}
+          >
+            <div className={FORM_DRAWER_BODY_CLASSES}>
+              <DialogPrimitive.Title className={OVERLAY_TITLE_CLASSES}>{title}</DialogPrimitive.Title>
+              {children}
+            </div>
+            <div className={FORM_DRAWER_FOOTER_CLASSES}>
+              {error ? (
+                <p role="alert" className="m-0 mr-auto text-xs text-danger">
+                  {error}
+                </p>
+              ) : null}
+              <DialogPrimitive.Close asChild>
+                <Button type="button" variant="secondary" disabled={saving}>
+                  {cancelLabel}
+                </Button>
+              </DialogPrimitive.Close>
+              <Button type="submit" variant="primary" disabled={saving} aria-busy={saving}>
+                {saveLabel}
+              </Button>
+            </div>
+          </form>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+

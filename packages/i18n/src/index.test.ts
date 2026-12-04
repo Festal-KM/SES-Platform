@@ -95,6 +95,7 @@ describe('カタログの構造', () => {
           'engineerShares.revoke.confirmCancel',
           'engineerShares.share.confirmCancel',
           'engineers.cancel',
+          'engineers.detail.edit.cancel', // ✅ 2026-12-04 S-006 改訂 51（その場編集・経歴ドロワーの取消）
           'members.revoke.cancel',
           'members.roleChange.cancel',
           'partnerCompanies.suspend.cancel',

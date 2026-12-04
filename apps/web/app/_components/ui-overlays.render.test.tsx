@@ -128,8 +128,8 @@ const FOUR_TABS = [
 ] as const satisfies TabsItems;
 
 describe('🔴 `Tabs`（docs/04 §5-13 / §10.3）', () => {
-  it('上限は 5 である（✅ 2026-12-04: 5 本は人材詳細 S-006 だけの例外。docs/04 §10.3）', () => {
-    expect(TABS_MAX_ITEMS).toBe(5); // ✅ 2026-12-04: 5 本は S-006 だけの例外
+  it('上限は 4 である（「5 つ以上に増やさない」= 5 も含む）', () => {
+    expect(TABS_MAX_ITEMS).toBe(4);
   });
 
   it('`role="tablist"` と `aria-label` を Radix が出し、4 つのタブを描く（自作していない）', () => {
@@ -148,9 +148,9 @@ describe('🔴 `Tabs`（docs/04 §5-13 / §10.3）', () => {
     expect(markup).not.toContain('>B<');
   });
 
-  it('🔴 6 件目を（キャストで）渡すと落ちる。黙って 6 件目を捨てない（`CLAUDE.md` §4.2 と同じ立て方）', () => {
-    const six = [...FOUR_TABS, { value: 'e', label: '5 つ目', content: 'E' }, { value: 'f', label: '6 つ目', content: 'F' }] as unknown as TabsItems;
-    expect(() => tabsMarkup(six)).toThrow(/タブは 5 つまで/);
+  it('🔴 5 件目を（キャストで）渡すと落ちる。黙って 5 件目を捨てない（`CLAUDE.md` §4.2 と同じ立て方）', () => {
+    const five = [...FOUR_TABS, { value: 'e', label: '5 つ目', content: 'E' }] as unknown as TabsItems;
+    expect(() => tabsMarkup(five)).toThrow(/タブは 4 つまで/);
   });
 
   it('🔴 選択と hover の見え方が別である（`data-[state=active]` と `hover:` が同じ語でない）', () => {

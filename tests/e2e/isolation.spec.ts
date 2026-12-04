@@ -299,6 +299,8 @@ test.describe('② テナント A の OWNER で URL 直打ち（他テナント�
       //    （基本情報の直下、期間の降順、列ヘッダに並び替えなし）。0 行の警告色を使っていないことは
       //    render 側（`engineer-form.render.test.tsx`）と docs/04 の規律に委ね、ここでは実データの到達と
       //    ラベルの折り返し・欠けが無いこと（`expectNoBrokenLabels`）を見る。
+      // ✅ 2026-12-04（S-006 改訂 51）: 経歴は「経歴」タブにある（タブは 基本情報 / 経歴 の 2 つ）。
+      await session.page.getByTestId('engineer-detail-tab-careers').click();
       await expect(session.page.getByTestId('engineer-detail-career-table')).toBeVisible();
       // ✅ 2026-12-04（S-006 改訂 50）: 経歴は表からタイムラインになった（行は `engineer-detail-career-row-*`、継続中は「現在」）。
       await expect(session.page.getByTestId('engineer-detail-career-table').locator('[data-testid^="engineer-detail-career-row-"]')).toHaveCount(2);

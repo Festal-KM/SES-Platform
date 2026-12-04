@@ -52,6 +52,7 @@ import { toJstIsoDay } from '../format/datetime';
 // 🔴 T-06-01: `decimalToNumber` / `toIsoDay` は `lib/format/db-values.ts` に移した
 //    （案件側と共有するため。`service.ts` 冒頭の注記）。詳細と一覧が**同じ変換**を通る点は変わらない。
 import { decimalToNumber, toIsoDay } from '../format/db-values';
+import { engineerCopySource, engineerCopySummary } from './copy-summary';
 import { pickPrimarySkills, type EngineerSkillCandidate } from './list-rows';
 import type { EngineerListQuery } from './schemas';
 import type { EngineerOwnership } from './service';
@@ -392,6 +393,66 @@ export async function listEngineers(
   return { items, total, nextCursor };
 }
 
+/** 人材サマリ用に追加で読む列（🔴 `ENGINEER_LIST_SELECT` に足さない = #15 と `S-016` の候補に載らない）。 */
+const ENGINEER_PANEL_SELECT = {
+  id: true,
+  publicMemo: true,
+  internalMemo: true,
+  careerSummary: true,
+  initials: true,
+  gender: true,
+  birthDate: true,
+} as const;
+
+type EngineerPanelRow = {
+  readonly publicMemo: string | null;
+  readonly internalMemo: string | null;
+  readonly careerSummary: string | null;
+  readonly initials: string | null;
+  readonly gender: string | null;
+  readonly birthDate: Date | null;
+};
+
+function toEngineerPanelView(
+  skills: PrimarySkillsEntry | undefined,
+  memo: EngineerPanelRow | undefined,
+): EngineerPanelView {
+  return {
+    skillYears: (skills?.all ?? []).map((skill) => ({ name: skill.name, years: skill.yearsOfExperience })),
+    publicMemo: memo?.publicMemo ?? null,
+    internalMemo: memo?.internalMemo ?? null,
+    careerSummary: memo?.careerSummary ?? null,
+    initials: memo?.initials ?? null,
+    gender: (memo?.gender ?? null) as EngineerGender | null,
+    birthDate: memo?.birthDate ? toIsoDay(memo.birthDate) : null,
+  };
+}
+
+/**
+ * ✅ 2026-12-04（宮田の指示）: 人材詳細（`S-006`）右カラムの「コピペ用サマリ」の本文。
+ * 🔴 自社人材管理の人材サマリと**同じ材料・同じ組み立て**（`engineerCopySource` → `engineerCopySummary`）で作る
+ *    （2 本にすると、一覧と詳細で貼られる文面がずれる）。
+ * 🔴 ホストだけ（取引先には `null`。人材サマリも取引先の一覧には無い）。監査は書かない —— 呼び出し側の
+ *    `readEngineerDetail` が `engineer.view` を記録した直後にだけ呼ぶ。RLS（C3）で見えない人材は `null`。
+ */
+export async function readEngineerCopySummary(
+  ctx: AuthenticatedTenantCtx,
+  engineerId: string,
+  today: string,
+): Promise<string | null> {
+  if (ctx.partnerCompanyId !== null) return null;
+  return withTenant(ctx, async (db) => {
+    const [row, memo] = await Promise.all([
+      db.engineer.findFirst({ where: { id: engineerId }, select: ENGINEER_LIST_SELECT }),
+      db.engineer.findFirst({ where: { id: engineerId }, select: ENGINEER_PANEL_SELECT }),
+    ]);
+    if (row === null) return null;
+    const skills = await readPrimarySkills(db, [engineerId]);
+    const panel = toEngineerPanelView(skills.get(engineerId), memo ?? undefined);
+    return engineerCopySummary(engineerCopySource(toOwnEngineerView(row, skills.get(engineerId)), panel), today);
+  });
+}
+
 /**
  * ✅ 2026-12-02: `S-005`（ホストの自社人材管理）の画面だけが使う。一覧は `listEngineers` と**同じ経路・同じ
  * 母集団・同じ並び**で、加えてページ内の人材の「人材サマリ」用の値（全スキルの経験年数・公開メモ・内部メモ）を返す。
@@ -432,7 +493,7 @@ async function readEngineerPage(
       withPanels && ids.length > 0
         ? db.engineer.findMany({
             where: { id: { in: ids } },
-            select: { id: true, publicMemo: true, internalMemo: true, careerSummary: true, initials: true, gender: true, birthDate: true },
+            select: ENGINEER_PANEL_SELECT,
           })
         : Promise.resolve([]),
     ]);
@@ -441,16 +502,7 @@ async function readEngineerPage(
     if (panels !== null) {
       const memoById = new Map(memos.map((row) => [row.id, row]));
       for (const id of ids) {
-        const memo = memoById.get(id);
-        panels.set(id, {
-          skillYears: (skills.get(id)?.all ?? []).map((skill) => ({ name: skill.name, years: skill.yearsOfExperience })),
-          publicMemo: memo?.publicMemo ?? null,
-          internalMemo: memo?.internalMemo ?? null,
-          careerSummary: memo?.careerSummary ?? null,
-          initials: memo?.initials ?? null,
-          gender: (memo?.gender ?? null) as EngineerGender | null,
-          birthDate: memo?.birthDate ? toIsoDay(memo.birthDate) : null,
-        });
+        panels.set(id, toEngineerPanelView(skills.get(id), memoById.get(id)));
       }
     }
 

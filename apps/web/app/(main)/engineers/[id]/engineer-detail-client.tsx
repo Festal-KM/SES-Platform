@@ -2,7 +2,7 @@
 // apps/web/app/(main)/engineers/[id]/engineer-detail-client.tsx
 // ✅ 2026-12-04（宮田の指示「人材詳細ページの UI 改善」/ docs/04 §S-006 改訂 50）: `S-006` のうち状態を持つ 3 つ。
 //
-// 1. **タブ（5 本）** —— 切替はクライアント側で行い、**ページを読み直さない**（読み直すと切替のたびに
+// 1. **タブ（2 本 = 基本情報 / 経歴。改訂 51）** —— 切替はクライアント側で行い、**ページを読み直さない**（読み直すと切替のたびに
 //    `engineer.view` の監査ログが積まれる。`BR-27`）。URL のハッシュ（`#skills` など）で初期タブを選べ、右カラムの
 //    「すべて見る」「スキル詳細を見る」はハッシュを変えるだけの `<a>` でタブを切り替える。
 // 2. **その他の操作（三点リーダー）** —— 既存の画面への遷移だけ（`S-008` / `S-015`）。新しい操作を足さない。
@@ -20,8 +20,11 @@ import { requestSkillSheetDownloadUrl } from '../../../../lib/skill-sheets/downl
 export type { DropdownMenuItems, TabsItems } from '@ses/ui/client';
 
 /** タブの値（= URL のハッシュ）。 */
-export const ENGINEER_DETAIL_TABS = ['basic', 'skills', 'careers', 'proposals', 'memos'] as const;
+export const ENGINEER_DETAIL_TABS = ['basic', 'careers'] as const;
 export type EngineerDetailTab = (typeof ENGINEER_DETAIL_TABS)[number];
+
+/** ✅ 2026-12-04（改訂 51）: 改訂 50 のタブのハッシュ（共有済みの URL）は基本情報タブで開く。 */
+const LEGACY_HASHES: Readonly<Record<string, EngineerDetailTab>> = { skills: 'basic', proposals: 'basic', memos: 'basic', notes: 'basic' };
 
 /** 上部の固定ヘッダーの高さ + 余白（px）。スクロール位置の補正だけに使う。 */
 const TOP_BAR_OFFSET_PX = 72;
@@ -43,8 +46,9 @@ export function EngineerDetailTabs({
 
   useEffect(() => {
     const fromHash = (scroll: boolean): void => {
-      const hash = window.location.hash.slice(1);
-      if (!isDetailTab(hash)) return;
+      const raw = window.location.hash.slice(1);
+      const hash = isDetailTab(raw) ? raw : LEGACY_HASHES[raw];
+      if (hash === undefined) return;
       setValue(hash);
       // 狭い幅では右カラムがタブの下に積まれるので、切り替えた面が見える位置まで戻す。
       //    上部の固定ヘッダー（56px）に隠れないよう、その分だけ上に余らせる。

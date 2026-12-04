@@ -227,13 +227,14 @@ export function engineerCareerTimeline(
 }
 
 // ----------------------------------------------------------------------------
-// 右カラム: スキル（分類）/ 実務経験サマリ
+// 基本情報タブ: スキル（分類 + 経験年数）
 // ----------------------------------------------------------------------------
 
 export type EngineerSkillGroup = {
   readonly key: string;
   readonly label: string;
-  readonly names: readonly string[];
+  /** 群の中の並びは登録の並び。`years` は 1 年未満・未登録なら `null`（年数を作らない）。 */
+  readonly items: readonly { readonly name: string; readonly years: string | null }[];
   /** 辞書に無いスキルの群（検索・マッチングには使われない）。 */
   readonly free: boolean;
 };
@@ -245,11 +246,11 @@ export function engineerSkillGroups(
   skills: readonly EngineerSkillView[],
   freeSkills: readonly EngineerFreeSkill[],
 ): readonly EngineerSkillGroup[] {
-  const byCategory = new Map<string, string[]>();
+  const byCategory = new Map<string, { name: string; years: string | null }[]>();
   for (const skill of skills) {
     const category = skill.category ?? '';
     const list = byCategory.get(category) ?? [];
-    list.push(skill.name);
+    list.push({ name: skill.name, years: skillYearsText(skill.yearsOfExperience) });
     byCategory.set(category, list);
   }
   const known = SKILL_CATEGORY_ORDER.filter((category) => byCategory.has(category));
@@ -257,34 +258,19 @@ export function engineerSkillGroups(
   const groups: EngineerSkillGroup[] = [...known, ...unknown].map((category) => ({
     key: category === '' ? 'uncategorized' : category,
     label: category === '' ? t('engineers.detail.skills.uncategorized') : skillCategoryLabel(category),
-    names: byCategory.get(category) ?? [],
+    items: byCategory.get(category) ?? [],
     free: false,
   }));
   if (freeSkills.length > 0) {
-    groups.push({ key: 'free', label: t('engineers.detail.skills.freeGroup'), names: freeSkills.map((skill) => skill.label), free: true });
+    groups.push({ key: 'free', label: t('engineers.detail.skills.freeGroup'), items: freeSkills.map((skill) => ({ name: skill.label, years: skillYearsText(skill.yearsOfExperience) })), free: true });
   }
   return groups;
 }
 
-export type EngineerExperienceRow = { readonly key: string; readonly name: string; readonly years: string };
-
-/** 実務経験サマリに出す件数の上限。 */
-export const EXPERIENCE_SUMMARY_LIMIT = 6;
-
-/**
- * 登録済みの経験年数を数値で（長い順 → 名前順）。🔴 **習熟度にしない**（年数と習熟度は別物。根拠の無いバーを作らない）。
- * 🔴 年数が 1 年未満（切り捨てで 0）のものは出さない。1 件も無ければ `[]`（セクションごと出さない）。
- */
-export function engineerExperienceSummary(
-  skills: readonly EngineerSkillView[],
-  freeSkills: readonly EngineerFreeSkill[],
-): readonly EngineerExperienceRow[] {
-  const rows = [
-    ...skills.map((skill) => ({ key: skill.skillId, name: skill.name, value: skill.yearsOfExperience })),
-    ...freeSkills.map((skill) => ({ key: `free-${skill.label}`, name: skill.label, value: skill.yearsOfExperience })),
-  ].filter((row) => Math.floor(row.value) >= 1);
-  rows.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ja'));
-  return rows.slice(0, EXPERIENCE_SUMMARY_LIMIT).map((row) => ({ key: row.key, name: row.name, years: formatYears(row.value) }));
+/** 🔴 経験年数は 1 年単位・切り捨て。1 年未満は出さない（習熟度にしない）。 */
+function skillYearsText(value: number | null | undefined): string | null {
+  if (value === null || value === undefined || Math.floor(value) < 1) return null;
+  return formatYears(value);
 }
 
 // ----------------------------------------------------------------------------
@@ -345,112 +331,3 @@ export function engineerSkillSheetItems(
     scanLabel: t(SCAN_STATUS_MESSAGE_KEYS[version.scanStatus]),
   }));
 }
-
-// ----------------------------------------------------------------------------
-// 右カラム: 活動履歴
-// ----------------------------------------------------------------------------
-
-export type EngineerActivityKind = 'PROPOSAL' | 'SKILL_SHEET' | 'REGISTERED' | 'UPDATED';
-
-export type EngineerActivityItem = {
-  readonly key: string;
-  readonly kind: EngineerActivityKind;
-  readonly kindLabel: string;
-  /** 表示の日付（`YYYY/MM/DD`）。 */
-  readonly date: string;
-  readonly text: string;
-  /** 並べ替えの鍵（`YYYY-MM-DD`）。 */
-  readonly sortKey: string;
-  /** 行の遷移先（提案は `S-023`）。無ければ `null`。 */
-  readonly href: string | null;
-};
-
-export type EngineerActivityInput = {
-  /** 提案履歴の行（この画面のセクション 4 と同じ値）。 */
-  readonly proposals: readonly {
-    readonly id: string;
-    readonly href: string;
-    readonly project: string;
-    readonly stateLabel: string;
-    readonly createdOn: string;
-  }[];
-  readonly skillSheets: readonly SkillSheetVersionView[];
-  /** 人材の登録・最終更新（ISO 8601）。 */
-  readonly createdAt: string | undefined;
-  readonly updatedAt: string | undefined;
-  readonly toJstDay: (iso: string) => string;
-};
-
-/**
- * 新しい順。同じ日は 提案 → スキルシート → 更新 → 登録 の順（決定的）。
- * 🔴 「人材情報を更新」は最終更新の 1 件だけ（更新の履歴は保存していない）。登録と同じ日時なら出さない。
- */
-export function engineerActivityItems(input: EngineerActivityInput): readonly EngineerActivityItem[] {
-  const items: (EngineerActivityItem & { readonly rank: number })[] = [];
-  for (const proposal of input.proposals) {
-    items.push({
-      key: `proposal-${proposal.id}`,
-      kind: 'PROPOSAL',
-      kindLabel: t('engineers.detail.activity.kind.PROPOSAL'),
-      date: slashDate(proposal.createdOn),
-      sortKey: proposal.createdOn,
-      text: t('engineers.detail.activity.proposal').replace('{project}', proposal.project).replace('{state}', proposal.stateLabel),
-      href: proposal.href,
-      rank: 0,
-    });
-  }
-  for (const sheet of input.skillSheets) {
-    const day = input.toJstDay(sheet.uploadedAt);
-    items.push({
-      key: `sheet-${sheet.id}`,
-      kind: 'SKILL_SHEET',
-      kindLabel: t('engineers.detail.activity.kind.SKILL_SHEET'),
-      date: slashDate(day),
-      sortKey: day,
-      text: t('engineers.detail.activity.skillSheet').replace('{version}', String(sheet.version)),
-      href: null,
-      rank: 1,
-    });
-  }
-  const createdAt = input.createdAt;
-  const updatedAt = input.updatedAt;
-  if (updatedAt !== undefined && (createdAt === undefined || Date.parse(updatedAt) - Date.parse(createdAt) > 60_000)) {
-    const day = input.toJstDay(updatedAt);
-    items.push({
-      key: 'updated',
-      kind: 'UPDATED',
-      kindLabel: t('engineers.detail.activity.kind.UPDATED'),
-      date: slashDate(day),
-      sortKey: day,
-      text: t('engineers.detail.activity.updated'),
-      href: null,
-      rank: 2,
-    });
-  }
-  if (createdAt !== undefined) {
-    const day = input.toJstDay(createdAt);
-    items.push({
-      key: 'registered',
-      kind: 'REGISTERED',
-      kindLabel: t('engineers.detail.activity.kind.REGISTERED'),
-      date: slashDate(day),
-      sortKey: day,
-      text: t('engineers.detail.activity.registered'),
-      href: null,
-      rank: 3,
-    });
-  }
-  items.sort((a, b) => (a.sortKey === b.sortKey ? a.rank - b.rank : a.sortKey < b.sortKey ? 1 : -1));
-  return items.map((item) => ({
-    key: item.key,
-    kind: item.kind,
-    kindLabel: item.kindLabel,
-    date: item.date,
-    text: item.text,
-    sortKey: item.sortKey,
-    href: item.href,
-  }));
-}
-
-/** 右カラムに出す活動の件数（残りはメモ・活動タブ）。 */
-export const ACTIVITY_CARD_LIMIT = 5;

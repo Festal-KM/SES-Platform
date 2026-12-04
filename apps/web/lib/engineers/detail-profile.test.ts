@@ -1,15 +1,13 @@
 // apps/web/lib/engineers/detail-profile.test.ts
 // ✅ 2026-12-04: `S-006` 改訂 50（プロフィールヘッダー / 情報グリッド / タイムライン / 右カラム）の表示値。
 // 🔴 固定するのは ①重要項目の未登録は「未設定」、補足項目は省略 ②登録されていない情報を作らない
-//    ③経験年数を習熟度にしない・年数が無ければ空 ④活動履歴は画面が読んだ値だけから作る、の 4 点。
+//    ③経験年数を習熟度にしない・年数が無ければ空 の 3 点。
 import { describe, expect, it } from 'vitest';
 import { t } from '@ses/i18n';
 import type { SkillSheetVersionView } from '../skill-sheets/service';
 import {
-  engineerActivityItems,
   engineerBasicGrid,
   engineerCareerTimeline,
-  engineerExperienceSummary,
   engineerProfileFacts,
   engineerProfileSubline,
   engineerSkillGroups,
@@ -152,7 +150,7 @@ describe('経歴のタイムライン', () => {
   });
 });
 
-describe('右カラム: スキル分類と実務経験サマリ', () => {
+describe('基本情報タブ: スキル（分類 + 経験年数）', () => {
   const skills = [
     { skillId: 'k1', name: 'AWS', yearsOfExperience: 3, level: null, category: 'CLOUD' },
     { skillId: 'k2', name: 'Java', yearsOfExperience: 5.9, level: null, category: 'LANGUAGE' },
@@ -162,51 +160,20 @@ describe('右カラム: スキル分類と実務経験サマリ', () => {
   it('辞書のカテゴリ順に分類し、辞書外は最後', () => {
     const groups = engineerSkillGroups(skills, [{ label: 'COBOL', yearsOfExperience: 2 }]);
     expect(groups.map((group) => group.key)).toEqual(['LANGUAGE', 'CLOUD', 'TOOL', 'free']);
-    expect(groups[3]?.names).toEqual(['COBOL']);
+    expect(groups[3]?.items).toEqual([{ name: 'COBOL', years: `2 ${t('engineers.detail.years.unit')}` }]);
   });
 
-  it('🔴 年数は長い順・切り捨て。1 年未満は出さない', () => {
-    const rows = engineerExperienceSummary(skills, [{ label: 'COBOL', yearsOfExperience: 2 }]);
-    expect(rows.map((row) => [row.name, row.years])).toEqual([
-      ['Java', `5 ${t('engineers.detail.years.unit')}`],
-      ['AWS', `3 ${t('engineers.detail.years.unit')}`],
-      ['COBOL', `2 ${t('engineers.detail.years.unit')}`],
-    ]);
-  });
-
-  it('🔴 年数が 1 件も無ければ空（セクションごと出さない）', () => {
-    expect(engineerExperienceSummary([], [])).toEqual([]);
+  it('🔴 年数は切り捨て。1 年未満は年数を出さない', () => {
+    const groups = engineerSkillGroups(skills, []);
+    expect(groups[0]?.items).toEqual([{ name: 'Java', years: `5 ${t('engineers.detail.years.unit')}` }]);
+    expect(groups[2]?.items).toEqual([{ name: 'Git', years: null }]);
   });
 });
 
-describe('右カラム: スキルシートと活動履歴', () => {
+describe('右カラム: スキルシート', () => {
   it('形式のラベル・サイズ・日付・検査状態', () => {
     const [item] = engineerSkillSheetItems([sheet()], jstDay);
     expect(item).toMatchObject({ format: 'PDF', title: 'スキルシート v3', size: '1.2 MB', uploadedOn: '2026/11/20', isLatest: true, scanLabel: t('skillSheets.scanStatus.CLEAN') });
     expect(formatFileSize(2048)).toBe('2 KB');
-  });
-
-  it('提案・スキルシート・更新・登録を新しい順に並べる', () => {
-    const items = engineerActivityItems({
-      proposals: [{ id: 'p1', href: '/proposals/p1', project: '案件A', stateLabel: '送信済み', createdOn: '2026-11-20' }],
-      skillSheets: [sheet({ uploadedAt: '2026-11-15T00:00:00.000Z' })],
-      createdAt: '2026-10-01T00:00:00.000Z',
-      updatedAt: '2026-11-18T00:00:00.000Z',
-      toJstDay: jstDay,
-    });
-    expect(items.map((item) => item.kind)).toEqual(['PROPOSAL', 'UPDATED', 'SKILL_SHEET', 'REGISTERED']);
-    expect(items[0]?.text).toBe('案件A に提案（送信済み）');
-    expect(items[0]?.href).toBe('/proposals/p1');
-  });
-
-  it('🔴 登録直後（更新日時 ≒ 登録日時）は「更新」を出さない', () => {
-    const items = engineerActivityItems({
-      proposals: [],
-      skillSheets: [],
-      createdAt: '2026-10-01T00:00:00.000Z',
-      updatedAt: '2026-10-01T00:00:00.500Z',
-      toJstDay: jstDay,
-    });
-    expect(items.map((item) => item.kind)).toEqual(['REGISTERED']);
   });
 });
