@@ -3,7 +3,7 @@
 // 🔴 取引先の人材（`canUseResidence = false`）では所属区分・在住・最寄り駅を載せない ——
 //    #16 のサーバ側は所属区分だけを拒否するので、在住・最寄り駅はここが唯一の止め（レビュー指摘）。
 import { describe, expect, it } from 'vitest';
-import { basicPatch, careersAfterDelete, careersAfterSave, skillsPayload, type BasicDraft, type CareerDraftRow } from './detail-edit-payload';
+import { basicPatch, careersAfterDelete, careersAfterSave, careersAfterSheetImport, skillsPayload, type BasicDraft, type CareerDraftRow } from './detail-edit-payload';
 
 const BASE: BasicDraft = {
   displayName: 'サンプル 一郎',
@@ -150,5 +150,39 @@ describe('スキルの置き換え', () => {
       ],
       freeSkills: [{ label: 'COBOL', yearsOfExperience: 2 }],
     });
+  });
+});
+
+describe('careersAfterSheetImport', () => {
+  const stored: CareerDraftRow[] = [
+    { id: 'a', periodFrom: '2019-04', periodTo: '2021-03', ongoing: false, role: 'PG', description: '旧', technologies: '' },
+    { id: 'b', periodFrom: '2015-04', periodTo: '2016-03', ongoing: false, role: 'PG', description: '手入力だけの行', technologies: '' },
+  ];
+
+  it('replaces rows with the same period, adds the rest and never deletes', () => {
+    const result = careersAfterSheetImport(stored, [
+      { periodFrom: '2019-04', periodTo: '2021-03', role: 'PG', description: '新', technologies: 'Java' },
+      { periodFrom: '2021-04', periodTo: null, role: 'SE', description: 'EC', technologies: '' },
+    ]);
+    expect(result.updated).toBe(1);
+    expect(result.added).toBe(1);
+    expect(result.careers).toEqual([
+      { id: 'a', periodFrom: '2019-04', periodTo: '2021-03', role: 'PG', description: '新', technologies: 'Java' },
+      { id: 'b', periodFrom: '2015-04', periodTo: '2016-03', role: 'PG', description: '手入力だけの行', technologies: '' },
+      { periodFrom: '2021-04', periodTo: null, role: 'SE', description: 'EC', technologies: '' },
+    ]);
+  });
+
+  it('counts nothing when the sheet matches what is stored', () => {
+    const result = careersAfterSheetImport(stored, [{ periodFrom: '2015-04', periodTo: '2016-03', role: 'PG', description: '手入力だけの行', technologies: '' }]);
+    expect({ added: result.added, updated: result.updated }).toEqual({ added: 0, updated: 0 });
+  });
+
+  it('does not match an ongoing row with a closed one', () => {
+    const result = careersAfterSheetImport(
+      [{ id: 'c', periodFrom: '2021-04', periodTo: '', ongoing: true, role: 'SE', description: 'x', technologies: '' }],
+      [{ periodFrom: '2021-04', periodTo: '2022-03', role: 'SE', description: 'y', technologies: '' }],
+    );
+    expect(result.added).toBe(1);
   });
 });

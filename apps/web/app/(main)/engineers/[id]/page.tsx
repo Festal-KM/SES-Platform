@@ -277,6 +277,9 @@ export default async function EngineerDetailPage({
                   manageHref={skillSheetsHref}
                   canManage={canManageSkillSheets(outcome.ctx.role)}
                   canDownload={canDownload}
+                  careers={view.careers}
+                  skillNames={skillDictionary.map((skill) => skill.name)}
+                  currentMonth={today.slice(0, 7)}
                 />
 
                 {/* 🔴 コピペ用サマリはホストだけ（社外に貼る文面。氏名・連絡先・内部メモを載せない = `lib/engineers/copy-summary.ts`）。 */}

@@ -8,15 +8,29 @@
 //    失敗の文言の出し分けも `S-008` と同じ（`skillSheetUploadErrorKind`）。
 // 🔴 版の切替・削除・メモ・中身の閲覧は `S-008`（「版の管理」）に残す（ここで重ねて持たない）。
 // 🔴 アップロード・ダウンロードの導線は `SKILL_SHEET_MANAGER_ROLES` / `canDownloadSkillSheet` と同じロールだけ（`VIEWER` は無し）。
-import { useRef, useState, useTransition, type DragEvent } from 'react';
+// ✅ 2026-12-04（宮田の指示「アップロード時に『スキルシートの内容に基づいて、経歴をアップデートしますか？』という案内をつけて。
+//    はいの場合、アップロードとともに経歴タブの内容をアップデートする」）:
+//    文字を読める形式（Excel・Word・PDF）を選ぶと、アップロードの前に確認を出す。「はい」なら
+//    ①ブラウザの中で文字を取り出し（`lib/ai-intake/file-text.ts`）経歴の行を読み（`career-rows.ts`）
+//    ②アップロードし ③成功したら #16 で経歴を置き換える（`careersAfterSheetImport`: 同じ期間は書き換え・他は追加・消さない）。
+//    🔴 中身はサーバにも AI にも送らない。🔴 アップロードが失敗したら経歴も変えない。
+//    🔴 他のセクションを編集中は「はい」を押せない（保存がその編集を閉じてしまうため）。
+import { useMemo, useRef, useState, useTransition, type DragEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { t } from '@ses/i18n';
 import { Badge, Button, CARD_ACTION_LINK_CLASSES, Icon, cn } from '@ses/ui';
+import { Dialog } from '@ses/ui/client';
+import { careerRowsFromSheetText, type SheetCareerRow } from '../../../../lib/ai-intake/career-rows';
+import { extractTextFromFile, intakeFileKind } from '../../../../lib/ai-intake/file-text';
+import type { CareerRowView } from '../../../../lib/engineers/careers';
 import type { EngineerSkillSheetItem } from '../../../../lib/engineers/detail-profile';
+import { careersAfterSheetImport } from '../../../../lib/engineers/detail-edit-payload';
 import { SKILL_SHEET_CONTENT_TYPES } from '../../../../lib/skill-sheets/schemas';
 import { skillSheetUploadErrorKind, uploadSkillSheet } from '../../../../lib/skill-sheets/upload-client';
+import { toEngineerFormCareer } from '../_form/career-values';
 import { SkillSheetDownloadButton } from './engineer-detail-client';
+import { useEngineerEdit } from './engineer-detail-edit';
 import { SectionCard } from './section-card';
 
 type Phase = 'idle' | 'uploading' | 'done' | 'error';
@@ -40,14 +54,27 @@ export function EngineerSkillSheetsCard({
   manageHref,
   canManage,
   canDownload,
+  careers,
+  skillNames,
+  currentMonth,
 }: {
   readonly engineerId: string;
   readonly items: readonly EngineerSkillSheetItem[];
   readonly manageHref: string;
   readonly canManage: boolean;
   readonly canDownload: boolean;
+  /** 登録済みの経歴（「はい」のときの反映先）。 */
+  readonly careers: readonly CareerRowView[];
+  /** 使用技術の読み取りに使う技術名の辞書（編集できないときは空）。 */
+  readonly skillNames: readonly string[];
+  /** JST の `YYYY-MM`。 */
+  readonly currentMonth: string;
 }) {
   const router = useRouter();
+  const session = useEngineerEdit();
+  const stored = useMemo(() => careers.map(toEngineerFormCareer), [careers]);
+  // 経歴の更新を尋ねている間のファイル。
+  const [asking, setAsking] = useState<File | null>(null);
   const [, startRefresh] = useTransition();
   const [phase, setPhase] = useState<Phase>('idle');
   const [message, setMessage] = useState('');
@@ -55,17 +82,41 @@ export function EngineerSkillSheetsCard({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const sending = useRef(false);
 
-  async function upload(file: File | undefined): Promise<void> {
+  /** ファイルを選んだ・落とした。文字を読める形式で経歴を直せるなら、先に経歴の更新を尋ねる。 */
+  function pick(file: File | undefined): void {
     if (file === undefined || sending.current) return;
     if (!(SKILL_SHEET_CONTENT_TYPES as readonly string[]).includes(file.type)) {
       setPhase('error');
       setMessage(t('engineers.detail.files.unsupported'));
+      if (inputRef.current !== null) inputRef.current.value = '';
       return;
     }
+    const kind = intakeFileKind(file.name);
+    if (session.canEdit && (kind === 'XLSX' || kind === 'DOCX' || kind === 'PDF')) {
+      setAsking(file);
+      return;
+    }
+    void upload(file, false);
+  }
+
+  async function readCareers(file: File): Promise<readonly SheetCareerRow[]> {
+    try {
+      const outcome = await extractTextFromFile(file);
+      return outcome.ok ? careerRowsFromSheetText(outcome.text, currentMonth, skillNames) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function upload(file: File, updateCareers: boolean): Promise<void> {
+    if (sending.current) return;
+    setAsking(null);
     sending.current = true;
     setPhase('uploading');
     setMessage('');
     try {
+      // 読み取りはアップロードの前（読めなくてもアップロードは続ける）。
+      const rows = updateCareers ? await readCareers(file) : [];
       const outcome = await uploadSkillSheet(
         { engineerId, fileName: file.name, contentType: file.type, byteSize: file.size, note: null, body: file },
         { fetch: globalThis.fetch.bind(globalThis) },
@@ -76,8 +127,12 @@ export function EngineerSkillSheetsCard({
         return;
       }
       setPhase('done');
-      setMessage(t('skillSheets.upload.done'));
-      startRefresh(() => router.refresh());
+      if (!updateCareers) {
+        setMessage(t('skillSheets.upload.done'));
+        startRefresh(() => router.refresh());
+        return;
+      }
+      setMessage(await applyCareers(rows));
     } catch {
       setPhase('error');
       setMessage(t('skillSheets.upload.error'));
@@ -87,10 +142,31 @@ export function EngineerSkillSheetsCard({
     }
   }
 
+  /** 読んだ経歴を #16 で反映し、結果の文言を返す。 */
+  async function applyCareers(rows: readonly SheetCareerRow[]): Promise<string> {
+    if (rows.length === 0) {
+      startRefresh(() => router.refresh());
+      return t('engineers.detail.files.careerResult.none');
+    }
+    const result = careersAfterSheetImport(stored, rows);
+    if (result.added === 0 && result.updated === 0) {
+      startRefresh(() => router.refresh());
+      return t('engineers.detail.files.careerResult.same');
+    }
+    // 🔴 保存の後の再読み込みは `session.save` が行う（スキルシートの一覧も一緒に新しくなる）。
+    const ok = await session.save({ careers: result.careers });
+    if (!ok) {
+      session.setError('');
+      startRefresh(() => router.refresh());
+      return t('engineers.detail.files.careerResult.failed');
+    }
+    return t('engineers.detail.files.careerResult.updated').replace('{added}', String(result.added)).replace('{updated}', String(result.updated));
+  }
+
   function onDrop(event: DragEvent<HTMLDivElement>): void {
     event.preventDefault();
     setDragging(false);
-    void upload(event.dataTransfer.files[0]);
+    pick(event.dataTransfer.files[0]);
   }
 
   return (
@@ -123,7 +199,14 @@ export function EngineerSkillSheetsCard({
               <Icon name="upload" className="mt-1 shrink-0 text-fg-muted" />
               <span className="flex min-w-0 flex-col">
                 <span className="text-cell font-semibold text-fg">{t('engineers.detail.files.add')}</span>
-                <span className="text-xs text-fg-muted">{t('engineers.detail.files.formats')}</span>
+                {/* 結果の文言は形式の案内と入れ替える（カードの高さは基本情報に揃えているので、行を増やすと版の一覧が隠れる）。 */}
+                {message === '' ? (
+                  <span className="text-xs text-fg-muted">{t('engineers.detail.files.formats')}</span>
+                ) : (
+                  <span role={phase === 'error' ? 'alert' : 'status'} className={cn('text-xs', phase === 'error' ? 'text-danger' : 'text-fg')} data-testid="engineer-detail-skill-sheet-status">
+                    {message}
+                  </span>
+                )}
               </span>
             </span>
             <input
@@ -132,7 +215,7 @@ export function EngineerSkillSheetsCard({
               accept={SKILL_SHEET_CONTENT_TYPES.join(',')}
               className="sr-only"
               aria-label={t('skillSheets.upload.fileLabel')}
-              onChange={(event) => void upload(event.currentTarget.files?.[0])}
+              onChange={(event) => pick(event.currentTarget.files?.[0])}
               data-testid="engineer-detail-skill-sheet-file"
             />
             <Button
@@ -147,11 +230,6 @@ export function EngineerSkillSheetsCard({
               {phase === 'uploading' ? t('skillSheets.upload.submitting') : t('skillSheets.upload.fileLabel')}
             </Button>
           </div>
-          {message === '' ? null : (
-            <p role={phase === 'error' ? 'alert' : 'status'} className={cn('m-0 text-xs', phase === 'error' ? 'text-danger' : 'text-fg-muted')} data-testid="engineer-detail-skill-sheet-status">
-              {message}
-            </p>
-          )}
         </div>
       ) : null}
 
@@ -190,6 +268,52 @@ export function EngineerSkillSheetsCard({
           ))}
         </ul>
       )}
+
+      <Dialog
+        open={asking !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setAsking(null);
+            if (inputRef.current !== null) inputRef.current.value = '';
+          }
+        }}
+        title={t('engineers.detail.files.careerPrompt.title')}
+        body={t('engineers.detail.files.careerPrompt.body')}
+        field={
+          session.active === null ? undefined : (
+            <p role="alert" className="m-0 text-cell text-warning" data-testid="engineer-detail-skill-sheet-career-busy">
+              {t('engineers.detail.files.careerPrompt.busy')}
+            </p>
+          )
+        }
+        cancelLabel={t('engineers.detail.edit.cancel')}
+        data-testid="engineer-detail-skill-sheet-career-dialog"
+        confirm={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                if (asking !== null) void upload(asking, false);
+              }}
+              data-testid="engineer-detail-skill-sheet-career-no"
+            >
+              {t('engineers.detail.files.careerPrompt.no')}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={session.active !== null}
+              onClick={() => {
+                if (asking !== null) void upload(asking, true);
+              }}
+              data-testid="engineer-detail-skill-sheet-career-yes"
+            >
+              {t('engineers.detail.files.careerPrompt.yes')}
+            </Button>
+          </>
+        }
+      />
     </SectionCard>
   );
 }

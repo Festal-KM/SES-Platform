@@ -153,3 +153,60 @@ export function skillsPayload(
     freeSkills: free.map((row) => ({ label: row.label, yearsOfExperience: yearsValue(row.years) })),
   };
 }
+
+/** スキルシートから読んだ経歴の 1 行（`lib/ai-intake/career-rows.ts` の `SheetCareerRow` と同じ形）。 */
+export type SheetCareerInput = {
+  readonly periodFrom: string;
+  readonly periodTo: string | null;
+  readonly role: string;
+  readonly description: string;
+  readonly technologies: string;
+};
+
+/** #16 の `careers` の上限（`schemas.ts` の `CAREERS_MAX`）。 */
+const SHEET_IMPORT_CAREERS_MAX = 100;
+
+/**
+ * ✅ 2026-12-04（宮田の指示「はいの場合、アップロードとともに経歴タブの内容をアップデートする」）:
+ * スキルシートから読んだ経歴を、登録済みの経歴に反映した後の全集合。
+ *
+ * 🔴 **期間（開始月と終了月 / 継続中）が同じ行は、スキルシートの内容で置き換える**（`id` を保つ = 監査では「編集」）。
+ *    それ以外の読み取った行は追加する。🔴 **スキルシートに無い登録済みの行は消さない**（手で足した経歴を失わせない）。
+ *    暫定（Issue で確認中）。
+ * 🔴 上限（100 行）を超える分は追加しない。
+ */
+export function careersAfterSheetImport(stored: readonly CareerDraftRow[], imported: readonly SheetCareerInput[]) {
+  const next: CareerDraftRow[] = [...stored];
+  let added = 0;
+  let updated = 0;
+  const touched = new Set<number>();
+  for (const row of imported) {
+    const draft: CareerDraftRow = {
+      id: null,
+      periodFrom: row.periodFrom,
+      periodTo: row.periodTo ?? '',
+      ongoing: row.periodTo === null,
+      role: row.role,
+      description: row.description,
+      technologies: row.technologies,
+    };
+    const index = next.findIndex(
+      (existing, position) =>
+        !touched.has(position) &&
+        existing.periodFrom === draft.periodFrom &&
+        (existing.ongoing ? draft.ongoing : !draft.ongoing && existing.periodTo === draft.periodTo),
+    );
+    if (index >= 0) {
+      const existing = next[index] as CareerDraftRow;
+      touched.add(index);
+      if (existing.role.trim() === draft.role && existing.description.trim() === draft.description && existing.technologies.trim() === draft.technologies) continue;
+      next[index] = { ...draft, id: existing.id };
+      updated += 1;
+    } else if (next.length < SHEET_IMPORT_CAREERS_MAX) {
+      touched.add(next.length);
+      next.push(draft);
+      added += 1;
+    }
+  }
+  return { careers: next.map(toInput), added, updated };
+}
