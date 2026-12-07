@@ -6,6 +6,7 @@ import { Button, Card, Checkbox, Input, Select, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
 import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from '../../../lib/calendar/calendar-date';
 import { formatClock, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
+import { CalendarMini } from './calendar-mini';
 import { CalendarTimeGrid } from './calendar-time-grid';
 import { meetingLink, parseCalendarEvents, type CalendarEvent } from '../../../lib/calendar/calendar-event';
 
@@ -36,6 +37,7 @@ function eventTime(event: CalendarEvent) {
 export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenProps) {
   const [view, setView] = useState<CalendarView>('week');
   const [day, setDay] = useState(today);
+  const [miniOpen, setMiniOpen] = useState(false);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
   const [allDay, setAllDay] = useState(false);
@@ -163,15 +165,10 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
           <h2 className="text-title font-semibold text-fg" aria-live="polite">{heading}</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Input
-            type="date"
-            className="min-h-11 w-auto"
-            aria-label={t('calendar.grid.jump')}
-            min="1900-01-01"
-            max="9999-12-31"
-            value={day}
-            onChange={(event) => { if (event.currentTarget.validity.valid && event.currentTarget.value) setDay(event.currentTarget.value); }}
-          />
+          <Button type="button" variant="secondary" className="min-h-11 xl:hidden"
+            aria-expanded={miniOpen} aria-controls="calendar-mini" onClick={() => setMiniOpen(!miniOpen)}>
+            {t('calendar.grid.jump')}
+          </Button>
           <Select
             aria-label={t('calendar.view.label')}
             className="min-h-11 w-auto"
@@ -189,108 +186,121 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
 
       <p className="text-cell text-fg-muted">{t('calendar.preview.storage')}</p>
       {error && !draft && <p className="text-cell text-danger" role="alert">{error}</p>}
-      {selected && (
-        <Card className="flex flex-col gap-2 p-4" aria-label={t('calendar.grid.details')}>
-          <h3 className="text-row font-semibold text-fg">{selected.title}</h3>
-          <p className="text-cell text-fg-muted">{formatDay(selected.day)} · {eventTime(selected)}</p>
-          {selectedMeeting && (
-            <a className="inline-flex min-h-11 items-center text-cell text-brand underline"
-              href={selectedMeeting} target="_blank" rel="noreferrer">{t('calendar.event.join')}</a>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {canEdit && <Button type="button" className="min-h-11" onClick={() => openEvent(selected)}>{t('calendar.edit')}</Button>}
-            <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSelected(null)}>{t('calendar.grid.close')}</Button>
-          </div>
-        </Card>
-      )}
-      {draft && (
-        <Card key={`${draft.id}:${draft.day}:${draft.start}`} className="p-4">
-          <form method="post" className="flex flex-col gap-3" onSubmit={submitEvent}>
-            <h3 className="text-row font-semibold text-fg">{t(draft.id ? 'calendar.edit' : 'calendar.new')}</h3>
-            <label className="flex flex-col gap-1 text-cell text-fg">
-              {t('calendar.event.title')}
-              <Input ref={titleInput} name="title" required maxLength={120} defaultValue={draft.title} />
-            </label>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1 text-cell text-fg">
-                {t('calendar.event.date')}
-                <Input name="day" type="date" min="1900-01-01" max="9999-12-31" required defaultValue={draft.day} />
-              </label>
-              {!allDay && (
-                <>
-                  <label className="flex flex-col gap-1 text-cell text-fg">
-                    {t('calendar.event.start')}
-                    <Input name="start" type="time" required defaultValue={draft.start || '09:00'} />
-                  </label>
-                  <label className="flex flex-col gap-1 text-cell text-fg">
-                    {t('calendar.event.end')}
-                    <Input name="end" type="time" required defaultValue={draft.end || '10:00'} />
-                  </label>
-                </>
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
+        <aside id="calendar-mini" className={cn('shrink-0 xl:block', !miniOpen && 'hidden')}>
+          <CalendarMini key={day.slice(0, 7)} day={day} today={today}
+            visible={view === 'month' ? [day] : days}
+            onSelect={(date) => { setDay(date); setMiniOpen(false); }} />
+        </aside>
+        <div className="relative flex min-w-0 flex-1 flex-col gap-3">
+          {(selected || draft) && (
+            <div className="lg:absolute lg:end-3 lg:top-3 lg:z-20 lg:w-96">
+              {selected && (
+                <Card className="flex flex-col gap-2 p-4" aria-label={t('calendar.grid.details')}>
+                  <h3 className="text-row font-semibold text-fg">{selected.title}</h3>
+                  <p className="text-cell text-fg-muted">{formatDay(selected.day)} · {eventTime(selected)}</p>
+                  {selectedMeeting && (
+                    <a className="inline-flex min-h-11 items-center text-cell text-brand underline"
+                      href={selectedMeeting} target="_blank" rel="noreferrer">{t('calendar.event.join')}</a>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {canEdit && <Button type="button" className="min-h-11" onClick={() => openEvent(selected)}>{t('calendar.edit')}</Button>}
+                    <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSelected(null)}>{t('calendar.grid.close')}</Button>
+                  </div>
+                </Card>
               )}
-              <label className="flex min-h-11 items-center gap-2 text-cell text-fg">
-                <Checkbox checked={allDay} onChange={(event) => setAllDay(event.target.checked)} />
-                {t('calendar.event.allDay')}
-              </label>
-            </div>
-            <label className="flex flex-col gap-1 text-cell text-fg">
-              {t('calendar.event.meeting')}
-              <Input name="meeting" type="url" maxLength={2048} defaultValue={draft.meeting} aria-describedby="calendar-meeting-hint" />
-            </label>
-            <p id="calendar-meeting-hint" className="text-cell text-fg-muted">
-              {t('calendar.event.meetingHint')} {t('calendar.preview.meeting')}
-            </p>
-            {error && <p className="text-cell text-danger" role="alert">{error}</p>}
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {draft.id && <Button type="button" variant="ghost" className="min-h-11" onClick={() => setConfirmDelete(true)}>{t('calendar.delete')}</Button>}
-              <Button type="button" variant="secondary" className="min-h-11" onClick={() => { setDraft(null); setError(null); }}>{t('calendar.cancel')}</Button>
-              <Button type="submit" className="min-h-11">{t('calendar.save')}</Button>
-            </div>
-          </form>
-        </Card>
-      )}
+              {draft && (
+                <Card key={`${draft.id}:${draft.day}:${draft.start}`} className="p-4">
+                  <form method="post" className="flex flex-col gap-3" onSubmit={submitEvent}>
+                    <h3 className="text-row font-semibold text-fg">{t(draft.id ? 'calendar.edit' : 'calendar.new')}</h3>
+                    <label className="flex flex-col gap-1 text-cell text-fg">
+                      {t('calendar.event.title')}
+                      <Input ref={titleInput} name="title" required maxLength={120} defaultValue={draft.title} />
+                    </label>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <label className="flex flex-col gap-1 text-cell text-fg">
+                        {t('calendar.event.date')}
+                        <Input name="day" type="date" min="1900-01-01" max="9999-12-31" required defaultValue={draft.day} />
+                      </label>
+                      {!allDay && (
+                        <>
+                          <label className="flex flex-col gap-1 text-cell text-fg">
+                            {t('calendar.event.start')}
+                            <Input name="start" type="time" required defaultValue={draft.start || '09:00'} />
+                          </label>
+                          <label className="flex flex-col gap-1 text-cell text-fg">
+                            {t('calendar.event.end')}
+                            <Input name="end" type="time" required defaultValue={draft.end || '10:00'} />
+                          </label>
+                        </>
+                      )}
+                      <label className="flex min-h-11 items-center gap-2 text-cell text-fg">
+                        <Checkbox checked={allDay} onChange={(event) => setAllDay(event.target.checked)} />
+                        {t('calendar.event.allDay')}
+                      </label>
+                    </div>
+                    <label className="flex flex-col gap-1 text-cell text-fg">
+                      {t('calendar.event.meeting')}
+                      <Input name="meeting" type="url" maxLength={2048} defaultValue={draft.meeting} aria-describedby="calendar-meeting-hint" />
+                    </label>
+                    <p id="calendar-meeting-hint" className="text-cell text-fg-muted">
+                      {t('calendar.event.meetingHint')} {t('calendar.preview.meeting')}
+                    </p>
+                    {error && <p className="text-cell text-danger" role="alert">{error}</p>}
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {draft.id && <Button type="button" variant="ghost" className="min-h-11" onClick={() => setConfirmDelete(true)}>{t('calendar.delete')}</Button>}
+                      <Button type="button" variant="secondary" className="min-h-11" onClick={() => { setDraft(null); setError(null); }}>{t('calendar.cancel')}</Button>
+                      <Button type="submit" className="min-h-11">{t('calendar.save')}</Button>
+                    </div>
+                  </form>
+                </Card>
+              )}
 
-      {view === 'month' ? (
-        <Card className="overflow-x-auto">
-          <div className="grid min-w-xl grid-cols-7">
-            {days.slice(0, 7).map((date) => (
-              <div key={date} className="border-b border-border bg-bg-subtle px-3 py-2 text-cell text-fg-muted">
-                {formatWeekday(date)}
-              </div>
-            ))}
-            {days.map((date) => (
-              <section key={date} aria-label={formatDay(date)}
-                className={cn('min-h-24 min-w-0 border-b border-e border-border px-2 py-1',
-                  date.slice(0, 7) !== day.slice(0, 7) && 'bg-bg-subtle')}>
-                <Button type="button" variant="ghost"
-                  className={cn('min-h-11 min-w-11 px-2', date === today && 'font-semibold text-brand')}
-                  aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
-                  onClick={() => showDay(date)}>
-                  {Number(date.slice(-2))}
-                </Button>
-                {eventsByDay.get(date)?.map((item) => (
-                  <Button key={item.id} type="button" variant="ghost"
-                    className="h-auto min-h-11 w-full flex-wrap justify-start gap-1 border-s-2 border-brand bg-bg-subtle px-2 text-left whitespace-normal"
-                    onClick={() => showEvent(item)}>
-                    <span className="text-cell text-fg-muted">{eventTime(item)}</span>
-                    <span className="min-w-0 wrap-anywhere">{item.title}</span>
-                  </Button>
+            </div>
+          )}
+          {view === 'month' ? (
+            <Card className="overflow-x-auto">
+              <div className="grid min-w-xl grid-cols-7">
+                {days.slice(0, 7).map((date) => (
+                  <div key={date} className="border-b border-border bg-bg-subtle px-3 py-2 text-cell text-fg-muted">
+                    {formatWeekday(date)}
+                  </div>
                 ))}
-              </section>
-            ))}
-          </div>
-        </Card>
-      ) : (
-        <CalendarTimeGrid days={days} today={today} eventsByDay={eventsByDay}
-          canEdit={canEdit} onDay={showDay} onCreate={newEvent} onOpen={showEvent}
-          onReschedule={(event) => {
-            setError(null);
-            if (writeEvent(event.id, event)) {
-              setSelected(null);
-              setDraft(null);
-            }
-          }} />
-      )}
+                {days.map((date) => (
+                  <section key={date} aria-label={formatDay(date)}
+                    className={cn('min-h-24 min-w-0 border-b border-e border-border px-2 py-1',
+                      date.slice(0, 7) !== day.slice(0, 7) && 'bg-bg-subtle')}>
+                    <Button type="button" variant="ghost"
+                      className={cn('min-h-11 min-w-11 px-2', date === today && 'font-semibold text-brand')}
+                      aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
+                      onClick={() => showDay(date)}>
+                      {Number(date.slice(-2))}
+                    </Button>
+                    {eventsByDay.get(date)?.map((item) => (
+                      <Button key={item.id} type="button" variant="ghost"
+                        className="h-auto min-h-11 w-full flex-wrap justify-start gap-1 border-s-2 border-brand bg-bg-subtle px-2 text-left whitespace-normal"
+                        onClick={() => showEvent(item)}>
+                        <span className="text-cell text-fg-muted">{eventTime(item)}</span>
+                        <span className="min-w-0 wrap-anywhere">{item.title}</span>
+                      </Button>
+                    ))}
+                  </section>
+                ))}
+              </div>
+            </Card>
+          ) : (
+            <CalendarTimeGrid days={days} today={today} eventsByDay={eventsByDay}
+              canEdit={canEdit} onDay={showDay} onCreate={newEvent} onOpen={showEvent}
+              onReschedule={(event) => {
+                setError(null);
+                if (writeEvent(event.id, event)) {
+                  setSelected(null);
+                  setDraft(null);
+                }
+              }} />
+          )}
+        </div>
+      </div>
       <Dialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
