@@ -4,8 +4,8 @@ import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } f
 import { t } from '@ses/i18n';
 import { Button, Card, Checkbox, Input, Select, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
-import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from './calendar-date';
-import { meetingLink, parseCalendarEvents, type CalendarEvent } from './calendar-event';
+import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from '../../../lib/calendar/calendar-date';
+import { meetingLink, parseCalendarEvents, type CalendarEvent } from '../../../lib/calendar/calendar-event';
 
 type CalendarScreenProps = {
   readonly today: string;
@@ -162,7 +162,7 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
       <p className="text-cell text-fg-muted">{t('calendar.preview.storage')}</p>
       {draft && (
         <Card key={draft.id || draft.day} className="p-4">
-          <form className="flex flex-col gap-3" onSubmit={submitEvent}>
+          <form method="post" className="flex flex-col gap-3" onSubmit={submitEvent}>
             <h3 className="text-row font-semibold text-fg">{t(draft.id ? 'calendar.edit' : 'calendar.new')}</h3>
             <label className="flex flex-col gap-1 text-cell text-fg">
               {t('calendar.event.title')}

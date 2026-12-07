@@ -7,7 +7,7 @@ import { resolveTenantCtxOutcome } from '../../../lib/auth/session';
 import { CALENDAR_TRAIL } from '../../../lib/shell/page-trail';
 import { PageHeading } from '../_shell/page-heading';
 import { CalendarScreen } from './calendar-screen';
-import { todayInTokyo } from './calendar-date';
+import { todayInTokyo } from '../../../lib/calendar/calendar-date';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
