@@ -115,7 +115,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
               {layoutTimedEvents(eventsByDay.get(date) ?? []).map(({ event, start, end, lane, lanes }) => (
                 <div key={event.id} className="absolute"
                   style={{ top: `${start / MINUTES_PER_DAY * 100}%`, height: `${(end - start) / MINUTES_PER_DAY * 100}%`,
-                    insetInlineStart: `${lane / lanes * 100}%`, width: `${100 / lanes}%` }}>
+                    insetInlineStart: `${lane / lanes * 100}%`, insetInlineEnd: `${(lanes - lane - 1) / lanes * 100}%` }}>
                   <Button type="button" variant="ghost"
                     className="block h-full w-full overflow-hidden border-s-2 border-brand bg-bg-subtle px-1 text-start"
                     aria-label={`${event.start}–${event.end} ${event.title}`}
