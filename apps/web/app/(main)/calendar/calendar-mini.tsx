@@ -33,11 +33,11 @@ export function CalendarMini({ day, today, visible, onSelect }: CalendarMiniProp
             <span key={date} className="py-1 text-center text-cell text-fg-muted">{formatWeekday(date)}</span>
           ))}
           {dates.map((date) => (
-            <Button key={date} type="button" variant="ghost"
+            <Button key={date} type="button" variant={date === day ? 'primary' : 'ghost'}
               aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
               aria-pressed={date === day} onClick={() => onSelect(date)}
-              className={cn('min-h-11 min-w-11 px-0 text-cell',
-                date === day ? 'border border-brand font-semibold text-brand' : date === today && 'font-semibold text-brand',
+              className={cn('min-h-11 min-w-11 px-0 text-cell xl:h-8 xl:min-h-8 xl:min-w-8',
+                date === day ? 'font-semibold' : date === today && 'font-semibold text-brand',
                 date !== day && visible.includes(date) && 'bg-bg-subtle',
                 date.slice(0, 7) !== month.slice(0, 7) && date !== day && date !== today && 'text-fg-muted')}>
               {Number(date.slice(-2))}

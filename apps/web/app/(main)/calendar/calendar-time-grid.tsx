@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '@ses/i18n';
 import { Button, Card, cn } from '@ses/ui';
-import { formatDay } from '../../../lib/calendar/calendar-date';
+import { formatDay, formatWeekday } from '../../../lib/calendar/calendar-date';
 import type { CalendarEvent } from '../../../lib/calendar/calendar-event';
 import { formatClock, layoutTimedEvents, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
 
@@ -54,7 +54,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
 
   return (
     <Card className="overflow-hidden">
-      <div className="relative max-h-[70dvh] overflow-auto" ref={scroll}>
+      <div className="relative max-h-[82dvh] overflow-auto" ref={scroll}>
         <div className={cn('grid', days.length > 1 && 'min-w-xl')}
           style={{ gridTemplateColumns: `auto repeat(${days.length}, minmax(0, 1fr))` }}>
           <div className="sticky top-0 z-10 border-b border-border bg-bg p-2 text-cell text-fg-muted">
@@ -62,26 +62,27 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
           </div>
           {days.map((date) => (
             <div key={date} className="sticky top-0 z-10 min-w-0 border-b border-s border-border bg-bg">
-              <Button type="button" variant="ghost" className={cn('min-h-11 w-full', date === today && 'font-semibold text-brand')}
-                aria-current={date === today ? 'date' : undefined}
+              <Button type="button" variant="ghost" className="h-auto min-h-11 w-full flex-col gap-1 py-2"
+                aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
                 onClick={() => onDay(date)}>
-                {formatDay(date)}
+                <span className="text-cell text-fg-muted">{formatWeekday(date)}</span>
+                <span className={cn('px-2 py-1 text-title font-semibold',
+                  date === today && 'rounded-sm bg-brand text-brand-fg')}>{Number(date.slice(-2))}</span>
               </Button>
             </div>
           ))}
           <div className="border-b border-border p-2 text-cell text-fg-muted">{t('calendar.event.allDay')}</div>
           {days.map((date) => (
-            <div key={date} className="min-h-11 min-w-0 border-b border-s border-border">
+            <div key={date} className="relative min-h-11 min-w-0 border-b border-s border-border xl:min-h-8">
               {canEdit && (
-                <Button type="button" variant="ghost" className="min-h-11 w-full"
+                <Button type="button" variant="ghost" className="absolute inset-0 h-full w-full"
                   aria-label={t('calendar.grid.slot').replace('{day}', formatDay(date)).replace('{time}', t('calendar.event.allDay'))}
-                  onClick={() => onCreate(date, null)}>
-                  +
-                </Button>
+                  onClick={() => onCreate(date, null)} />
               )}
               {eventsByDay.get(date)?.filter((event) => event.start === '').map((event) => (
-                <Button key={event.id} type="button" variant="ghost"
-                  className="min-h-11 w-full justify-start whitespace-normal text-left"
+                <Button key={event.id} type="button" variant={event.own === false ? 'ghost' : 'primary'}
+                  className={cn('relative w-full justify-start whitespace-normal text-left',
+                    event.own === false && 'bg-info-bg text-fg')}
                   onClick={() => onOpen(event)}>
                   {event.title}
                 </Button>
@@ -132,19 +133,20 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                 );
               })}
               {date === today && now !== null && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 border-t border-danger"
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-danger"
                   style={{ top: `${now / MINUTES_PER_DAY * 100}%` }} />
               )}
               {layoutTimedEvents(eventsByDay.get(date) ?? []).map(({ event, start, end, lane, lanes }) => (
                 <div key={event.id} className="absolute"
                   style={{ top: `${start / MINUTES_PER_DAY * 100}%`, height: `${(end - start) / MINUTES_PER_DAY * 100}%`,
                     insetInlineStart: `${lane / lanes * 100}%`, insetInlineEnd: `${(lanes - lane - 1) / lanes * 100}%` }}>
-                  <Button type="button" variant="ghost"
-                    className={cn('block h-full w-full overflow-hidden border-s-2 border-brand bg-bg-subtle px-1 text-start',
-                      canEdit && 'cursor-grab touch-pan-y')}
+                  <Button type="button" variant={event.own === false ? 'ghost' : 'primary'}
+                    className={cn('block h-full w-full overflow-hidden px-1 text-start',
+                      event.own === false && 'bg-info-bg text-fg',
+                      canEdit && event.own !== false && 'cursor-grab touch-pan-y')}
                     onPointerDown={(pointer) => {
                       skipClick.current = false;
-                      if (!canEdit || pointer.pointerType !== 'mouse' || pointer.button !== 0) return;
+                      if (!canEdit || event.own === false || pointer.pointerType !== 'mouse' || pointer.button !== 0) return;
                       const box = pointer.currentTarget.getBoundingClientRect();
                       eventDrag.current = { x: pointer.clientX, y: pointer.clientY, resize: box.height >= 24 && box.bottom - pointer.clientY <= 6 };
                       pointer.currentTarget.setPointerCapture(pointer.pointerId);

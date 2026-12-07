@@ -11,7 +11,12 @@ const calendarEvent = z.object({
   meeting: z.string().max(2048),
 });
 
-export type CalendarEvent = z.infer<typeof calendarEvent>;
+export type CalendarEvent = z.infer<typeof calendarEvent> & {
+  readonly own?: boolean;
+  readonly shared?: boolean;
+  readonly ownerId?: string;
+  readonly ownerName?: string;
+};
 
 export function parseCalendarEvents(raw: string): CalendarEvent[] {
   try {
