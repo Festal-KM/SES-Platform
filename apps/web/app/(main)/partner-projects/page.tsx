@@ -23,7 +23,7 @@ export default async function PartnerProjectsPage() {
     <PartnerListPreview
       heading={<PageHeading trail={PARTNER_PROJECTS_TRAIL} title={t('partners.projects.title')} />}
       title={t('partners.projects.title')}
-      testIdPrefix="partner-projects-"
+      widthClass="full"
       empty={
         <EmptyState
           description={t('partners.list.preparing')}
