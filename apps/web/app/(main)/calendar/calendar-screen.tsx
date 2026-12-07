@@ -5,6 +5,8 @@ import { t } from '@ses/i18n';
 import { Button, Card, Checkbox, Input, Select, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
 import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from '../../../lib/calendar/calendar-date';
+import { formatClock, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
+import { CalendarTimeGrid } from './calendar-time-grid';
 import { meetingLink, parseCalendarEvents, type CalendarEvent } from '../../../lib/calendar/calendar-event';
 
 type CalendarScreenProps = {
@@ -32,8 +34,9 @@ function eventTime(event: CalendarEvent) {
 }
 
 export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenProps) {
-  const [view, setView] = useState<CalendarView>('month');
+  const [view, setView] = useState<CalendarView>('week');
   const [day, setDay] = useState(today);
+  const [selected, setSelected] = useState<CalendarEvent | null>(null);
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
   const [allDay, setAllDay] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -69,15 +72,31 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
 
   function openEvent(next: CalendarEvent) {
     setError(null);
+    setSelected(null);
     setDraft(next);
     setAllDay(next.start === '');
     // 既にフォームが開いている場合も、入力開始位置を同じにする。
     requestAnimationFrame(() => titleInput.current?.focus());
   }
 
-  function newEvent(date: string) {
-    openEvent({ id: '', title: '', day: date, start: '09:00', end: '10:00', meeting: '' });
+  function newEvent(date: string, time: number | null = 9 * 60, until?: number) {
+    const start = time === null ? '' : formatClock(time);
+    const end = time === null ? '' : formatClock(Math.min(until ?? time + 60, MINUTES_PER_DAY - 1));
+    openEvent({ id: '', title: '', day: date, start, end, meeting: '' });
   }
+
+  function showDay(date: string) {
+    setDay(date);
+    setView('day');
+  }
+
+  function showEvent(next: CalendarEvent) {
+    setError(null);
+    setDraft(null);
+    setSelected(next);
+  }
+
+  const selectedMeeting = selected && meetingLink(selected.meeting);
 
   function writeEvent(id: string, next: CalendarEvent | null) {
     if (!canEdit) return false;
@@ -144,6 +163,15 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
           <h2 className="text-title font-semibold text-fg" aria-live="polite">{heading}</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="date"
+            className="min-h-11 w-auto"
+            aria-label={t('calendar.grid.jump')}
+            min="1900-01-01"
+            max="9999-12-31"
+            value={day}
+            onChange={(event) => { if (event.currentTarget.validity.valid && event.currentTarget.value) setDay(event.currentTarget.value); }}
+          />
           <Select
             aria-label={t('calendar.view.label')}
             className="min-h-11 w-auto"
@@ -155,13 +183,27 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
           >
             {Object.entries(VIEW_LABELS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </Select>
-          {canEdit && !draft && <Button type="button" className="min-h-11" onClick={() => newEvent(day)}>{t('calendar.new')}</Button>}
+          {canEdit && !draft && !selected && <Button type="button" className="min-h-11" onClick={() => newEvent(day)}>{t('calendar.new')}</Button>}
         </div>
       </div>
 
       <p className="text-cell text-fg-muted">{t('calendar.preview.storage')}</p>
+      {selected && (
+        <Card className="flex flex-col gap-2 p-4" aria-label={t('calendar.grid.details')}>
+          <h3 className="text-row font-semibold text-fg">{selected.title}</h3>
+          <p className="text-cell text-fg-muted">{formatDay(selected.day)} · {eventTime(selected)}</p>
+          {selectedMeeting && (
+            <a className="inline-flex min-h-11 items-center text-cell text-brand underline"
+              href={selectedMeeting} target="_blank" rel="noreferrer">{t('calendar.event.join')}</a>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {canEdit && <Button type="button" className="min-h-11" onClick={() => openEvent(selected)}>{t('calendar.edit')}</Button>}
+            <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSelected(null)}>{t('calendar.grid.close')}</Button>
+          </div>
+        </Card>
+      )}
       {draft && (
-        <Card key={draft.id || draft.day} className="p-4">
+        <Card key={`${draft.id}:${draft.day}:${draft.start}`} className="p-4">
           <form method="post" className="flex flex-col gap-3" onSubmit={submitEvent}>
             <h3 className="text-row font-semibold text-fg">{t(draft.id ? 'calendar.edit' : 'calendar.new')}</h3>
             <label className="flex flex-col gap-1 text-cell text-fg">
@@ -207,71 +249,40 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
         </Card>
       )}
 
-      <Card className="overflow-x-auto">
-        <div className={cn('grid', view === 'day' ? 'grid-cols-1' : 'min-w-xl grid-cols-7')}>
-          {view === 'month' && days.slice(0, 7).map((date) => (
-            <div key={date} className="border-b border-border bg-bg-subtle px-3 py-2 text-cell text-fg-muted">
-              {formatWeekday(date)}
-            </div>
-          ))}
-          {days.map((date) => {
-            const daily = eventsByDay.get(date) ?? [];
-            const outsideMonth = view === 'month' && date.slice(0, 7) !== day.slice(0, 7);
-            return (
-              <section
-                key={date}
-                aria-label={formatDay(date)}
-                className={cn(
-                  'min-w-0 border-b border-border px-2 py-1',
-                  view !== 'day' && 'min-h-24 border-e',
-                  outsideMonth && 'bg-bg-subtle',
-                )}
-              >
-                <Button
-                  type="button"
-                  variant="ghost"
+      {view === 'month' ? (
+        <Card className="overflow-x-auto">
+          <div className="grid min-w-xl grid-cols-7">
+            {days.slice(0, 7).map((date) => (
+              <div key={date} className="border-b border-border bg-bg-subtle px-3 py-2 text-cell text-fg-muted">
+                {formatWeekday(date)}
+              </div>
+            ))}
+            {days.map((date) => (
+              <section key={date} aria-label={formatDay(date)}
+                className={cn('min-h-24 min-w-0 border-b border-e border-border px-2 py-1',
+                  date.slice(0, 7) !== day.slice(0, 7) && 'bg-bg-subtle')}>
+                <Button type="button" variant="ghost"
                   className={cn('min-h-11 min-w-11 px-2', date === today && 'font-semibold text-brand')}
-                  aria-label={formatDay(date)}
-                  aria-current={date === today ? 'date' : undefined}
-                  onClick={() => { setDay(date); setView('day'); }}
-                >
-                  {view === 'month' ? Number(date.slice(-2)) : formatDay(date)}
+                  aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
+                  onClick={() => showDay(date)}>
+                  {Number(date.slice(-2))}
                 </Button>
-                {view === 'day' && daily.length === 0 && <p className="p-3 text-cell text-fg-muted">{t('calendar.event.empty')}</p>}
-                {daily.length > 0 && (
-                  <ul className="flex flex-col gap-1">
-                    {daily.map((item) => {
-                      const url = meetingLink(item.meeting);
-                      return (
-                        <li key={item.id} className="border-s-2 border-brand bg-bg-subtle">
-                          {canEdit ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              className="h-auto min-h-11 w-full flex-wrap justify-start gap-1 px-2 text-left whitespace-normal"
-                              onClick={() => openEvent(item)}
-                            >
-                              <span className="text-cell text-fg-muted">{eventTime(item)}</span>
-                              <span className="min-w-0 wrap-anywhere">{item.title}</span>
-                            </Button>
-                          ) : (
-                            <p className="px-2 py-1 text-cell wrap-anywhere">{eventTime(item)} {item.title}</p>
-                          )}
-                          {view !== 'month' && url && (
-                            <a className="inline-flex min-h-11 items-center px-2 text-cell text-brand underline" href={url} target="_blank" rel="noreferrer">
-                              {t('calendar.event.join')}
-                            </a>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                {eventsByDay.get(date)?.map((item) => (
+                  <Button key={item.id} type="button" variant="ghost"
+                    className="h-auto min-h-11 w-full flex-wrap justify-start gap-1 border-s-2 border-brand bg-bg-subtle px-2 text-left whitespace-normal"
+                    onClick={() => showEvent(item)}>
+                    <span className="text-cell text-fg-muted">{eventTime(item)}</span>
+                    <span className="min-w-0 wrap-anywhere">{item.title}</span>
+                  </Button>
+                ))}
               </section>
-            );
-          })}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
+      ) : (
+        <CalendarTimeGrid days={days} today={today} eventsByDay={eventsByDay}
+          canEdit={canEdit} onDay={showDay} onCreate={newEvent} onOpen={showEvent} />
+      )}
       <Dialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
