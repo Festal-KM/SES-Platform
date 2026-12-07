@@ -1,10 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@ses/i18n';
 import { Button, Card, cn } from '@ses/ui';
 import { formatDay } from '../../../lib/calendar/calendar-date';
 import type { CalendarEvent } from '../../../lib/calendar/calendar-event';
 import { formatClock, layoutTimedEvents, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
 
+const TOKYO_CLOCK = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Tokyo',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 type CalendarTimeGridProps = {
@@ -19,6 +25,17 @@ type CalendarTimeGridProps = {
 };
 
 export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onCreate, onReschedule, onOpen }: CalendarTimeGridProps) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    function refreshClock() {
+      const [hours = 0, minutes = 0] = TOKYO_CLOCK.format(new Date()).split(':').map(Number);
+      setNow(hours * 60 + minutes);
+    }
+    refreshClock();
+    const timer = window.setInterval(refreshClock, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const scroll = useRef<HTMLDivElement>(null);
   const morning = useRef<HTMLDivElement>(null);
   const drag = useRef<{ date: string; start: number; clientY: number } | null>(null);
@@ -45,7 +62,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
           </div>
           {days.map((date) => (
             <div key={date} className="sticky top-0 z-10 min-w-0 border-b border-s border-border bg-bg">
-              <Button type="button" variant="ghost" className="min-h-11 w-full"
+              <Button type="button" variant="ghost" className={cn('min-h-11 w-full', date === today && 'font-semibold text-brand')}
                 aria-current={date === today ? 'date' : undefined}
                 onClick={() => onDay(date)}>
                 {formatDay(date)}
@@ -114,6 +131,10 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                   </div>
                 );
               })}
+              {date === today && now !== null && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 border-t border-danger"
+                  style={{ top: `${now / MINUTES_PER_DAY * 100}%` }} />
+              )}
               {layoutTimedEvents(eventsByDay.get(date) ?? []).map(({ event, start, end, lane, lanes }) => (
                 <div key={event.id} className="absolute"
                   style={{ top: `${start / MINUTES_PER_DAY * 100}%`, height: `${(end - start) / MINUTES_PER_DAY * 100}%`,
