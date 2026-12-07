@@ -5456,6 +5456,8 @@ const ja = {
   'partners.companies.title': 'パートナー一覧',
   'partners.projects.title': 'パートナーの案件一覧',
   'partners.engineers.title': 'パートナーの人材一覧',
+  'partners.engineers.column.workLocation': '勤務地・リモート可否',
+  'partners.list.preparing': '一覧データの公開は準備中です。',
   'error.dataExport.notAllowed': '返却データの生成は、解約手続き中のテナントでのみ実行できます。',
   'error.dataExport.notReady': '返却データはまだダウンロードできません。生成の完了をお待ちください。',
   'error.dataExport.expired': '返却データの有効期限が切れています。再生成してください。',
