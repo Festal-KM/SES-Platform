@@ -5,6 +5,7 @@ import { EmptyState } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../lib/auth/session';
 import { HOME_PATH } from '../../../lib/home/hrefs';
 import { PARTNER_PROJECTS_TRAIL } from '../../../lib/shell/page-trail';
+import { PageHeading } from '../_shell/page-heading';
 import { PartnerListPreview } from '../_shell/partner-list-preview';
 
 export const runtime = 'nodejs';
@@ -20,7 +21,7 @@ export default async function PartnerProjectsPage() {
 
   return (
     <PartnerListPreview
-      trail={PARTNER_PROJECTS_TRAIL}
+      heading={<PageHeading trail={PARTNER_PROJECTS_TRAIL} title={t('partners.projects.title')} />}
       title={t('partners.projects.title')}
       testIdPrefix="partner-projects-"
       empty={

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import {
   Card,
   PageBody,
@@ -9,10 +9,9 @@ import {
   TableHeader,
   TableRow,
 } from '@ses/ui';
-import { PageHeading } from './page-heading';
 
 type PartnerListPreviewProps = {
-  readonly trail: ComponentProps<typeof PageHeading>['trail'];
+  readonly heading: ReactNode;
   readonly title: string;
   readonly columns: readonly string[];
   readonly testIdPrefix: string;
@@ -20,11 +19,11 @@ type PartnerListPreviewProps = {
 };
 
 // 公開範囲の決定前に、一覧の構成を確かめられるようにする（Issue #102）。
-export function PartnerListPreview({ trail, title, columns, testIdPrefix, empty }: PartnerListPreviewProps) {
+export function PartnerListPreview({ heading, title, columns, testIdPrefix, empty }: PartnerListPreviewProps) {
   return (
     <main className="py-6">
       <PageBody widthClass="full">
-        <PageHeading trail={trail} title={title} />
+        {heading}
         <Card className="overflow-hidden">
           <Table
             aria-label={title}
