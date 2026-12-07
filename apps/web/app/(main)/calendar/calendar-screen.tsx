@@ -188,6 +188,7 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
       </div>
 
       <p className="text-cell text-fg-muted">{t('calendar.preview.storage')}</p>
+      {error && !draft && <p className="text-cell text-danger" role="alert">{error}</p>}
       {selected && (
         <Card className="flex flex-col gap-2 p-4" aria-label={t('calendar.grid.details')}>
           <h3 className="text-row font-semibold text-fg">{selected.title}</h3>
@@ -281,7 +282,14 @@ export function CalendarScreen({ today, storageKey, canEdit }: CalendarScreenPro
         </Card>
       ) : (
         <CalendarTimeGrid days={days} today={today} eventsByDay={eventsByDay}
-          canEdit={canEdit} onDay={showDay} onCreate={newEvent} onOpen={showEvent} />
+          canEdit={canEdit} onDay={showDay} onCreate={newEvent} onOpen={showEvent}
+          onReschedule={(event) => {
+            setError(null);
+            if (writeEvent(event.id, event)) {
+              setSelected(null);
+              setDraft(null);
+            }
+          }} />
       )}
       <Dialog
         open={confirmDelete}

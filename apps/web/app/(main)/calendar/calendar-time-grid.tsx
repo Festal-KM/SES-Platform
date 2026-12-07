@@ -14,14 +14,16 @@ type CalendarTimeGridProps = {
   readonly canEdit: boolean;
   readonly onDay: (date: string) => void;
   readonly onCreate: (date: string, time: number | null, end?: number) => void;
+  readonly onReschedule: (event: CalendarEvent) => void;
   readonly onOpen: (event: CalendarEvent) => void;
 };
 
-export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onCreate, onOpen }: CalendarTimeGridProps) {
+export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onCreate, onReschedule, onOpen }: CalendarTimeGridProps) {
   const scroll = useRef<HTMLDivElement>(null);
   const morning = useRef<HTMLDivElement>(null);
   const drag = useRef<{ date: string; start: number; clientY: number } | null>(null);
   const skipClick = useRef(false);
+  const eventDrag = useRef<{ x: number; y: number; resize: boolean } | null>(null);
 
   function slotAtPosition(slot: HTMLButtonElement, hourStart: number, clientY: number) {
     const bounds = slot.getBoundingClientRect();
@@ -78,7 +80,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
             ))}
           </div>
           {days.map((date) => (
-            <section key={date} aria-label={formatDay(date)} className="relative min-w-0 border-s border-border">
+            <section key={date} aria-label={formatDay(date)} data-calendar-day={date} className="relative min-w-0 border-s border-border">
               {HOURS.map((hour) => {
                 const start = hour * 60;
                 return (
@@ -117,9 +119,42 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                   style={{ top: `${start / MINUTES_PER_DAY * 100}%`, height: `${(end - start) / MINUTES_PER_DAY * 100}%`,
                     insetInlineStart: `${lane / lanes * 100}%`, insetInlineEnd: `${(lanes - lane - 1) / lanes * 100}%` }}>
                   <Button type="button" variant="ghost"
-                    className="block h-full w-full overflow-hidden border-s-2 border-brand bg-bg-subtle px-1 text-start"
+                    className={cn('block h-full w-full overflow-hidden border-s-2 border-brand bg-bg-subtle px-1 text-start',
+                      canEdit && 'cursor-grab touch-pan-y')}
+                    onPointerDown={(pointer) => {
+                      skipClick.current = false;
+                      if (!canEdit || pointer.pointerType !== 'mouse' || pointer.button !== 0) return;
+                      const box = pointer.currentTarget.getBoundingClientRect();
+                      eventDrag.current = { x: pointer.clientX, y: pointer.clientY, resize: box.height >= 24 && box.bottom - pointer.clientY <= 6 };
+                      pointer.currentTarget.setPointerCapture(pointer.pointerId);
+                    }}
+                    onPointerCancel={() => { eventDrag.current = null; }}
+                    onPointerUp={(pointer) => {
+                      const origin = eventDrag.current;
+                      eventDrag.current = null;
+                      if (!origin || Math.hypot(pointer.clientX - origin.x, pointer.clientY - origin.y) < 8) return;
+                      skipClick.current = true;
+                      const column = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>('[data-calendar-day]');
+                      const targetDay = column?.dataset.calendarDay;
+                      if (!column || !targetDay || (origin.resize && targetDay !== date)) return;
+                      const duration = end - start;
+                      const pointerDelta = Math.round((pointer.clientY - origin.y) / column.getBoundingClientRect().height * MINUTES_PER_DAY / 15) * 15;
+                      const nextStart = origin.resize ? start : Math.max(0, Math.min(MINUTES_PER_DAY - 1 - duration, start + pointerDelta));
+                      const nextEnd = origin.resize
+                        ? Math.max(start + 1, Math.min(MINUTES_PER_DAY - 1, end + pointerDelta))
+                        : nextStart + duration;
+                      if (targetDay !== date || nextStart !== start || nextEnd !== end) {
+                        onReschedule({ ...event, day: targetDay, start: formatClock(nextStart), end: formatClock(nextEnd) });
+                      }
+                    }}
                     aria-label={`${event.start}–${event.end} ${event.title}`}
-                    onClick={() => onOpen(event)}>
+                    onClick={(click) => {
+                      if (skipClick.current && click.detail !== 0) {
+                        skipClick.current = false;
+                        return;
+                      }
+                      onOpen(event);
+                    }}>
                     <span className="block truncate text-cell">{event.start} {event.title}</span>
                   </Button>
                 </div>
