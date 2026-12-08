@@ -91,6 +91,9 @@ import { EngineerDetailColumnSync } from './column-sync';
 import { EngineerSkillsCard } from './engineer-detail-skills';
 import { EngineerCareersTab } from './engineer-detail-careers';
 import { EngineerMemosCard } from './engineer-detail-memos';
+import { PublicationPopup } from '../../_shared/publication-popup';
+import { executionDenialMessageKey } from '../../../../lib/api/guards';
+import { ENGINEER_PUBLICATION_ROLES, readEngineerPublication } from '../../../../lib/engineers/publication';
 import { SectionCard } from './section-card';
 import { PageHeading } from '../../_shell/page-heading';
 import { ENGINEER_DETAIL_TRAIL } from '../../../../lib/shell/page-trail';
@@ -179,6 +182,10 @@ export default async function EngineerDetailPage({
 
   // 🔴 所属区分は**行の値ではなく ctx** から作る（`F-008 AC-2`）。
   const ownership = engineerOwnershipLabel(outcome.ctx.partnerCompanyId);
+  const publication = isHost ? await readEngineerPublication(outcome.ctx, view.id) : null;
+  const canPublish = ENGINEER_PUBLICATION_ROLES.some((role) => role === outcome.ctx.role)
+    && executionDenialMessageKey(outcome.ctx.lifecycleState) === null;
+  const publishedToCount = publication?.choices.filter(({ published }) => published).length ?? 0;
   const sheetItems = engineerSkillSheetItems(skillSheetVersions, jstDay);
   // 🔴 T-08-02: `S-015`（匿名共有の設定）は取引先ロールだけ（`lib/engineer-shares/policy.ts`）。
   const canManageShares = isEngineerShareRole(outcome.ctx.role);
@@ -268,6 +275,18 @@ export default async function EngineerDetailPage({
               </div>
 
               <div className="flex min-w-0 flex-col gap-4 lg:pt-(--detail-right-offset)">
+                {publication === null ? null : (
+                  <SectionCard title={t('engineers.publication.title')} section="publication">
+                    <div className="flex flex-col gap-3" data-testid="engineer-publication-section">
+                      <p className="m-0 text-body">
+                        {publishedToCount > 0 ? t('engineers.publication.count').replace('{count}', String(publishedToCount))
+                          : t('partners.directory.private')}
+                      </p>
+                      {canPublish && <PublicationPopup resource="engineers" id={view.id}
+                        choices={publication.choices} canRevoke={publication.hasPublication} />}
+                    </div>
+                  </SectionCard>
+                )}
                 {/* 🔴 スキルシートの追加はここ（S-008 と同じ経路・ウイルス検査つき）。版の切替・削除は `S-008`。 */}
                 <EngineerSkillSheetsCard
                   engineerId={view.id}

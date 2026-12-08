@@ -130,6 +130,7 @@ const REDEFINED_CHECK_CONSTRAINTS: Readonly<Record<string, { readonly definition
   tenant_quota_overrides_metric_check: { definitions: 2, reason: 'T-12-12 で執行点を配線し EMAIL_COUNT / STORAGE_BYTES を戻した' },
   // ✅ 2026-10-16（Issue #98 の回答「募集中と終了の二つだけでよい」）: 20260903010000（3 値）→
   //    20261016010000（2 値。SUCCESSOR_WANTED→OPEN / FILLED→CLOSED に移送してから張り替えた）
+  review_gates_target_type_check: { definitions: 2, reason: 'Issue #266 の自社人材匿名公開を追加した' },
   chat_threads_kind_check: { definitions: 2, reason: '#128 で人単位の部屋（DM / GROUP）を足した' },
   projects_status_check: { definitions: 2, reason: 'Issue #98 の回答で案件の状態を 2 値（OPEN / CLOSED）にした' },
   // ✅ 2026-11-01: 20261016030000（7 値）→ 20261101000000（12 値。INFRA→CLOUD / AI・DATA→DATA_AI に移送してから張り替えた）
@@ -383,7 +384,7 @@ describe('CHECK 制約と TS 単一出所の drift 検査（docs/05 §3.1「列�
       expectSameValueSet(values, PROPOSAL_STATES);
     });
 
-    it('🔴 review_gates_target_type_check ⇔ packages/db REVIEW_GATE_TARGET_TYPES（CONTRACT_DOCUMENT を含む 5 種。Issue #15）', () => {
+    it('🔴 review_gates_target_type_check ⇔ packages/db REVIEW_GATE_TARGET_TYPES（人材の匿名公開を含む）', () => {
       const values = extractCheckInValues(migrationSql, 'review_gates_target_type_check');
       expectSameValueSet(values, REVIEW_GATE_TARGET_TYPES);
     });

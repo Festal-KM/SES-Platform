@@ -124,6 +124,8 @@ model Tenant {
   projectPublishRequests  ProjectPublishRequest[] // T-07-09（docs/05 §11.11）
   matchCandidates         MatchCandidate[]
   engineerShares          EngineerShare[]
+  engineerPublications EngineerPublication[]
+  engineerPublicationProfiles EngineerPublicationProfile[]
   // 🔴 T-02-03（docs/05 §3.6）で追加した 5 表の逆リレーション。同じ理由で
   //    TENANT_KEY_MOVING_RELATION_OVERRIDES と対で宣言する。
   proposalRequests        ProposalRequest[]
@@ -302,6 +304,8 @@ model PartnerCompany {
   engineers           Engineer[]
   projectVisibilities ProjectVisibility[]
   engineerShares      EngineerShare[]
+  engineerPublications EngineerPublication[]
+  engineerPublicationProfiles EngineerPublicationProfile[]
   // 🔴 T-02-03: proposals.owner_partner_company_id（根のオーナー列）と
   //    proposal_requests.partner_company_id（依頼先。継承規律の対象外）の逆リレーション。
   proposals           Proposal[]
@@ -500,6 +504,7 @@ model Engineer {
   engineerCareers     EngineerCareer[]
   matchCandidates     MatchCandidate[]
   engineerShares      EngineerShare[]
+  engineerPublications EngineerPublication[]
   proposalRequests    ProposalRequest[] // T-02-03
   proposals           Proposal[] // T-02-03
   contracts           Contract[] // T-02-04
@@ -561,6 +566,40 @@ model SkillAlias {
   @@unique([tenantId, alias])
   @@index([tenantId, status])
   @@map("skill_aliases")
+}
+
+model EngineerPublication {
+  tenantId         String @map("tenant_id") @db.Uuid
+  engineerId       String @map("engineer_id") @db.Uuid
+  partnerCompanyId String @map("partner_company_id") @db.Uuid
+  reviewGateId     String @map("review_gate_id") @db.Uuid
+  id               String @unique @default(uuid(7)) @db.Uuid
+  profile          EngineerPublicationProfile?
+
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  engineer       Engineer       @relation(fields: [tenantId, engineerId], references: [tenantId, id], onDelete: Cascade)
+  partnerCompany PartnerCompany @relation(fields: [tenantId, partnerCompanyId], references: [tenantId, id], onDelete: Cascade)
+  reviewGate     ReviewGate     @relation(fields: [reviewGateId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, engineerId, partnerCompanyId])
+  @@unique([tenantId, partnerCompanyId, id])
+  @@index([tenantId, partnerCompanyId])
+  @@map("engineer_publications")
+}
+
+model EngineerPublicationProfile {
+  tenantId         String @map("tenant_id") @db.Uuid
+  partnerCompanyId String @map("partner_company_id") @db.Uuid
+  id               String @id @db.Uuid
+  snapshot         Json
+
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  partnerCompany PartnerCompany      @relation(fields: [tenantId, partnerCompanyId], references: [tenantId, id], onDelete: Cascade)
+  publication    EngineerPublication @relation(fields: [tenantId, partnerCompanyId, id], references: [tenantId, partnerCompanyId, id], onDelete: Cascade, map: "engineer_pub_profiles_publication_fkey")
+
+  @@unique([tenantId, partnerCompanyId, id])
+  @@index([tenantId, partnerCompanyId])
+  @@map("engineer_publication_profiles")
 }
 
 model EngineerSkill {
@@ -1204,6 +1243,7 @@ model ReviewGate {
 
   tenant              Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   projectVisibilities ProjectVisibility[]
+  engineerPublications EngineerPublication[]
   /// 🔴 T-12-10: 自動解除の根拠として参照されている行（`ProjectVisibility.revoked_review_gate_id`）。
   revokedProjectVisibilities ProjectVisibility[] @relation("ProjectVisibilityRevokedGate")
   messages            Message[] // T-02-04（CHAT_ATTACHMENT）

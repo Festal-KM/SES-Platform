@@ -329,6 +329,8 @@ describe('🔴 update 系 data のテナントキー検査（行の移動を止�
         'projectPublishRequests', // T-07-09（docs/05 §11.11）
         'matchCandidates',
         'engineerShares',
+        'engineerPublications',
+        'engineerPublicationProfiles',
         'proposalRequests',
         'proposals',
         'engineerSnapshots',
@@ -372,7 +374,7 @@ describe('🔴 update 系 data のテナントキー検査（行の移動を止�
       // 子側は順方向の宣言（tenantRelationOf）が担当する。二重に持たない。
       // 🔴 T-09-12: ただし `Engineer` は `engineer_careers` の複合 FK `(tenant_id, engineer_id)` の
       //    親になったため、`Engineer.engineerCareers` だけは逆リレーション（経路 ⑥）として宣言する。
-      expect(tenantKeyMovingRelationsOf('Engineer')).toEqual(['engineerCareers']);
+      expect(tenantKeyMovingRelationsOf('Engineer')).toEqual(['engineerCareers', 'engineerPublications']);
       expect(tenantKeyMovingRelationsOf('User')).toEqual([]);
       // 🔴 T-02-05: Subscription は射程外モデルのため Tenant.subscription はここに現れない
       //    （tenant-relation.test.ts が DMMF 側の対照を取る）。
@@ -460,6 +462,8 @@ describe('🔴 update 系 data のテナントキー検査（行の移動を止�
         ['Engineer', 'ownerPartnerCompany'],
         ['ProjectVisibility', 'partnerCompany'],
         ['EngineerShare', 'partnerCompany'],
+        ['EngineerPublication', 'partnerCompany'],
+        ['EngineerPublicationProfile', 'partnerCompany'],
         ['ProposalRequest', 'partnerCompany'],
         ['Proposal', 'ownerPartnerCompany'],
         ['ChatThread', 'partnerCompany'],
