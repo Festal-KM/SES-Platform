@@ -92,7 +92,7 @@ function stripHeading(line: string, labels: readonly string[]): string | null {
 
 /** 行が別の見出しで始まるか（複数行の値の終わりを決める）。 */
 function isHeadingLine(line: string): boolean {
-  if (/^\s*[【\[<〈《■◆]/u.test(line)) return true;
+  if (/^\s*[【[<〈《■◆]/u.test(line)) return true;
   return stripHeading(line, ALL_LABELS) !== null || /^[^:\t]{1,20}:\s*\S/u.test(line) && !/^[・\-•*]/u.test(line);
 }
 
@@ -108,7 +108,7 @@ function labeledValue(lines: readonly string[], labels: readonly string[], multi
     const cells = line.split('\t').map((cell) => cell.trim());
     if (cells.length > 1) {
       for (let cell = 0; cell < cells.length - 1; cell += 1) {
-        const head = (cells[cell] ?? '').replace(/[:：]$/u, '').replace(/^[【\[■]|[】\]]$/gu, '').trim().toLowerCase();
+        const head = (cells[cell] ?? '').replace(/[:：]$/u, '').replace(/^[【[■]|[】\]]$/gu, '').trim().toLowerCase();
         if (labelSet.has(head) && (cells[cell + 1] ?? '') !== '') return cells[cell + 1];
       }
     }

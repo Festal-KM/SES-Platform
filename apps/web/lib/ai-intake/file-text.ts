@@ -207,7 +207,7 @@ export function docxText(documentXml: string): string {
         if (cells.length > 0) lines.push(cells.join('\t'));
       }
     } else {
-      const text = docxParagraphText(xml).replace(/[ 　]+$/g, '');
+      const text = docxParagraphText(xml).replace(/[ \u3000]+$/g, '');
       if (text.trim() !== '') lines.push(text);
     }
   }
@@ -247,7 +247,7 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
 /** UTF-8 で読めなければ Shift_JIS で読み直す（日本の CSV は Shift_JIS が多い）。 */
 export function plainText(bytes: Uint8Array): string {
   const utf8 = new TextDecoder('utf-8').decode(bytes);
-  if (!utf8.includes('�')) return utf8.replace(/^﻿/, '');
+  if (!utf8.includes('�')) return utf8.replace(/^\uFEFF/, '');
   try { return new TextDecoder('shift_jis').decode(bytes); } catch { return utf8; }
 }
 
