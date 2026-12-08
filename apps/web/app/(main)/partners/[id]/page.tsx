@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
 import { Avatar, DataTable, EmptyState, Icon, ICON_CONTROL_CLASSES, PageBody } from '@ses/ui';
+import { Tooltip } from '@ses/ui/client';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
 import { HOME_PATH } from '../../../../lib/home/hrefs';
 import { canManagePartnerDirectory, readPartnerDirectoryEntry } from '../../../../lib/partner-companies/directory';
@@ -47,12 +48,14 @@ export default async function PartnerDetailPage({ params }: {
       <PageBody widthClass="full">
         <PageHeading trail={PARTNER_DETAIL_TRAIL} title={company.name}
           titleAccessory={companyThreadId && (
-            <Link href={chatHref({ thread: companyThreadId })}
-              className={`${ICON_CONTROL_CLASSES} min-h-11 min-w-11`}
-              aria-label={t('partners.directory.openCompanyChat')} title={t('partners.directory.openCompanyChat')}
-              data-testid="partner-directory-company-chat">
-              <Icon name="message-square" />
-            </Link>
+            <Tooltip content={t('partners.directory.openCompanyChat')}>
+              <Link href={chatHref({ thread: companyThreadId })}
+                className={`${ICON_CONTROL_CLASSES} min-h-11 min-w-11`}
+                aria-label={t('partners.directory.openCompanyChat')}
+                data-testid="partner-directory-company-chat">
+                <Icon name="message-square" />
+              </Link>
+            </Tooltip>
           )} />
         <div className="flex flex-col gap-4">
           <PartnerCompanyBasics company={company} canManage={canManageBasics} />
@@ -78,8 +81,8 @@ export default async function PartnerDetailPage({ params }: {
                 { id: 'chat', header: t('partners.directory.memberChat'), priority: 'always', minWidth: '5rem',
                   cell: (user) => canOpenDm ? (
                     <div className="inline-block [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:justify-center">
-                      <ChatOpenDmButton userId={user.id} label={`${user.displayName} ${t('chat.people.openDm')}`}
-                        failedLabel={t('chat.people.openDmFailed')}>
+                      <ChatOpenDmButton userId={user.id} label={`${user.displayName} ${t('partners.directory.openIndividualChat')}`}
+                        tooltip={t('partners.directory.openIndividualChat')} failedLabel={t('chat.people.openDmFailed')}>
                         <Icon name="message-square" />
                       </ChatOpenDmButton>
                     </div>
