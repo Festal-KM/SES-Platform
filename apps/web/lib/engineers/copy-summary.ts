@@ -8,6 +8,8 @@
 //    【氏名】はイニシャルの欄だけから組む（🔴 氏名 `displayName` から作らない）。生年月日は年齢の算出だけに使い、
 //    日付そのものは出さない。
 //    所属は自社人材の雇用区分（弊社プロパー / 弊社フリーランス）だけを出し、取引先の人材では出さない。
+//    ✅ 2026-12-04（暫定: Issue #254）: 所属が BP の人材は【所属】の行ごと出さない（BP であること自体が商流の情報であり、
+//    所属企業名・商流・本人希望単価は型にも持たせない）。
 // 🔴 **一覧の取得値だけで組む**（エンジニア詳細を読まない = 閲覧の監査を増やさない）。
 // 🔴 スキルシートは提案（ゲート経由）で送る。この文面をその代わりにしない。
 import { floorExperienceYears } from '@ses/domain';
@@ -23,6 +25,8 @@ export const ENGINEER_COPY_SUMMARY_EXCLUDED_FIELDS = [
   'contactEmail',
   'contactPhone',
   'affiliationLabel',
+  'commercialTier',
+  'desiredUnitPrice',
   'updatedOn',
 ] as const;
 
@@ -30,6 +34,8 @@ export const ENGINEER_COPY_SUMMARY_EXCLUDED_FIELDS = [
 export type EngineerCopySource = {
   readonly ownership: OwnEngineerView['ownership'];
   readonly employmentType: NonNullable<OwnEngineerView['employmentType']> | null;
+  /** ✅ 2026-12-04: 【所属】を出すかの判定だけに使う（BP なら行ごと出さない）。 */
+  readonly affiliationKind: EngineerPanelView['affiliationKind'];
   readonly residencePrefecture: NonNullable<OwnEngineerView['residencePrefecture']> | null;
   readonly availability: OwnEngineerView['availability'];
   readonly availableFrom: string | null;
@@ -50,6 +56,7 @@ export function engineerCopySource(view: OwnEngineerView, panel: EngineerPanelVi
   return {
     ownership: view.ownership,
     employmentType: view.employmentType ?? null,
+    affiliationKind: panel.affiliationKind,
     residencePrefecture: view.residencePrefecture ?? null,
     availability: view.availability,
     availableFrom: view.availableFrom,
@@ -137,7 +144,9 @@ function bulletLines(text: string | null): readonly string[] {
  * @param today 今日（JST の `YYYY-MM-DD`）。「即日～」と年齢の判定に使う（純粋関数に保つため呼び出し側が渡す）。
  */
 export function engineerCopySummary(source: EngineerCopySource, today: string): string {
-  const affiliation = source.ownership === 'HOST' && source.employmentType !== null ? t(EMPLOYMENT_KEYS[source.employmentType]) : '';
+  const affiliation = source.ownership === 'HOST' && source.affiliationKind === 'OWN' && source.employmentType !== null
+    ? t(EMPLOYMENT_KEYS[source.employmentType])
+    : '';
   const residence = source.residencePrefecture === null ? '' : t(PREFECTURE_MESSAGE_KEYS[source.residencePrefecture]);
   const skills = source.skillYears
     .map((skill) => t('engineers.copy.skillYears').replace('{name}', skill.name).replace('{years}', String(floorExperienceYears(skill.years))))

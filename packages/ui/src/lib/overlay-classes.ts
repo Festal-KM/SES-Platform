@@ -131,6 +131,17 @@ export const DRAWER_PANEL_CLASSES = cn(
 );
 
 /**
+ * ✅ 2026-12-04: `FormDrawer`（自分の台帳の 1 件を直す側面フォーム。`S-006` の経歴）のパネル。
+ *    幅 520px（`sm:w-130`。指示の 480〜560px）。本文だけがスクロールし、下部の保存・キャンセルは固定。
+ */
+export const FORM_DRAWER_PANEL_CLASSES = cn(
+  OVERLAY_SURFACE_CLASSES,
+  'fixed inset-y-0 right-0 z-50 flex w-full flex-col overflow-hidden sm:w-130 sm:rounded-l-md',
+);
+export const FORM_DRAWER_BODY_CLASSES = 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6';
+export const FORM_DRAWER_FOOTER_CLASSES = 'flex shrink-0 items-center justify-end gap-2 border-t border-border px-6 py-4';
+
+/**
  * ✅✅ **複数選択（`<details>` + チェックボックス）のポップアップの面**（2026-10-16。人間の
  * 明示指示「スキルの部分はポップアップや Tip で選択肢を表示して、選択させるような形で、
  * 表示させるのはバッチ風の表示にするのがいいでしょうね。」）。

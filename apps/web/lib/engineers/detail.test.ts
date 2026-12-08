@@ -118,6 +118,7 @@ describe('engineerBasicRows', () => {
       'unitPrice',
       'prefecture',
       'residencePrefecture', // ✅ 2026-12-02: 在住（都道府県）
+      'nearestStation', // ✅ 2026-12-03: 最寄り駅（宮田の指示。通勤の判断に使う）
       'remoteMode',
       'preferenceNote',
       'careerSummary', // ✅ 2026-12-02

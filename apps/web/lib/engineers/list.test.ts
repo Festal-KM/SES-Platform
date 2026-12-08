@@ -8,7 +8,7 @@ import { engineerListQuerySchema } from './schemas';
 const ENGINEER_A = '01930000-0000-7000-8000-0000000000e1';
 const ENGINEER_B = '01930000-0000-7000-8000-0000000000e2';
 
-const state = { selects: [] as Record<string, unknown>[] };
+const state = { selects: [] as Record<string, unknown>[], tenantCalls: 0 };
 
 function engineerRow(id: string) {
   return {
@@ -34,8 +34,8 @@ const fakeDb = {
       state.selects.push(args.select);
       if ('publicMemo' in args.select) {
         return [
-          { id: ENGINEER_A, publicMemo: '長期の案件を希望', internalMemo: '社内だけ', careerSummary: '要件定義から参画', initials: 'Y.Y', gender: 'MALE', birthDate: new Date('1997-04-10T00:00:00.000Z') },
-          { id: ENGINEER_B, publicMemo: null, internalMemo: null, careerSummary: null, initials: null, gender: null, birthDate: null },
+          { id: ENGINEER_A, publicMemo: '長期の案件を希望', internalMemo: '社内だけ', careerSummary: '要件定義から参画', initials: 'Y.Y', gender: 'MALE', birthDate: new Date('1997-04-10T00:00:00.000Z'), affiliationKind: 'BP' },
+          { id: ENGINEER_B, publicMemo: null, internalMemo: null, careerSummary: null, initials: null, gender: null, birthDate: null, affiliationKind: 'OWN' },
         ];
       }
       return [engineerRow(ENGINEER_A), engineerRow(ENGINEER_B)];
@@ -57,11 +57,14 @@ vi.mock('@ses/db', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    withTenant: async (_ctx: unknown, fn: (db: unknown) => unknown) => fn(fakeDb),
+    withTenant: async (_ctx: unknown, fn: (db: unknown) => unknown) => {
+      state.tenantCalls += 1;
+      return fn(fakeDb);
+    },
   };
 });
 
-const { listEngineers, listEngineersWithPanels } = await import('./list');
+const { listEngineers, listEngineersWithPanels, readEngineerCopySummary } = await import('./list');
 
 const CTX = {
   tenantId: '01930000-0000-7000-8000-0000000000a1',
@@ -106,12 +109,28 @@ describe('人材サマリ用の値（2026-12-02）', () => {
       initials: 'Y.Y',
       gender: 'MALE',
       birthDate: '1997-04-10',
+      affiliationKind: 'BP', // ✅ 2026-12-04（所属区分の表示とコピペ用サマリの判定だけに使う）
     });
     expect(view.panels.get(ENGINEER_B)).toEqual({
-      skillYears: [], publicMemo: null, internalMemo: null, careerSummary: null, initials: null, gender: null, birthDate: null,
+      skillYears: [], publicMemo: null, internalMemo: null, careerSummary: null, initials: null, gender: null, birthDate: null, affiliationKind: 'OWN',
     });
     // 🔴 items 自体にはメモが載らない（同じ items を API が返しても漏れない）。
     expect(JSON.stringify(view.items)).not.toContain('Memo');
     expect(JSON.stringify(view.items)).not.toContain('careerSummary');
+  });
+});
+
+describe('人材詳細のコピペ用サマリ（`S-006` 改訂 51）', () => {
+  it('🔴 取引先の利用者には返さず、DB にも触れない（コピペ用サマリはホストだけ）', async () => {
+    state.tenantCalls = 0;
+    const partnerCtx = { ...CTX, partnerCompanyId: '01930000-0000-7000-8000-0000000000c1', role: 'PARTNER_SALES' } as unknown as AuthenticatedTenantCtx;
+    expect(await readEngineerCopySummary(partnerCtx, ENGINEER_A, '2026-12-04')).toBeNull();
+    expect(state.tenantCalls).toBe(0);
+  });
+
+  it('ホストでも見えない（RLS で行が無い）人材は null', async () => {
+    state.tenantCalls = 0;
+    expect(await readEngineerCopySummary(CTX, ENGINEER_A, '2026-12-04')).toBeNull();
+    expect(state.tenantCalls).toBe(1);
   });
 });

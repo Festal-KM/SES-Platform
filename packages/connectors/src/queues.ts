@@ -181,6 +181,8 @@ export const INTERNAL_JOB_NAMES = [
   // AI の再試行はロール実行内で管理する。
   'match.candidates',
   'intake.parse',
+  // ✅ 2026-12-03: 登録前の経歴から経歴サマリを作る（`proposal-drafter`）。結果は本人の一時的な実行記録に書くだけ。
+  'intake.career-summary',
   // ✅ 2026-12-02: 人材の経歴サマリの AI 下書き（`proposal-drafter`）。外部への送信ではない（下書きを DB に書くだけ）。
   'engineer.career-summary',
 ] as const;
@@ -280,6 +282,8 @@ export const QUEUE_DEFINITIONS = {
   'scan.poll': internalQueue('scan.poll', { attempts: 3 }),
   'match.candidates': internalQueue('match.candidates', { attempts: 1 }),
   'intake.parse': internalQueue('intake.parse', { attempts: 1 }),
+  // ✅ 2026-12-03: LLM の再試行は `runRole` の内部で完結する（`intake.parse` と同じ）。
+  'intake.career-summary': internalQueue('intake.career-summary', { attempts: 1 }),
   // ✅ 2026-12-02: 経歴サマリの AI 下書き。
   //    - `attempts: 1` … LLM の再試行は `runRole` の内部で完結する（`gate.run` と同じ）。
   //    - 🔴 `removeOnComplete: true` … `jobId`（人材 × 入力のハッシュ）を重複排除に使うため。完了の記録が残ると
@@ -366,6 +370,11 @@ export type MatchCandidatesJob = { readonly tenantId: string; readonly runId: st
 export type MatchCandidatesJobQueue = { enqueue(job: MatchCandidatesJob): Promise<void> };
 
 export const INTAKE_PARSE_JOB = 'intake.parse' satisfies InternalJobName;
+/**
+ * ✅ 2026-12-03: 登録前の経歴から経歴サマリを作る。🔴 キューには本文を載せない（テナントと実行記録の ID だけ。
+ *    入力は伏せた後の事実だけが `intake_ai_runs` にあり、ジョブが読み直す）。
+ */
+export const INTAKE_CAREER_SUMMARY_JOB = 'intake.career-summary' satisfies InternalJobName;
 
 /**
  * ✅ 2026-12-02: 経歴サマリの AI 下書き（`engineer.career-summary`）。🔴 キューには本文・経歴を載せない

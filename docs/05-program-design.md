@@ -720,7 +720,7 @@ model Engineer {
   birthDate              DateTime? @db.Date              // PII
   contactEmail           String?                         // PII。保持期間の対象
   contactPhone           String?                         // PII。保持期間の対象
-  affiliationLabel       String?                         // 現所属会社名（PII 扱い。ゲート PII 層の検査対象）
+  affiliationLabel       String?                         // 現所属会社名（PII 扱い。ゲート PII 層の検査対象）。✅ 2026-12-04 自社台帳の BP の所属企業名としてホストが #14 / #16 で書ける（暫定: Issue #254）
   availability           String   @default("WORKING")           // EngineerAvailability（上記参照。CHECK）
   availableFrom          DateTime? @db.Date              // 稼働可能時期（F-045 が満了日/離任日で更新）
   unitPriceMin           Decimal? @db.Decimal(12, 2)
@@ -731,6 +731,9 @@ model Engineer {
   preferenceNote         String?                         // 希望条件。BR-52 の範囲に限る
   publicMemo             String?                         // ✅ 2026-12-02 公開メモ（2000 文字まで。CHECK）。下記 §6.4「engineers に公開メモ・内部メモを足した」
   internalMemo           String?                         // ✅ 2026-12-02 内部メモ（2000 文字まで。CHECK）
+  desiredUnitPrice       Int?                            // ✅ 2026-12-04 本人希望単価（月額・円。CHECK >= 0）。自社人材 × FREELANCE だけ。🔴 社内だけの仕入れ値。下記 §6.4「本人希望単価・所属・商流を足した」
+  affiliationKind        String   @default("OWN")        // ✅ 2026-12-04 所属 OWN / BP（CHECK。暫定: Issue #254）。所属区分（employment_type）とは独立
+  commercialTier         Int?                            // ✅ 2026-12-04 商流（何社先。CHECK 1..5）。affiliation_kind = BP のときだけ（暫定: Issue #254）
   careerSummary          String?                         // ✅ 2026-12-02 経歴サマリ（2000 文字まで。CHECK）。コピペ用サマリの【経歴サマリ】だけ
   initials               String?  @db.VarChar(10)        // ✅ 2026-12-02 イニシャル（頭文字だけ。CHECK）。コピペ用サマリの【氏名】だけ
   gender                 String?                         // ✅ 2026-12-02 EngineerGender = MALE / FEMALE / OTHER（CHECK）。コピペ用サマリの【氏名】だけ
@@ -2616,7 +2619,7 @@ GRANT SELECT (id, tenant_id, owner_partner_company_id, availability, available_f
 
 | テーブル | GRANT しない列 |
 |---|---|
-| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02。自由記述）`career_summary` `initials` `gender`（✅ 2026-12-02 同日の追加）`career_summary_draft` `career_summary_ai_*`（✅ 2026-12-02。AI の下書きと出所。§7.14） |
+| `engineers` | `display_name` `birth_date` `contact_email` `contact_phone` `affiliation_label` `city` `preference_note` `public_memo` `internal_memo`（✅ 2026-12-02。自由記述）`desired_unit_price` `affiliation_kind` `commercial_tier`（✅ 2026-12-04。仕入れ値・商流）`career_summary` `initials` `gender`（✅ 2026-12-02 同日の追加）`career_summary_draft` `career_summary_ai_*`（✅ 2026-12-02。AI の下書きと出所。§7.14）`nearest_station` `free_skills`（✅ 2026-12-03） |
 | `engineer_snapshots` | `display_name` `affiliation_label` `skills` `careers` |
 | 🔴 **`engineer_careers`**（T-09-12） | `role` `description` `technologies`（**業務内容にはエンド企業名・現場名・商流が書かれる**。運営者に必要なのは「件数・状態・エラー」であって「内容」ではない。`CLAUDE.md` §10.5）。**`GRANT` するのは `id` / `tenant_id` / `owner_partner_company_id` / `engineer_id` / `period_from` / `period_to` / `source` / `skill_sheet_extraction_id` / `created_at` / `updated_at` のみ** —— これで `A-005` / `A-011` に必要な件数・抽出由来の割合は数えられ、**中身は 1 文字も読めない** |
 | `skill_sheets` | `object_key` `note`（🔴 **版のメモは利用者の自由入力**であり、氏名・案件名・単価が書かれうる。T-05-06） |
@@ -3038,6 +3041,12 @@ requireEsignConnection(ctx);                           // 🔴 §8.4。未接続
 - ✅ **`engineers` に 2 列を足した（2026-12-02、宮田の指示。migration `20261202000000_engineer_employment_office_days`）**: `employment_type TEXT`（`PROPER` / `FREELANCE`。CHECK。所属区分「自社プロパー / 自社フリーランス」。既存の自社人材は `PROPER` で移行）と `office_days_per_week INTEGER`（1〜5。CHECK。「週○回まで出社可能」の回数（週あたりの出社上限）。`remote_mode = PARTIAL_REMOTE` のときだけ保存し、勤務形態を変えたら `null` に戻す）。#16 の `EngineerInput` に `employmentType` / `officeDaysPerWeek` を足し（`BR-52` の範囲）、#15 / #17 の応答に同じ値と `residencePrefecture` を足した。🔴 **匿名候補（経路 4 の 5 項目）・コピペ用サマリの所属区分には出さない**（列の追加のみ。RLS のポリシーは行単位で変わらない）。**単価は画面で 1 つの値**として入力し、`unitPriceMin` / `unitPriceMax` に同じ値を送る（列も API も変えない = 検索の重なり判定と匿名候補の丸めはそのまま）。
 - ✅ **`engineers` に公開メモ・内部メモを足した（2026-12-02、宮田の指示。migration `20261202030000_engineer_memos`）**: `public_memo TEXT` / `internal_memo TEXT`（どちらも 2000 文字まで。CHECK `char_length <= 2000`。列の追加のみで既存行は書き換えない）。#16 の `EngineerInput` に `publicMemo` / `internalMemo`（前後の空白を落とす・2000 文字まで・`null` で消す）を足し、#17（`OwnEngineerDetailView` / `S-006` の基本情報）に同じ値を足した。🔴 **#15（`GET /api/engineers`）の応答には載せない** —— `S-005` の人材サマリは画面専用の `listEngineersWithPanels`（`apps/web/lib/engineers/list.ts`）でページ内の人材のメモと**全スキルの経験年数**（`skillYears`）を読み、`listEngineers`（#15 と取引先の一覧）はメモの列を読まない。`ENGINEER_LIST_SELECT` にも足していない（`S-016` の自社候補に載らない）。🔴 **匿名候補（経路 4）・`EngineerSnapshot`（経路 2）・コピペ用サマリ・AI 入力・フリーワード検索には使わない**（いずれも明示した `select` / 列の一覧で読んでいるので自動では流れない）。`app_platform` / `app_gate_probe` は列単位の GRANT なので新しい列は読めない（§5.5 の非開示列に追加）。返却データ（`engineers.csv`）には `preference_note` の後ろに 2 列を足し、保持期間・`PURGED` の削除対象（`PURGE_SPEC` の `engineers`）にも加えた。
 - ✅ **`engineers` に経歴サマリ・イニシャル・性別を足した（2026-12-02、宮田の指示。migration `20261202040000_engineer_career_summary_initials_gender`）**: `career_summary TEXT`（2000 文字まで。CHECK）/ `initials VARCHAR(10)`（Zod で前後の空白を落とし大文字に揃え、頭文字だけ `^[A-Z](?:(?:\. ?| )[A-Z]){0,3}\.?$`（頭文字を `.` か空白で区切る）。🔴 同じ式の DB CHECK `engineers_initials_format_check` —— `YAMADA` のような名字そのものが社外へ貼る【氏名】行に載らないように）/ `gender TEXT`（CHECK `IN ('MALE','FEMALE','OTHER')`。値集合は `@ses/db` の `ENGINEER_GENDERS`）。列の追加のみ。#16 の `EngineerInput` と #17 に 3 つを足した（`S-007` の入力欄・`S-006` の基本情報）。あわせて**公開メモはコピペ用サマリの【備考】に載せる**（上の項の「コピペ用サマリには使わない」を改めた。内部メモは引き続き載せない）。🔴 **3 つとも使い道は `S-005` のコピペ用サマリだけ**（【氏名】イニシャル(年齢/性別) と【経歴サマリ】。`apps/web/lib/engineers/copy-summary.ts`）。人材サマリ用の値（`EngineerPanelView`）に `careerSummary` / `initials` / `gender` / `birthDate` を足した —— 🔴 **`birth_date` は年齢の算出だけに読み、日付は行（`EngineerListRowView` = クライアントへ送る値）に載せない**。コピペ用サマリの本文はサーバで組み（`engineerListRows(items, { panels, today })`。🔴 `today`〔JST の暦日〕は人材サマリ用の値と組でしか渡せない＝渡し忘れが型で落ちる）、行の `copySummary` に持たせる。入力の型 `EngineerCopySource` は氏名・内部メモ・連絡先・現所属会社名・更新日を持たない（`ENGINEER_COPY_SUMMARY_EXCLUDED_FIELDS`）。🔴 **#15・匿名候補（経路 4）・`EngineerSnapshot`（経路 2）・フリーワード検索・マッチング・AI 入力には使わない**（AI 入力は許可した項目だけで組む作り〔`apps/web/lib/candidates/ai-input.ts` はトークンとスキルだけ〕であり、3 列を足しても自動では流れない。🔴 後続の「経歴サマリの AI 生成」でも、入力は経歴の行〔期間・役割・業務内容・使用技術〕だけで組み、イニシャル・性別・生年月日を渡さないこと）。`app_platform` / `app_gate_probe` は列単位の GRANT なので読めない（§5.5 の非開示列に追加）。返却データ（`engineers.csv`）は `internal_memo` の後ろに 3 列、保持期間・`PURGED` の削除対象にも 3 列を加えた。⚠️ **性別は `BR-52` / `F-008 AC-1` が「集めない例」として守ってきた項目**であり（入力欄の不在をテストが固定していた）、宮田の指示による例外として当該テストから外した。docs/01・docs/02 に注記。人間の確認待ち。
+- ✅ **`engineers` に本人希望単価・所属（自社 / BP）・商流を足した（2026-12-04、宮田の指示「フリーランスの場合は本人の希望単価も」「所属区分がパートナーの場合は所属企業情報と何社先か」「BP にもプロパー / フリーランスが要る」。所属・商流は ⚠️ 暫定: Issue #254 の既定 A を 2 軸に改めた形。migration `20261204010000_engineer_desired_unit_price` / `20261204020000_engineer_affiliation_kind`）**: `desired_unit_price INTEGER`（月額・円。CHECK `>= 0`）/ `affiliation_kind TEXT NOT NULL DEFAULT 'OWN'`（CHECK `IN ('OWN','BP')`。値集合は `@ses/db` の `ENGINEER_AFFILIATION_KINDS`）/ `commercial_tier INTEGER`（何社先。CHECK `1..5`）。所属企業名は既存の `affiliation_label` を使う。列の追加のみ（既存行は `OWN`）。**所属区分の表示**は 自社プロパー / 自社フリーランス / BPプロパー / BPフリーランス（`engineerOwnershipDisplay`）。
+  - **保存の規則**（`apps/web/lib/engineers/work-style-rules.ts`。🔴 画面ではなくサービスが守る）: 本人希望単価は `employment_type = FREELANCE` のときだけ（OWN / BP を問わない）、所属企業名・商流は `affiliation_kind = BP` のときだけ保存し、それ以外は `null`。🔴 **条件を外す PATCH（フリーランス → プロパー、BP → 自社）では値を送っていなくても `null` にする**（古い仕入れ値・商流を残さない）。
+  - 🔴 **自社人材だけ**: #16 の POST / PATCH は取引先の利用者・取引先所属の人材から `affiliationKind` / `affiliationLabel` / `commercialTier` / `desiredUnitPrice` を受け付けない（`null` でも 400）。PATCH は加えて `residencePrefecture` / `nearestStation` / `employmentType` も同じく拒否する（✅ 2026-12-04。コードレビューの非ブロッキング指摘の対応。従来は画面が送らないことだけが止めだった。POST の在住・最寄り駅は従来どおり受け付ける）。
+  - **読み取り**: #17（`OwnEngineerDetailView`）と `S-007` の初期値に `desiredUnitPrice` / `affiliationKind` / `affiliationLabel` / `commercialTier` を載せる。🔴 **ホストの利用者 × 自社所属の人材のときだけ非 null**（取引先の利用者には自社の人材でも `null`）。
+  - 🔴 **非開示（内部メモと同じ線）**: #15（`GET /api/engineers`）と一覧の行・人材サマリ、匿名候補（経路 4）・`EngineerShare`、`EngineerSnapshot`（経路 2）、コピペ用サマリ、フリーワード検索、AI 入力のいずれにも本人希望単価・所属・商流を載せない。人材サマリ用の値（`EngineerPanelView`）は `affiliationKind` を持つが、**所属区分の表示（BPプロパー 等）とコピペ用サマリの【所属】の判定だけ**に使う。🔴 **コピペ用サマリは所属が BP の人材では【所属】の行ごと出さない**（BP であること自体が商流の情報。所属企業名・商流は入力の型 `EngineerCopySource` に無い）。`app_platform` / `app_gate_probe` は列単位の GRANT なので 3 列とも読めない（§5.5 の非開示列に追加）。返却データ（`engineers.csv`）は `internal_memo` の後ろに `desired_unit_price` `affiliation_kind` `commercial_tier` を足した。保持期間・`PURGED` の削除対象には加えない（個人情報ではなく商流の値。`affiliation_label` は従来どおり削除対象）。
+  - **所属企業名（`affiliation_label`）の従来の扱いは変えない**: 提案の凍結に載り経路 2 で開示される / ゲート PII 層の検査対象 / AI に送る前に伏せる。登録画面の「AIで生成」（経歴サマリ）は、入力中の所属企業名（BP）を `known.affiliations` に、本人希望単価（フリーランス）を `known.unitPrices` に入れて伏せさせる。
 - ✅ **経験年数は 1 年単位・端数切り捨て（2026-12-02、宮田の指示）**: `engineerSkillInputSchema.yearsOfExperience`（#16）/ `projectRequirementInputSchema.requiredYears` / 検索の `yearsMin`（#15・#30）/ `skillYears` は、API 境界の Zod で `floorExperienceYears`（`@ses/domain`。`Math.floor`）を通してから保存・評価する。既存の端数（`Decimal(4,1)` の `2.5` など）は列の型を変えずに残し、編集画面に読み込むときに切り捨てて見せる（次の保存で整数になる）。
 - 🔴 **フリーワードは `display_name` と `preference_note` の 2 列だけを見る。** 連絡先・生年月日・現所属会社名を検索対象にしない —— どれも画面が出さない PII であり（#17 の決着）、**一致・不一致から値を推測できる経路**を作らないためである。
 - 🔴 **空文字は「指定なし」に畳んでから検証する**（`optionalFilter`。#25 と共有するため `apps/web/lib/api/query-filters.ts` へ移した）。数値の条件では特に重要で、畳まないと `Number('')` = `0` が「経験年数 0 年以上」として届く。**複数選択（`?skills=A&skills=B`）は `optionalListFilter` が必ず配列に均す** —— `searchParamsToObject` は 1 個なら文字列・2 個以上なら配列を返すため、畳まないと「1 件だけ選んだ検索」でスキーマが変わる。
@@ -4693,6 +4702,27 @@ packages/domain/src/gate/types.ts       ゲートの値集合と `GateFinding`�
 | 環境 | AI がモックの環境（`development` / `demo` / テスト）では**このジョブ専用の**モック（`MOCK_CAREER_SUMMARY_SCRIPT`。決定的な 3 行）を起動時に選ぶ（`runtime.ts`）。ゲートの既定台本（Issue #44）は変えない。`development` の実 Claude への opt-in は足さない（`CLAUDE.md` §11 が許すのは候補検索と登録時の技術名整理だけ） |
 | 検証 | ユニット `packages/domain/src/ledger/career-summary.test.ts` / `packages/ai/src/roles/proposal-drafter.test.ts` / `apps/worker/src/jobs/engineer-career-summary.test.ts`（🔴 LLM への送信に氏名・連絡先・単価・企業名などが載らない / 冪等 / 上限 / 承認モード）/ `apps/web/lib/engineers/career-summary.test.ts` / render。結合 `tests/isolation/engineer-career-summary.test.ts`（18 件。AUTO でも下書き〔ユニット〕/ 失敗で同じ入力の下書きと出所が残る / 採用の監査に出所） |
 
+**✅ 2026-12-03（宮田の指示）: `engineers` の列の追加 2 つ（最寄り駅・辞書に無いスキル）**
+
+| 項目 | 内容 |
+|---|---|
+| 列 | migration `20261203010000_engineer_nearest_station`: `nearest_station`（TEXT。50 文字まで。CHECK）/ `20261203020000_engineer_free_skills`: `free_skills`（JSONB。`[{ label, yearsOfExperience }]`。既定 `'[]'`。CHECK = 配列かつ 50 件まで）。いずれも列の追加のみ |
+| API（#16 / #16b） | `nearestStation`（自社人材のときだけ送る）/ `freeSkills`（名前 80 文字まで・経験年数は 1 年単位に切り捨て・同じ名前〔NFKC・大文字小文字を無視〕を 2 度持たない。指定すれば置き換え、省けば変えない）。`freeSkills` の名前は従来の新語候補（`SkillAlias` `PROPOSED`）にも起票する |
+| 表示 | `S-006` 基本情報に「最寄り駅」、スキル表に辞書外の行（名前・経験年数・「辞書外」）。`S-007` 新規登録（自社人材）の入力・確認画面。⚠️ 編集画面は `freeSkills` を読み書きしない（未対応。送らない = 変えない） |
+| 🔴 境界 | 匿名候補（経路 4）・`EngineerSnapshot`・検索・マッチング・AI 入力・コピペ用サマリに使わない（読み出しはすべて列を明示した `select`）。`app_platform` / `app_gate_probe` は列単位の GRANT なので読めない（§5.5 の非開示列に追加。分離テストの `PLATFORM_READ_COLUMN_DENYLIST` / `GATE_PROBE_DENIED_COLUMNS` に追加） |
+| 保持・返却 | 保持期間・`PURGED` の削除対象に `nearest_station` と `free_skills`（`EMPTY_JSON_ARRAY`）を加えた（§9.7）。返却では `engineers.csv` に `nearest_station` 列、辞書外スキルは `engineer_skills.csv` の `source = FREE` の行 |
+| ⚠️ 未対応 | 管理者が新語候補を辞書に採用しても、`free_skills` の要素は `engineer_skills` へ移らない（検索・マッチングに使われるのは移す処理ができてから） |
+
+**✅ 2026-12-03（宮田の指示）: 新規登録画面の経歴サマリ「AIで生成」（登録前の入力から作る）**
+
+| 項目 | 内容 |
+|---|---|
+| 経路 | `POST /api/ai-intake/career-summary`（ホストの `OWNER` / `ADMIN` / `SALES`。閲覧専用・実行不可のテナントは不可）→ 本人の一時的な実行記録 `intake_ai_runs`（`kind = 'ENGINEER'`。3 時間で失効〔登録時の照合のため〕。既存の表・RLS をそのまま使う）→ ジョブ `intake.career-summary`（新設の内部キュー。`attempts: 1`。payload はテナントと実行記録の ID だけ）→ `GET /api/ai-intake/career-summary?runId=` で画面がポーリング |
+| 🔴 AI に渡すもの | 経歴の行（期間・役割・業務内容・技術）とスキル名・年数だけ（`buildCareerSummaryInput` の型。§7.14 と同じ）。**web が `mask()` を通してから**実行記録に置く —— 既知値は画面の入力中の氏名・イニシャル・連絡先・単価と、テナントの案件のエンド企業名・取引先名（`readCareerSummaryCommerceNames`）。原文と既知値は保存しない。worker でももう一度 `mask()`（既知値なしのパターン検出）を通す |
+| ロール・上限 | `proposal-drafter`（§7.14 と同じ版・同じモック台本。`development` の実 Claude opt-in は足さない）。月の件数の枠 `AI_UNIT_PROPOSAL_DRAFT` が尽きていれば呼ばず、日次の原価上限なら止め、理由（`QUOTA` / `COST_LIMIT`）を返して画面が文で出す。`AiUsage` は `targetType = 'INTAKE'` |
+| 結果 | 画面の経歴サマリの欄を置き換えるだけ（**台帳には書かない**。利用者が登録したときに初めて保存される）。実行記録の出力には文と**出所**（ロール・プロンプト版・モデル・生成日時。§12.3）を残す。登録（#16 `POST`）は `careerSummaryAiRunId` を受け、`linkIntakeCareerSummaryIn` が**本人の・完了済みの・失効前の**記録だけを照合する: 入力のハッシュ（台帳と同じ規則。辞書のスキルだけ）を `career_summary_ai_input_hash` に入れ、保存の契機の自動生成（§7.14）が同じ入力でもう一度 AI を呼ばない（件数を 2 度使わない）。経歴サマリが生成した文のままなら出所と帰結 `ADOPTED` も残す（利用者が直した文は人の文として出所を残さない）。下書き・採用の段を持たないのは、利用者がボタンを押した直後に欄で読んで直す前提だから（保存済みの人材の §7.14 は保存の契機で自動生成するので下書きの段を持つ） |
+| 検証 | ユニット `apps/worker/src/jobs/intake-career-summary.test.ts`（伏せた後だけ送る・件数の枠・原価上限・形の違う入力の拒否・出所）/ `apps/web/lib/ai-intake/career-summary-run.test.ts`（web の伏せ処理: 氏名・イニシャル・連絡先・所属・単価・エンド企業名・取引先名が残らない、経歴とスキル以外の欄が入らない）/ `packages/db/src/engineer-career-summary-link.test.ts`（登録時の結び付け） |
+
 ⚠️ **未確定（人間の確認）**: ①件数の枠が尽きたら止める（§7.6 の超過従量より厳しい）②`proposal-drafter` の v1 を経歴サマリに使った（§7.1 の提案メールの下書きは別 spec・別版で足す）③取引先の人材を生成の対象外にした ④返却データに下書きを含めない。
 
 ## 8. 外部連携層（コネクタ）の設計（`CLAUDE.md` §3.4）
@@ -5229,7 +5259,7 @@ export type OperationalMailDispatch = {                  // T-04-02 で HostOrPl
 //   purgedAtColumn: 消去済みの印（冪等の述語）。provisional: 暫定（Issue 番号 | 'PENDING_ISSUE'）
 export const PURGE_SPEC = {
   delete: [
-    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'public_memo', 'internal_memo', 'career_summary', 'initials', 'gender', 'career_summary_draft', 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
+    { table: 'engineers', columns: ['contact_email', 'contact_phone', 'birth_date', 'preference_note', 'public_memo', 'internal_memo', 'career_summary', 'initials', 'gender', 'career_summary_draft', 'nearest_station', { name: 'free_skills', erase: 'EMPTY_JSON_ARRAY' }, 'affiliation_label', { name: 'display_name', erase: 'EMPTY_TEXT' }], purgedAtColumn: 'pii_purged_at', provisional: 'ISSUE-67' },
     { table: 'skill_sheets', columns: ['object_key', 'note'], objectKeyColumns: ['object_key'], purgedAtColumn: 'purged_at' },
     { table: 'skill_sheet_extractions', columns: [{ name: 'payload', erase: 'EMPTY_JSON_OBJECT' }] },
     { table: 'engineer_careers', rows: 'ALL', provisional: 'ISSUE-48' },   // 🔴 T-09-12（暫定。Issue #48）
@@ -5259,7 +5289,7 @@ export const PURGE_SPEC = {
 
   | 区分 | 表 | 消す列（`erase` 無し = NULL 化） |
   |---|---|---|
-  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `public_memo` `internal_memo` `career_summary` `initials` `gender`（✅ 2026-12-02）`career_summary_draft`（✅ 2026-12-02。§7.14）`affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
+  | **delete**（27 表） | `engineers` | `contact_email` `contact_phone` `birth_date` `preference_note` `public_memo` `internal_memo` `career_summary` `initials` `gender`（✅ 2026-12-02）`career_summary_draft`（✅ 2026-12-02。§7.14）`nearest_station` `free_skills`（`EMPTY_JSON_ARRAY`。✅ 2026-12-03）`affiliation_label` `display_name`（`EMPTY_TEXT`。⚠️ `ISSUE-67`）+ `pii_purged_at` |
   | | `skill_sheets` | `object_key`（S3）`note` + `purged_at` |
   | | `skill_sheet_extractions` | `payload`（`EMPTY_JSON_OBJECT`） |
   | | `engineer_careers` | **行削除**（Issue #48） |

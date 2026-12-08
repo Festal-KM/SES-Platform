@@ -114,8 +114,9 @@ import {
 import { runScheduled, type SchedulerRunDetail } from './scheduler.js';
 import { createCandidateMatchHandler } from './jobs/match-candidates.js';
 import { createIntakeParseHandler } from './jobs/intake-parse.js';
-import { INTAKE_PARSE_JOB, ENGINEER_CAREER_SUMMARY_JOB } from '@ses/connectors';
+import { INTAKE_PARSE_JOB, INTAKE_CAREER_SUMMARY_JOB, ENGINEER_CAREER_SUMMARY_JOB } from '@ses/connectors';
 import { createEngineerCareerSummaryJob } from './jobs/engineer-career-summary.js';
+import { createIntakeCareerSummaryJob } from './jobs/intake-career-summary.js';
 
 /** 停止できるもの（`close()` を 1 本にまとめるための最小の形）。 */
 type Closable = { close(): Promise<void> };
@@ -454,6 +455,15 @@ export function startWorkerRuntime(config: RuntimeConfig, options: WorkerRuntime
   const careerSummaryHandler = createEngineerCareerSummaryJob({
     now, aiClient: careerSummaryAiClient, models, aiDailyCostLimitUsd, quotaDefaults: tenantQuotaDefaults,
   });
+  // ✅ 2026-12-03: 登録前の経歴から経歴サマリを作る（同じモックの台本・同じロール。実接続の opt-in は足さない）。
+  const intakeCareerSummaryHandler = createIntakeCareerSummaryJob({
+    now, aiClient: careerSummaryAiClient, models, aiDailyCostLimitUsd, quotaDefaults: tenantQuotaDefaults,
+  });
+  track(createBullMqWorker({
+    queueName: INTAKE_CAREER_SUMMARY_JOB,
+    connection,
+    handler: async (payload, jobId) => { await intakeCareerSummaryHandler(payload, jobId); },
+  }));
   track(createBullMqWorker({
     queueName: ENGINEER_CAREER_SUMMARY_JOB,
     connection,

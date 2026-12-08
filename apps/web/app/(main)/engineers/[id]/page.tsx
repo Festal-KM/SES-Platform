@@ -3,110 +3,97 @@
 //
 // 🔴 **閲覧を `AuditLog` に記録する**（`BR-27` / `F-008 AC-4`）。記録は `readEngineerDetail` の
 //    業務トランザクションの内側で書かれ、**書けなければ内容が返らない**（`F-012 AC-2` と同じ規律）。
-//    画面と `GET /api/engineers/{id}`（#17）が同じ関数を通るので、**経路によって記録が漏れない**
-//    （`CLAUDE.md` §13.3「モバイルだけ記録が漏れる実装にしない」/ `BR-28` と同じ形）。
+//    画面と `GET /api/engineers/{id}`（#17）が同じ関数を通るので、**経路によって記録が漏れない**。
 // 🔴 **境界外の ID は 404**（docs/05 §4.8 / `F-008 AC-3`）。母集団を絞るのは `engineers` の
-//    RLS（C3）であり、この画面に `where` を足さない。ホスト所属の利用者が他パートナー所有の
-//    エンジニア ID を URL 直打ちしても、実名・所属会社名に到達できない。
-// 🔴 `VIEWER` は**到達できる**（閲覧のみ。`F-012 AC-3` / `BR-31`）。編集への導線だけを出さない。
-//
-// 🔴 T2（モバイル閲覧可）。稼働状況・稼働可能時期・単価レンジは**折りたたみの外**に置く
-//    （`CLAUDE.md` §13.3 / docs/04 §S-006「移動中に見る値」）。セクションは `<details open>` で
-//    既定は開いた状態にする —— 折りたためるだけで、既定で隠す項目は 1 つも無い。
+//    RLS（C3）であり、この画面に `where` を足さない。
+// 🔴 `VIEWER` は**到達できる**（閲覧のみ。`F-012 AC-3` / `BR-31`）。編集・ダウンロードへの導線だけを出さない。
 //
 // ============================================================================
-// 🔴 SP-22 段④ で何が変わったか（**見せ方だけ**。人間のワイヤーフレーム
-//    「SES Hub人材プロフィール画面.png」）
+// ✅✅ 2026-12-04 改訂 51（宮田の指示: タブは基本情報と経歴の 2 本 / 右カラムはスキルシート・コピペ用サマリ・メモ /
+//    詳細ページの中で編集を完結させる）。docs/04 §S-006 改訂 51。
 // ============================================================================
-// | 変えたもの | 一次資料 | 🔴 変えていないもの |
-// |---|---|---|
-// | `max-w-5xl` + 2 カラムの grid → **`PageBody widthClass="split"`**（クラス B） | `docs/04` §7.1 / `U-23` | 🔴 **セクションの集合・順序・testid** |
-// | 見出し直下の操作行とスキルシートのセクション → **右レール** | ワイヤーフレームの右レール / §S-006 デバイス別「右にスキルシート」 | 🔴 **testid**（`engineer-detail-skill-sheets{,-lead,-link}` / `…-share-link` / `…-view-recorded`） |
-// | `編集` → **帯の primary**（`engineerDetailPrimaryAction`） | ワイヤーフレーム見出し右の `[編集]` / §7.6 / §3.4 | 🔴 **testid `engineer-detail-edit-link`** / `VIEWER` には描かない |
-// | 折りたたみの外の 3 値を **`Card`（白い面）**に入れた | §7.9（ページ地は `--color-bg-subtle`） | 🔴 **`engineer-detail-headline` の 3 行と値の出所** |
-// | 色・文字サイズ → §7.9 の semantic トークン / 6 トークン | §7.9 | — |
+// - 編集単位 = 基本情報（ヘッダーの「編集」）/ 稼働状況（バッジのメニュー）/ スキル / 経歴（側面フォーム）/ メモ。
+//   保存はどれも既存の `PATCH /api/engineers/{id}`（#16）であり、権限・監査・検証は API 側のまま。
+//   状態を持つ部分は `engineer-detail-{edit,basic,skills,careers,memos}.tsx`（クライアント）。この画面は読むだけ。
+// - 🔴 編集の導線は `VIEWER` に出さない（`canEdit`）。スキル辞書は編集できるロールのときだけ読む。
+// - 🔴 コピペ用サマリはホストだけ（自社人材管理の人材サマリと同じ組み立て。`readEngineerCopySummary`）。
 //
-// 🔴 **API / 取得経路 / 監査記録 / 権限判定 / URL は 1 つも変えていない。**
-// 🔴 **ワイヤーフレームから意図して落としたもの**:
-//    - **スキルレーダー（チャート）** —— ①チャートライブラリが依存に無く、追加は `CLAUDE.md` §2 の
-//      技術スタックの変更 ②`docs/04` §7.2 がグラフを禁じている ③**「市場需要」のデータ源が存在しない**。
-//      代わりに**スキル表（経験年数・レベル）をそのまま出す**（セクション 2）。
-//    - **AI 生成の人材サマリ** —— `CLAUDE.md` §12.2 の 6 ロールに「人材サマリ生成」は無い
-//      （ロールの追加は人間の承認事項。§8.6）。🔴 **枠だけ置くこともしない。**
-//    - **メモ（社内メモ / 公開メモ）** —— 実体が無い。🔴 **「社内」と「公開」の区別は情報境界
-//      そのもの**であり、実体の無い枠を置くと「社内メモが公開された」と誤解される経路になる。
-//    - **ID・性別・年齢** —— `BR-52` が収集しないと定めた項目であり、DB にも列が無い（`F-008 AC-1`）。
-//    - **カテゴリのタグ** —— 概念が DB にも API にも無い（`S-010` と同じ判断）。
-//    - **タブ 7 本**（基本情報 / 職務経歴 / スキル / 対応履歴 / 提案履歴 / ファイル / メモ）——
-//      🔴 `docs/04` §10.3 が「タブを 5 つ以上に増やさない」と定めており、`@ses/ui` の `Tabs` は
-//      **型で 4 本に制限**されている（`TABS_MAX_ITEMS`）。加えてタブは**既定で 6 面を隠す**ため、
-//      `CLAUDE.md` §13.3「判断材料を隠さない」と `<details open>` の現行（既定で全開）に反する。
-//      セクションの縦積みのままにした。
-//    - **状態バッジ** —— `Engineer.availability`（稼働中 / 待機中 / 待機予定）は `docs/04` §5-1 の
-//      36 状態に無く、`STATUS_BADGE_APPEARANCES` に `engineer` の表が無い。🔴 **色の割り当ては
-//      §7.4 / §5-1 の改訂（人間の判断。§8.6）**であり実装で決めない（`S-010` と同じ結論）。
-//      折りたたみの外の `稼働状況` は素のテキストのままである。
-// ⚠️ **`docs/04` §S-006「デバイス別」は「右にスキルシート・提案履歴・差分」と書いているが、
-//    クラス B の副カラムは 360 / 400 / 480px の固定**であり（§7.1）、**提案履歴（5 列）と凍結差分
-//    （項目 4 列 + 経歴の左右並置）は入らない**。副カラムに置いたのは**スキルシート（セクション 3）
-//    と操作**で、**提案履歴（4）と差分（5）は主カラムに縦積みした**（完了報告で上流へ申し送る）。
-// ⚠️ **副カラムの中身はロールで変わる**（`S-015` が存在しないホスト / `VIEWER` には操作のカードを
-//    描かない）。🔴 **グレーアウトで残さない**（`HANDOFF.md` §3.3 / `BR-44`）。
+// ============================================================================
+// ✅✅ 2026-12-04 改訂 50（一部は改訂 51 で置き換え）（宮田の指示「人材詳細ページの UI 改善」+ UI 画像。docs/04 §S-006）
+// ============================================================================
+// | 変えたもの | 🔴 変えていないもの |
+// |---|---|
+// | 幅 `split` + 副カラム → **`full`**。プロフィールヘッダー（全幅）+ 2 カラム（lg 以上で左 2/3・右 1/3） | 🔴 取得経路（`readEngineerDetail` / `listProposals` / `readProposalSnapshotDiff`）・監査記録・権限判定・URL |
+// | 左カラム = **5 タブ**（基本情報 / スキル / 経歴 / 提案履歴 / メモ・活動）。切替はクライアント側（読み直さない = 監査ログを積まない） | 🔴 凍結 testid（ヘッダー・基本情報・スキル表・経歴・提案履歴・スキルシートの導線・閲覧の記録） |
+// | 右カラム（タブを替えても常に表示）= スキル分類 / 実務経験サマリ / スキルシート / メモ / 活動履歴 | 🔴 連絡先を出さない（`EngineerDetailView` が持たない） |
+// | 経歴 = 表 → **タイムライン**（新しい順。期間と長さを左、役割・業務内容・使用技術のタグを右） | 🔴 並び順（サーバが確定。ここでソートしない）・入力元ラベル・編集は `S-007` |
+// | 稼働状況 = **状態バッジ（点 + 文字）**。色は `STATUS_BADGE_APPEARANCES.engineer` の 1 つの表 | — |
 //
-// ✅ T-12-16: セクション 4（提案履歴）・5（凍結情報との差分）を実装した（docs/04 §S-006 / §5-6 / `F-019 AC-2` /
-//    docs/05 §6.5 #46b「#46b の境界と記録の確定」）。
-//    - セクション 4 は `listProposals(ctx, { engineerId })`（#45 と同じ関数・同じ射影）。`AuditLog` は #45 と同じく書かない。
-//    - セクション 5 は `?diff=<proposalId>` で選んだ提案を `readProposalSnapshotDiff`（#46b と**同じ関数**）で読む。
-//      🔴 この読み取りは同一トランザクションで `engineer.view`（`via='SNAPSHOT_DIFF'`, `proposalId`）を記録し、記録できなければ
-//      返らない。`S-006` を開いた `DETAIL` と合わせて 2 行残るが、別々の閲覧である（docs/05 §6.5）。
-//    - 🔴 選べるのはセクション 4 の行にある提案だけ（`?diff=` が行に無ければ未選択として扱う。他の人材の提案をこの画面で
-//      描かない）。404（現在値を参照できない）は理由を語らない文言だけを出す（docs/05 §4.8）。
+// 🔴 **画像から意図して落としたもの**（docs/04 §S-006 改訂 50「画像との差分」）:
+//    - **「この人材を提案」** —— `/proposals/new` は案件と人材の両方を必須に取り、人材から案件を選ぶ画面が無い
+//      （押すと 404 になる導線を置かない。`engineerDetailPrimaryAction` の注記。Q-04-13 で人間の判断待ち）。
+//    - **年齢 / 得意領域・強み・担当工程・マネジメント経験 / プロジェクト名 / メモの日時・登録者 / 面談の活動** ——
+//      DB に列・記録が無い。登録されていない情報を推測で作らない。
+//    - **見出しとファイル種別のアイコン** —— アイコンは規約上チャットの画面のボタン・見出しに限る（`UI_GUIDELINES.md` §1）。
+//      ファイル種別は文字のラベル（XLSX / PDF）で示す。
+//    - **万円表記の単価** —— 単価を確定させる面では円表記のまま（`lib/format/number.ts` の注記）。
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { z } from 'zod';
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  PageBody,
-  SECONDARY_LINK_STACKED_CLASSES,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@ses/ui';
+import { PageBody, SECONDARY_LINK_CLASSES } from '@ses/ui';
 import { PAGE_SIZE_MAX } from '@ses/config';
 import { t } from '@ses/i18n';
 import { NotFoundError } from '../../../../lib/api/errors';
 import { readRequestMeta, resolveTenantCtxOutcome } from '../../../../lib/auth/session';
-import {
-  engineerBasicRows,
-  engineerDetailCareerRows,
-  engineerDetailPrimaryAction,
-  engineerDetailSkillRows,
-  engineerHeadlineRows,
-} from '../../../../lib/engineers/detail';
+import { engineerOwnershipText, engineerSkillSheetItems } from '../../../../lib/engineers/detail-profile';
+import { readEngineerEditExtras } from '../../../../lib/engineers/contacts';
 import { isEngineerShareRole } from '../../../../lib/engineer-shares/policy';
-import { engineerOwnershipLabel } from '../../../../lib/engineers/labels';
+import {
+  ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS,
+  ENGINEER_AFFILIATION_KIND_OPTIONS,
+  ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS,
+  ENGINEER_COMMERCIAL_TIER_OPTIONS,
+  ENGINEER_GENDER_MESSAGE_KEYS,
+  ENGINEER_GENDER_OPTIONS,
+  engineerOwnershipLabel,
+} from '../../../../lib/engineers/labels';
+import { readEngineerCopySummary } from '../../../../lib/engineers/list';
 import {
   ENGINEER_DETAIL_DIFF_PARAM,
   engineerProposalHistoryRows,
   snapshotDiffRows,
 } from '../../../../lib/engineers/proposal-sections-rows';
 import { readEngineerDetail } from '../../../../lib/engineers/service';
+import { toJstIsoDay } from '../../../../lib/format/datetime';
 import { listProposals } from '../../../../lib/proposals/list';
 import { proposalListQuerySchema } from '../../../../lib/proposals/schemas';
 import { readProposalSnapshotDiff } from '../../../../lib/proposals/snapshot-diff';
-import { DetailSection } from './detail-section';
+import { canDownloadSkillSheet, canManageSkillSheets } from '../../../../lib/skill-sheets/policy';
+import { listSkillSheetVersionsForDetail } from '../../../../lib/skill-sheets/service';
+import { listSkills } from '../../../../lib/skills/service';
+import { CopySummaryPane } from '../../_shared/copy-summary-pane';
+import { availabilityOptions, engineerFormMessages, prefectureOptions, remoteModeOptions } from '../_form/form-props';
 import { EngineerProposalSections, type EngineerSnapshotDiffState } from './engineer-proposal-sections';
 import { engineerProposalSectionsMessages } from './proposal-sections-props';
+import { EngineerDetailTabs, type DropdownMenuItems, type TabsItems } from './engineer-detail-client';
+import { EngineerEditSession } from './engineer-detail-edit';
+import {
+  EngineerBasicInfoCard,
+  EngineerCareerSummaryCard,
+  EngineerConditionsCard,
+  EngineerContactCard,
+  EngineerDetailProvider,
+  EngineerProfileHeader,
+} from './engineer-detail-basic';
+import { EngineerSkillSheetsCard } from './engineer-detail-skill-sheets';
+import { EngineerDetailColumnSync } from './column-sync';
+import { EngineerSkillsCard } from './engineer-detail-skills';
+import { EngineerCareersTab } from './engineer-detail-careers';
+import { EngineerMemosCard } from './engineer-detail-memos';
+import { SectionCard } from './section-card';
 import { PageHeading } from '../../_shell/page-heading';
-import { isPageActionRole, ENGINEER_DETAIL_TRAIL } from '../../../../lib/shell/page-trail';
+import { ENGINEER_DETAIL_TRAIL } from '../../../../lib/shell/page-trail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -117,8 +104,16 @@ export const dynamic = 'force-dynamic';
  */
 export const metadata: Metadata = { title: t('engineers.detail.title') };
 
-/** `?diff=<proposalId>`（セクション 4 の行 → セクション 5 の選択）。形が違えば未選択として扱う（探らせない）。 */
+/** `?diff=<proposalId>`（提案履歴の行 → 凍結情報との差分の選択）。形が違えば未選択として扱う（探らせない）。 */
 const detailSearchParamsSchema = z.object({ [ENGINEER_DETAIL_DIFF_PARAM]: z.uuid().optional() });
+
+const jstDay = (iso: string): string => toJstIsoDay(new Date(iso));
+
+/**
+ * ✅ 2026-12-04（宮田の指示「提案履歴セクションは一旦非表示にしておいて」）: 提案履歴・凍結情報との差分（T-12-16）を出さない。
+ * 部品・データの経路は残す（戻すときはこの値を `true` にするだけ）。E2E `audit-k7.spec.ts` ⑤ も同じ間 skip している。
+ */
+const SHOW_PROPOSAL_SECTIONS: boolean = false;
 
 export default async function EngineerDetailPage({
   params,
@@ -142,18 +137,18 @@ export default async function EngineerDetailPage({
     },
   );
 
-  // --- 4. 提案履歴（T-12-16。#45 と同じ関数・同じ射影。母集団は `proposals` の RLS〔C5〕）---
-  const proposals = await listProposals(
-    outcome.ctx,
-    proposalListQuerySchema.parse({ engineerId: view.id, limit: PAGE_SIZE_MAX }),
-  );
+  // --- 提案履歴（T-12-16。#45 と同じ関数・同じ射影。母集団は `proposals` の RLS〔C5〕）---
+  // ✅ 2026-12-04（宮田の指示「提案履歴セクションは一旦非表示にしておいて」）: 表示しない間は読みもしない。
+  const proposals = SHOW_PROPOSAL_SECTIONS
+    ? await listProposals(outcome.ctx, proposalListQuerySchema.parse({ engineerId: view.id, limit: PAGE_SIZE_MAX }))
+    : { items: [] };
   const parsedSearch = detailSearchParamsSchema.safeParse(await searchParams);
   const requestedDiffId = parsedSearch.success ? (parsedSearch.data[ENGINEER_DETAIL_DIFF_PARAM] ?? null) : null;
-  // 🔴 選択はセクション 4 の行に限る（行に無い ID は未選択）。
+  // 🔴 選択は提案履歴の行に限る（行に無い ID は未選択）。
   const selectedDiffId = requestedDiffId !== null && proposals.items.some((item) => item.id === requestedDiffId) ? requestedDiffId : null;
   const history = engineerProposalHistoryRows(proposals.items, view.id, selectedDiffId);
 
-  // --- 5. 凍結情報との差分（T-12-16。#46b と同じ関数。`engineer.view`〔SNAPSHOT_DIFF〕は関数の中で記録される）---
+  // --- 凍結情報との差分（T-12-16。#46b と同じ関数。`engineer.view`〔SNAPSHOT_DIFF〕は関数の中で記録される）---
   const diff: EngineerSnapshotDiffState =
     selectedDiffId === null
       ? { kind: 'NONE' }
@@ -166,247 +161,171 @@ export default async function EngineerDetailPage({
           },
         );
 
-  // 🔴 所属区分は**行の値ではなく ctx** から作る（`F-008 AC-2`。`detail.ts` の注記）。
-  const ownership = engineerOwnershipLabel(outcome.ctx.partnerCompanyId);
-  const headline = engineerHeadlineRows(view);
-  const basicRows = engineerBasicRows(view, ownership);
-  const skillRows = engineerDetailSkillRows(view.skills);
-  // 🔴 T-09-12: 応答の配列順 = 表示順（サーバ側で確定済み。ここでソートしない。docs/04 §S-006 セクション 8）。
-  const careerRows = engineerDetailCareerRows(view.careers);
-  // 🔴 `VIEWER` は `S-007` に到達できない（docs/04 §S-007 権限差分）。押しても戻されるだけの
-  //    導線を描かない。⚠️ これは UI の配慮であって拒否の本体ではない（本体は #16 のガードと
-  //    `S-007` のリダイレクト）。
+  // 🔴 `VIEWER` は `S-007` に到達できない（docs/04 §S-007 権限差分）。編集の導線を 1 つも描かない。
   const canEdit = outcome.ctx.role !== 'VIEWER';
-  // 🔴 T-08-02: `S-015`（匿名共有の設定）へ到達できるか。`canEdit` と**同じ値にならない**
-  //    ため共有しない（共有の設定はパートナーロールに限られる。`lib/engineer-shares/policy.ts`）。
+  const isHost = outcome.ctx.partnerCompanyId === null;
+  const today = toJstIsoDay(new Date());
+
+  // ✅ 2026-12-04: スキルシートの版（メタデータだけ）・コピペ用サマリ（ホストだけ）・スキル辞書（編集できるときだけ）。
+  //    いずれも監査ログを書かない —— 氏名を出すこの画面の閲覧は上で記録済み。
+  //    ✅ 2026-12-04（改訂 52）: 連絡先（編集できるときだけ。`S-007` で見られるのと同じ範囲）。
+  const [skillSheetVersions, copySummary, skillDictionary, editExtras] = await Promise.all([
+    listSkillSheetVersionsForDetail(outcome.ctx, view.id),
+    readEngineerCopySummary(outcome.ctx, view.id, today),
+    canEdit ? listSkills(outcome.ctx, {}).then((list) => list.items) : Promise.resolve([]),
+    canEdit ? readEngineerEditExtras(outcome.ctx, view.id) : Promise.resolve(null),
+  ]);
+  const contact = editExtras?.contact ?? null;
+
+  // 🔴 所属区分は**行の値ではなく ctx** から作る（`F-008 AC-2`）。
+  const ownership = engineerOwnershipLabel(outcome.ctx.partnerCompanyId);
+  const sheetItems = engineerSkillSheetItems(skillSheetVersions, jstDay);
+  // 🔴 T-08-02: `S-015`（匿名共有の設定）は取引先ロールだけ（`lib/engineer-shares/policy.ts`）。
   const canManageShares = isEngineerShareRole(outcome.ctx.role);
+  // 🔴 T-05-07: `VIEWER` はダウンロードの導線を持たない（`F-012 AC-3`）。判定は API と同じ関数。
+  const canDownload = canDownloadSkillSheet(outcome.ctx.role);
+  const skillSheetsHref = `/engineers/${view.id}/skill-sheets`;
+
+  // 三点リーダー: スキルシートの版管理 / 匿名共有の設定。
+  // ✅ 2026-12-04（改訂 52。宮田の指示「セクションごとの編集でよい」）: 「すべての項目を編集」は外した
+  //    （連絡先も基本情報タブのセクションで直せる。ページ全体を編集する入口を置かない）。
+  const moreItems = [
+    // ✅ 2026-12-04: スキルシートカード右上の「版の管理・追加」を外したので、S-008 への導線の testid をこの項目が引き継ぐ。
+    { kind: 'link' as const, label: t('engineers.detail.action.skillSheets'), href: skillSheetsHref, testId: 'engineer-detail-skill-sheets-link' },
+    ...(canManageShares ? [{ kind: 'link' as const, label: t('engineerShares.open'), href: '/engineer-shares' }] : []),
+  ] as unknown as DropdownMenuItems;
+
+  const formMessages = engineerFormMessages(ownership);
+  const basicOptions = {
+    availability: availabilityOptions,
+    prefecture: prefectureOptions,
+    remoteMode: remoteModeOptions,
+    employmentType: [
+      { value: 'PROPER', label: t('engineers.employmentType.option.PROPER') },
+      { value: 'FREELANCE', label: t('engineers.employmentType.option.FREELANCE') },
+    ],
+    // ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）と商流（何社先）。
+    affiliationKind: ENGINEER_AFFILIATION_KIND_OPTIONS.map((value) => ({ value, label: t(ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS[value]) })),
+    commercialTier: ENGINEER_COMMERCIAL_TIER_OPTIONS.map((value) => ({ value: String(value), label: t(ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS[value]) })),
+    gender: ENGINEER_GENDER_OPTIONS.map((value) => ({ value, label: t(ENGINEER_GENDER_MESSAGE_KEYS[value]) })),
+  };
+
+  // ------------------------------------------------------------------ タブの中身
+  const basicTab = (
+    <div className="flex flex-col gap-4">
+      <EngineerBasicInfoCard collectionScope={t('engineers.detail.collectionScope')} />
+      <EngineerConditionsCard />
+      {contact === null ? null : <EngineerContactCard contact={contact} />}
+      <EngineerSkillsCard
+        skills={view.skills}
+        freeSkills={view.freeSkills ?? []}
+        dictionary={skillDictionary.map((skill) => ({ id: skill.id, name: skill.name, category: skill.category }))}
+      />
+      <EngineerCareerSummaryCard aiDraft={editExtras?.careerSummaryDraft ?? null} />
+      {/* 🔴 提案履歴・凍結情報との差分は従来の部品をそのまま使う（T-12-16）。✅ 2026-12-04: 一旦非表示（`SHOW_PROPOSAL_SECTIONS`）。 */}
+      {SHOW_PROPOSAL_SECTIONS ? (
+        <EngineerProposalSections history={history} diff={diff} messages={engineerProposalSectionsMessages()} />
+      ) : null}
+    </div>
+  );
+
+  const tabs: TabsItems = [
+    { value: 'basic', label: t('engineers.detail.tab.basic'), content: basicTab, testId: 'engineer-detail-tab-basic' },
+    {
+      value: 'careers',
+      label: t('engineers.detail.tab.careers'),
+      content: (
+        <EngineerCareersTab
+          careers={view.careers}
+          currentMonth={today.slice(0, 7)}
+          canEditLink={canEdit}
+          validationMessages={{
+            careerErrorPeriodFrom: formMessages.careerErrorPeriodFrom,
+            careerErrorPeriodTo: formMessages.careerErrorPeriodTo,
+            careerErrorPeriodOrder: formMessages.careerErrorPeriodOrder,
+            careerErrorRole: formMessages.careerErrorRole,
+            careerErrorDescription: formMessages.careerErrorDescription,
+          }}
+        />
+      ),
+      testId: 'engineer-detail-tab-careers',
+    },
+  ];
 
   return (
-    // 🔴 幅は `PageBody` の 3 クラスが決める（`docs/04` §7.1 / `U-23`）。`S-006` は
-    //    **クラス B = 分割**である（画面ファイルに `max-w-*` を書かない。検査 (c) / (k)）。
-    //    🔴 副カラムは `lg` 未満では `PageBody` が本体の下に積む（遮断しない。`CLAUDE.md` §13.3）。
-    //    🔴 `Drawer` ではない（`Drawer` は `S-003` / `S-004` の要対応キュー専用。§5-13）。
+    // 🔴 幅は `PageBody` の 3 クラスが決める（画面ファイルに `max-w-*` を書かない）。改訂 50 で `full`。
     <main className="py-6">
-      <PageBody
-        widthClass="split"
-        aside={
-          // 🔴 右レール（ワイヤーフレームのクイックアクション + `docs/04` §S-006 デバイス別
-          //    「デスクトップ = … 右にスキルシート」）。
-          //    🔴 **新しい操作を 1 つも足していない** —— 既存の 3 つ（スキルシートの版の導線 /
-          //       匿名共有の設定 / 閲覧の記録の注記）をここに集めただけである。`編集` は帯の
-          //       primary へ移した（モバイルでは画面下部の固定バーになる。§3.4）。
-          //    🔴 **操作のカードは「操作が 1 つでもあるロール」にしか描かない** ——
-          //       見出しが `この人材への操作` なのに中身が注記だけ、という形を作らない
-          //       （`VIEWER` / ホストに `S-015` は存在しない。`F-016` 関連ロール）。
-          <div className="flex flex-col gap-4">
-            {/* 🔴 T-05-06: 版の管理は `S-008`（docs/04 §S-006 関連画面「→ `S-008`」）。
-                ⚠️ 版の一覧をこの画面に**再掲しない** —— 出すと「どちらが正か」が分かれ、
-                スキャン状態の見え方が 2 実装になる（`F-011 AC-2` の担保が割れる）。 */}
-            <DetailSection id="skill-sheets" title={t('engineers.detail.section.skillSheets')}>
-              <p className="mb-3 text-body text-fg-muted" data-testid="engineer-detail-skill-sheets-lead">
-                {t('engineers.detail.skillSheets.lead')}
-              </p>
-              <Link
-                className={SECONDARY_LINK_STACKED_CLASSES}
-                href={`/engineers/${view.id}/skill-sheets`}
-                data-testid="engineer-detail-skill-sheets-link"
-              >
-                {t('engineers.detail.skillSheets.link')}
-              </Link>
-            </DetailSection>
+      <PageBody widthClass="full">
+        <EngineerEditSession engineerId={view.id} canEdit={canEdit}>
+          <EngineerDetailProvider
+            view={view}
+            contact={contact}
+            ownershipText={engineerOwnershipText(view, ownership)}
+            canUseResidence={isHost}
+            options={basicOptions}
+          >
+            {/* 🔴 「人材」は `S-005`（一覧）へのリンク（`lib/shell/page-trail.ts`）。タイトルは氏名（下の h1）なので帯に渡さない。 */}
+            <PageHeading trail={ENGINEER_DETAIL_TRAIL} linkTestId="engineer-detail-list-link" />
 
-            {canManageShares ? (
-              <Card data-testid="engineer-detail-rail">
-                <CardHeader>
-                  {/* 🔴 `h1` にしない —— この画面の `h1` は氏名（`engineer-detail-name`）である。
-                      `CardTitle` は `h2` である（`tests/static/page-heading-single.test.ts`）。 */}
-                  <CardTitle>{t('engineers.detail.rail.title')}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {/* 🔴 T-08-02: `S-015`（匿名共有の設定）への導線（docs/04 §S-006 関連画面「→ `S-015`」）。
-                      「この人の稼働が決まった」と分かるのは詳細を開いたときであり、そこから 1 手で
-                      共有を止められないと、ホストに無効な候補が出続ける（`F-016 AC-2` の実運用面）。
-                      🔴 到達できるロール（`PARTNER_ADMIN` / `PARTNER_SALES`）にだけ描く ——
-                      ホストと `VIEWER` には `S-015` が存在しない（`F-016` 関連ロール）。
-                      ⚠️ **この画面から共有を切り替えない。** 切り替えは `S-015` の
-                      開示プレビュー付きの確認ステップを必ず通す（`docs/04` §S-015「操作と結果」）。 */}
-                  <Link
-                    className={SECONDARY_LINK_STACKED_CLASSES}
-                    href="/engineer-shares"
-                    data-testid="engineer-detail-share-link"
-                  >
+            {/* ---------------- プロフィールヘッダー（閲覧専用。編集は各セクション） ---------------- */}
+            <EngineerProfileHeader moreItems={moreItems} />
+
+            {/* ---------------- 本体（lg 以上で左 2/3 = タブ / 右 1/3 = 常に表示。狭い幅は縦に積む） ----------------
+                ✅ 改訂 52: 右カラムの上端をタブの先頭のカードに、スキルシートの高さを基本情報に揃える（`column-sync.tsx`）。 */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-detail-grid>
+              <EngineerDetailColumnSync />
+              <div className="min-w-0 lg:col-span-2">
+                <EngineerDetailTabs items={tabs} initialTab="basic" label={t('engineers.detail.tabs.label')} />
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-4 lg:pt-(--detail-right-offset)">
+                {/* 🔴 スキルシートの追加はここ（S-008 と同じ経路・ウイルス検査つき）。版の切替・削除は `S-008`。 */}
+                <EngineerSkillSheetsCard
+                  engineerId={view.id}
+                  items={sheetItems}
+                  canManage={canManageSkillSheets(outcome.ctx.role)}
+                  canDownload={canDownload}
+                  careers={view.careers}
+                  skillNames={skillDictionary.map((skill) => skill.name)}
+                  currentMonth={today.slice(0, 7)}
+                />
+
+                {/* 🔴 コピペ用サマリはホストだけ（社外に貼る文面。氏名・連絡先・内部メモを載せない = `lib/engineers/copy-summary.ts`）。 */}
+                {copySummary === null ? null : (
+                  <SectionCard title={t('engineers.detail.copy.title')} section="copy-summary" flush>
+                    <CopySummaryPane
+                      kind="engineerDetail"
+                      rows={10}
+                      text={copySummary}
+                      messages={{
+                        label: t('engineers.detail.copy.title'),
+                        hint: t('engineers.list.panel.copy.hint'),
+                        copy: t('projects.list.panel.copy.action'),
+                        copied: t('projects.list.panel.copy.copied'),
+                        failed: t('projects.list.panel.copy.failed'),
+                      }}
+                    />
+                  </SectionCard>
+                )}
+
+                <EngineerMemosCard publicMemo={view.publicMemo ?? null} internalMemo={view.internalMemo ?? null} />
+
+                {/* 🔴 T-08-02: `S-015`（匿名共有の設定）への導線は取引先ロールだけ。三点リーダーにもあるが、
+                    「稼働が決まったので共有を止める」を 1 手で辿れるよう右カラムの下端にも残す。 */}
+                {canManageShares ? (
+                  <Link className={SECONDARY_LINK_CLASSES} href="/engineer-shares" data-testid="engineer-detail-share-link">
                     {t('engineerShares.open')}
                   </Link>
-                </CardContent>
-              </Card>
-            ) : null}
-
-            {/* 🔴 `BR-27` / `F-008 AC-4`: 閲覧が記録されることを利用者にも明示する。
-                🔴 **カードの中に入れない** —— 操作ではなく、この画面そのものの性質である。 */}
-            <p className="m-0 text-xs text-fg-muted" data-testid="engineer-detail-view-recorded">
-              {t('engineers.detail.viewRecorded')}
-            </p>
-          </div>
-        }
-      >
-        {/* 🔴 T-05-09 / T-12-21: 「人材」は `S-005`（一覧）へのリンクである（docs/04 §S-006 関連画面
-            「← `S-005`」の戻り経路。パンくずが文字だけだと一覧へ戻れない）。表は `lib/shell/page-trail.ts`。
-            🔴 **帯にタイトルを渡さない** —— この画面のタイトルは氏名であり、直下の
-               `engineer-detail-name` が `h1` として持つ（タイトルを二重に描かない）。
-            ✅ SP-22 段④: `編集` を帯の primary へ移した（ワイヤーフレームの見出し右の `[編集]`）。
-               testid（`engineer-detail-edit-link`）は移設前から凍結されている値である（`U-22`）。 */}
-        <PageHeading
-          trail={ENGINEER_DETAIL_TRAIL}
-          linkTestId="engineer-detail-list-link"
-          primaryAction={engineerDetailPrimaryAction(canEdit, view.id)}
-          canAct={isPageActionRole(outcome.ctx.role)}
-          testId="engineer-detail-edit-link"
-        />
-
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="text-title font-semibold text-fg" data-testid="engineer-detail-name">
-            {view.displayName}
-          </h1>
-          <Badge variant="outline" data-testid="engineer-detail-ownership">
-            {ownership}
-          </Badge>
-        </div>
-
-        {/* 🔴 折りたたみの外（`CLAUDE.md` §13.3）。移動中の判断に要る 3 値。
-            ✅ SP-22 段④: 白い面（`Card`）に入れた —— ページ地が `--color-bg-subtle` なので、
-               淡い面のままでは地に溶けて「ここが要点である」ことが読めない。 */}
-        <Card className="mb-4">
-          <CardContent className="pt-4">
-            <dl
-              className="grid grid-cols-1 gap-3 text-body sm:grid-cols-3"
-              data-testid="engineer-detail-headline"
-            >
-              {headline.map((row) => (
-                <div key={row.key}>
-                  <dt className="text-fg-muted">{row.label}</dt>
-                  <dd
-                    className="m-0 font-semibold text-fg"
-                    data-testid={`engineer-detail-headline-${row.key}`}
-                  >
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </CardContent>
-        </Card>
-
-        {/* 🔴 セクションは縦積みである（副カラムは操作だけに使う。ファイル冒頭の ⚠️）。 */}
-        <div className="flex flex-col gap-4">
-          <DetailSection id="basic" title={t('engineers.detail.section.basic')}>
-            <dl className="text-body">
-              {basicRows.map((row) => (
-                <div key={row.key} className="flex gap-3 border-b border-border py-2 last:border-b-0">
-                  <dt className="w-32 shrink-0 text-fg-muted">{row.label}</dt>
-                  <dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-fg" data-testid={`engineer-detail-basic-${row.key}`}>
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            {/* 🔴 `BR-52` / `F-008 AC-1`: 集めていない情報を明示する。 */}
-            <p className="mt-3 text-xs text-fg-muted" data-testid="engineer-detail-collection-scope">
-              {t('engineers.detail.collectionScope')}
-            </p>
-          </DetailSection>
-
-          <DetailSection id="skills" title={t('engineers.detail.section.skills')}>
-            {skillRows.length === 0 ? (
-              <p className="text-body text-fg-muted" data-testid="engineer-detail-skill-empty">
-                {t('engineers.skills.empty')}
-              </p>
-            ) : (
-              <Table data-testid="engineer-detail-skill-table">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('engineers.skills.column.skill')}</TableHead>
-                    <TableHead>{t('engineers.skills.column.years')}</TableHead>
-                    <TableHead>{t('engineers.skills.column.level')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {skillRows.map((row) => (
-                    <TableRow key={row.skillId}>
-                      <TableCell whitespace="normal">{row.name}</TableCell>
-                      <TableCell>{row.years}</TableCell>
-                      <TableCell>{row.level}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </DetailSection>
-
-          {/* --- 8. 経験内容と従事期間（T-09-12。docs/04 §S-006 セクション 8。配置は基本情報〔定義リスト +
-              スキル表 = docs/04 のセクション 2〕の直下、版一覧の上）---
-              🔴 列ヘッダに並び替えを付けない（S-023 の凍結側と並べたときに行の入れ替わりと内容の変化を
-              取り違えないため）。編集導線は S-007 への遷移 1 本（インライン編集を持たない）。
-              🔴 0 行は正常な状態（F-008 AC-5）。警告色・注意アイコンを使わない。
-              🔴 モバイルでも全行に到達できる（行数で打ち切らない。CLAUDE.md §13.3）。 */}
-          <DetailSection id="careers" title={t('engineers.detail.section.careers')}>
-            {careerRows.length === 0 ? (
-              <div data-testid="engineer-detail-career-empty">
-                <p className="text-body text-fg-muted">{t('engineers.careers.empty')}</p>
-                {canEdit ? (
-                  <p className="mt-2 text-body">
-                    <Link
-                      className={SECONDARY_LINK_STACKED_CLASSES}
-                      href={`/engineers/${view.id}/edit`}
-                      data-testid="engineer-detail-career-edit-link"
-                    >
-                      {t('engineers.careers.empty.editLink')}
-                    </Link>
-                  </p>
                 ) : null}
-              </div>
-            ) : (
-              <>
-                <p className="mb-2 text-xs text-fg-muted" data-testid="engineer-detail-career-order-note">
-                  {t('engineers.careers.detailOrderNote')}
-                </p>
-                <Table data-testid="engineer-detail-career-table">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t('engineers.careers.column.period')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.role')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.description')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.technologies')}</TableHead>
-                      <TableHead>{t('engineers.careers.column.source')}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {careerRows.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        align="top"
-                        data-testid={`engineer-detail-career-row-${row.id}`}
-                      >
-                        <TableCell>{row.period}</TableCell>
-                        <TableCell whitespace="normal">{row.role}</TableCell>
-                        {/* 業務内容は折り返して全文（詳細なので先頭 1 行に畳まない。改行も保つ）。 */}
-                        <TableCell whitespace="normal" className="whitespace-pre-wrap">
-                          {row.description}
-                        </TableCell>
-                        <TableCell whitespace="normal">{row.technologies}</TableCell>
-                        <TableCell>{row.source}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </>
-            )}
-          </DetailSection>
 
-          {/* --- 4. 提案履歴 / 5. 凍結情報との差分（T-12-16）---
-              ⚠️ **副カラムではなく主カラムに置く**（ファイル冒頭の ⚠️。凍結差分は
-              項目 4 列 + 経歴の左右並置であり、360〜480px の副カラムに入らない）。 */}
-          <EngineerProposalSections history={history} diff={diff} messages={engineerProposalSectionsMessages()} />
-        </div>
+                {/* 🔴 `BR-27` / `F-008 AC-4`: 閲覧が記録されることを利用者にも明示する。 */}
+                <p className="m-0 text-xs text-fg-muted" data-testid="engineer-detail-view-recorded">
+                  {t('engineers.detail.viewRecorded')}
+                </p>
+              </div>
+            </div>
+          </EngineerDetailProvider>
+        </EngineerEditSession>
       </PageBody>
     </main>
   );

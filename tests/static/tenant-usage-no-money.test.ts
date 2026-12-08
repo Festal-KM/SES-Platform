@@ -86,10 +86,12 @@ const I18N_FILE = path.join(repoRoot, 'packages', 'i18n', 'src', 'index.ts');
  *    - `priceMin` / `priceMax` / `priceBand` / `unitPriceMinYen` / `unitPriceMaxYen` … 匿名候補の
  *      単価レンジ（§3.1 経路 4 の 5 項目の 1 つ。`EngineerShare` の設定値を含む）
  *    - `unitPrices` … 提案依頼の本文検査（`message-check.ts`）が「単価を書かせない」ために持つ検出語の並び
+ *    - `desiredUnitPrice` … ✅ 2026-12-04: フリーランスの本人希望単価（人材の業務データ。ホストの詳細・編集だけに返す）
  *    ⚠️ docs/05 §17.2 #18 が挙げる `amount`（発注・請求の金額。`Order`）は Phase 3（SP-17〜）まで主平面に現れないため
  *      まだ載せない（使われていない例外を置かない規律。`Order` の応答を作るタスクがここに足す）。
  */
 const BUSINESS_DATA_MONEY_NAMES: ReadonlySet<string> = new Set([
+  'desiredUnitPrice',
   'internalUnitPrice',
   // 案件一覧の想定仕入単価。課金・AI原価ではなく、既存internalUnitPriceの表示値。
   'purchaseUnitPrice',

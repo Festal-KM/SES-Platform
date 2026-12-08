@@ -63,6 +63,11 @@
 import { createElement } from 'react';
 import {
   Archive,
+  CircleHelp,
+  Lock,
+  CircleCheck,
+  Sparkles,
+  Upload,
   JapaneseYen,
   MapPin,
   Undo2,
@@ -87,6 +92,7 @@ import {
   Eye,
   FilePenLine,
   FileText,
+  FileSpreadsheet,
   Gauge,
   Handshake,
   House,
@@ -198,6 +204,15 @@ export const ICONS = {
   // 🔴 **他の意味で使い回さない**（`check` を「完了」や「成功」の印に使わない —— それは `StatusBadge` の語が担う）。
   check: Check,
   copy: Copy,
+  // ✅ 2026-12-03（宮田提示の人材登録の参考 UI）: AI で自動入力の印 / 手順の済み / 書類 / ファイルの取り込み。
+  sparkles: Sparkles,
+  'circle-check': CircleCheck,
+  'file-text': FileText,
+  'file-spreadsheet': FileSpreadsheet,
+  upload: Upload,
+  // ✅ 2026-12-03: 補足説明をツールチップへ畳む印 / 社内だけの情報（内部メモ）の印。
+  'circle-help': CircleHelp,
+  lock: Lock,
   'more-horizontal': MoreHorizontal,
   // ✅ 2026-10-16（人間の明示指示「『案件を登録』ボタンは『新規案件登録』にして、＋アイコンも
   //    つけて」）: 作成の primary の語の前に置く印。

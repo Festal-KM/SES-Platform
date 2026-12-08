@@ -41,6 +41,8 @@ export type AvatarProps = {
    */
   readonly size?: AvatarSize;
   readonly className?: string;
+  /** ✅ 2026-12-03: 上部バー以外で使うときの testid（既定は従来どおり `app-header-avatar`）。 */
+  readonly testId?: string;
 };
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
@@ -63,7 +65,7 @@ export const AVATAR_MAX_INITIALS = 2;
 const AVATAR_CLASSES =
   'inline-flex shrink-0 items-center justify-center rounded-full bg-brand-bg font-bold text-brand';
 
-export function Avatar({ initials, title, size = 'sm', className }: AvatarProps) {
+export function Avatar({ initials, title, size = 'sm', className, testId = 'app-header-avatar' }: AvatarProps) {
   if (initials.length > AVATAR_MAX_INITIALS) {
     throw new Error(
       `Avatar: initials は ${String(AVATAR_MAX_INITIALS)} 文字までです（渡された値: ${initials}）。氏名からの切り出しは呼び出し側の責務です。`,
@@ -74,7 +76,7 @@ export function Avatar({ initials, title, size = 'sm', className }: AvatarProps)
       className={cn(AVATAR_CLASSES, AVATAR_SIZE_CLASSES[size], className)}
       title={title}
       aria-hidden="true"
-      data-testid="app-header-avatar"
+      data-testid={testId}
     >
       {initials}
     </span>

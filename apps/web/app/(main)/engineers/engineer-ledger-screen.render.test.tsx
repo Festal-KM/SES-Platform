@@ -68,7 +68,7 @@ const messages: EngineerLedgerScreenMessages = {
   searchComingSoon: '列の表示切替は後続のリリースで追加されます。',
   experienceComingSoon: '「経験年数」は登録されたスキルの経験年数で判定します。',
   searchLegend: '検索条件',
-  searchQ: 'フリーワード（氏名・希望条件）',
+  searchQ: 'フリーワード（氏名・補足情報）',
   searchSkills: 'スキル',
   searchSkillsHint: '辞書から選択します。',
   searchSkillMode: 'スキルの組み合わせ',

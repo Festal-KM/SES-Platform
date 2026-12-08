@@ -316,7 +316,9 @@ async function engineerViewRows(session: Session, engineerId: string): Promise<r
   return body.items.filter((item) => item.action === 'engineer.view' && item.targetId === engineerId);
 }
 
-test.describe('⑤ T-12-16: S-006 → セクション 4（提案履歴）→ 提案を選ぶ → セクション 5 に凍結側と現在値が並ぶ（engineer.view が SNAPSHOT_DIFF で残る）', () => {
+// ✅ 2026-12-04（宮田の指示「提案履歴セクションは一旦非表示にしておいて」）: S-006 の提案履歴・凍結情報との差分を
+//    出していない間は skip する（`app/(main)/engineers/[id]/page.tsx` の `SHOW_PROPOSAL_SECTIONS` を戻すときに外す）。
+test.describe.skip('⑤ T-12-16: S-006 → セクション 4（提案履歴）→ 提案を選ぶ → セクション 5 に凍結側と現在値が並ぶ（engineer.view が SNAPSHOT_DIFF で残る）', () => {
   test('🔴 台帳を提案後に変えると、凍結側は提案時点のまま・現在値だけ変わり、別々の表に並ぶ。「提案後に変更」は変えた項目だけ', async ({
     browser,
   }: {
@@ -348,7 +350,8 @@ test.describe('⑤ T-12-16: S-006 → セクション 4（提案履歴）→ 提
       const { id: engineerId } = parseJson(createdResponse) as { id: string };
 
       // セクション 4 が空の状態（「まだ提案されていません」。セクション 5 は無い。プレースホルダも無い）。
-      await session.page.goto(`/engineers/${engineerId}`, { waitUntil: 'domcontentloaded' });
+      // ✅ 2026-12-04（S-006 改訂 50）: 提案履歴はタブの中。ハッシュで提案履歴タブを開く。
+      await session.page.goto(`/engineers/${engineerId}#proposals`, { waitUntil: 'domcontentloaded' });
       await expect(session.page.getByTestId('engineer-detail-proposals-empty')).toBeVisible();
       await expect(session.page.getByTestId('engineer-detail-snapshot-diff')).toHaveCount(0);
       await expect(session.page.getByTestId('engineer-detail-proposals-coming-soon')).toHaveCount(0);
@@ -386,7 +389,8 @@ test.describe('⑤ T-12-16: S-006 → セクション 4（提案履歴）→ 提
       const before = (await engineerViewRows(session, engineerId)).length;
 
       // S-006 → セクション 4 の行 → 「差分を見る」→ セクション 5。
-      await session.page.goto(`/engineers/${engineerId}`, { waitUntil: 'domcontentloaded' });
+      // ✅ 2026-12-04（S-006 改訂 50）: 提案履歴はタブの中。ハッシュで提案履歴タブを開く。
+      await session.page.goto(`/engineers/${engineerId}#proposals`, { waitUntil: 'domcontentloaded' });
       const row = session.page.getByTestId(`engineer-proposal-row-${proposalId}`);
       await expect(row).toBeVisible();
       await expect(row).toContainText('T1216 架空エンド株式会社');

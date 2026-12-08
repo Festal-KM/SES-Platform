@@ -124,6 +124,8 @@ const ALLOWED_CALLERS: Readonly<Record<string, readonly string[]>> = {
     'apps/worker/src/jobs/match-candidates.ts',
     'apps/worker/src/jobs/intake-parse.ts',
     'apps/worker/src/jobs/engineer-career-summary.ts',
+    // ✅ 2026-12-03: 登録前の経歴から経歴サマリを作るジョブ（intake.parse と同じ形）。
+    'apps/worker/src/jobs/intake-career-summary.ts',
     'apps/worker/src/jobs/usage-seat-snapshot.ts',
     // 🔴 T-04-03: 運用メールのジョブ（docs/05 §9.4）。どちらも payload の `tenantId` から
     //    ジョブ文脈を組み立てる。**`apps/web` 側には 1 つも無い**（下の it が固定する）。

@@ -991,7 +991,7 @@ describe('🔴 一覧の応答（docs/05 §6.4 #15 / §4.8）', () => {
     ]);
     // ✅ 2026-12-02: 人材サマリだけの値（メモ・経験年数つきスキル）は #15 に載せない。
     const raw = JSON.stringify(body);
-    for (const key of ['publicMemo', 'internalMemo', 'careerSummary', 'careerSummaryDraft', 'careerSummaryAi', 'initials', 'gender', 'birthDate', 'skillYears', 'panels', 'copySummary']) {
+    for (const key of ['publicMemo', 'internalMemo', 'desiredUnitPrice', 'affiliationKind', 'commercialTier', 'careerSummary', 'careerSummaryDraft', 'careerSummaryAi', 'initials', 'gender', 'birthDate', 'skillYears', 'panels', 'copySummary']) {
       expect(raw).not.toContain(key);
     }
   });
@@ -1555,6 +1555,99 @@ describe('人材の在住地', () => {
     expect(result.items.map((item) => item.id)).not.toContain(other);
     expect((await patchEngineer(host, tokyo, { residencePrefecture: '27' })).status).toBe(200);
     expect((await engineerRow(tokyo)).residencePrefecture).toBe('27');
+  });
+});
+
+
+describe('✅ 2026-12-04 本人希望単価・所属（自社 / BP）・商流（暫定: Issue #254）', () => {
+  const DESIRED = 733_000;
+  const BP_NAME = `${MARKER}株式会社BPテスト`;
+
+  it('自社フリーランス × BP の値を保存し、ホストの詳細（#17）にだけ返す。#15 には載せない', async () => {
+    const host = await ctxOf(HOST_1, 'SALES');
+    const id = await createdIdOf(await postEngineer(host, {
+      displayName: `${MARKER}BPフリー`, unitPriceMin: 650_000, unitPriceMax: 650_000,
+      employmentType: 'FREELANCE', desiredUnitPrice: DESIRED, affiliationKind: 'BP', affiliationLabel: BP_NAME, commercialTier: 2,
+    }));
+    const row = await engineerRow(id);
+    expect(row.desiredUnitPrice).toBe(DESIRED);
+    expect(row.affiliationKind).toBe('BP');
+    expect(row.affiliationLabel).toBe(BP_NAME);
+    expect(row.commercialTier).toBe(2);
+
+    const detail = (await (await getEngineer(host, id)).json()) as Record<string, unknown>;
+    expect(detail.desiredUnitPrice).toBe(DESIRED);
+    expect(detail.affiliationKind).toBe('BP');
+    expect(detail.affiliationLabel).toBe(BP_NAME);
+    expect(detail.commercialTier).toBe(2);
+
+    const raw = JSON.stringify(await listBodyOf(await getEngineers(host)));
+    expect(raw).toContain(id);
+    expect(raw).not.toContain(String(DESIRED));
+    expect(raw).not.toContain(BP_NAME);
+    for (const key of ['desiredUnitPrice', 'affiliationKind', 'affiliationLabel', 'commercialTier']) expect(raw).not.toContain(key);
+  });
+
+  it('🔴 プロパーに切り替えたら本人希望単価を消す / 自社に切り替えたら所属企業名・商流を消す', async () => {
+    const host = await ctxOf(HOST_1, 'SALES');
+    const id = await createdIdOf(await postEngineer(host, {
+      displayName: `${MARKER}切替`, employmentType: 'FREELANCE', desiredUnitPrice: DESIRED, affiliationKind: 'BP', affiliationLabel: BP_NAME, commercialTier: 3,
+    }));
+    expect((await patchEngineer(host, id, { employmentType: 'PROPER' })).status).toBe(200);
+    expect((await engineerRow(id)).desiredUnitPrice).toBeNull();
+    expect((await patchEngineer(host, id, { affiliationKind: 'OWN' })).status).toBe(200);
+    const row = await engineerRow(id);
+    expect(row.affiliationKind).toBe('OWN');
+    expect(row.affiliationLabel).toBeNull();
+    expect(row.commercialTier).toBeNull();
+  });
+
+  it('🔴 条件を満たさない値は登録時にも保存しない（プロパーの希望単価 / 自社の商流）', async () => {
+    const host = await ctxOf(HOST_1, 'SALES');
+    const id = await createdIdOf(await postEngineer(host, {
+      displayName: `${MARKER}条件外`, employmentType: 'PROPER', desiredUnitPrice: DESIRED, affiliationLabel: BP_NAME, commercialTier: 2,
+    }));
+    const row = await engineerRow(id);
+    expect(row.desiredUnitPrice).toBeNull();
+    expect(row.affiliationKind).toBe('OWN');
+    expect(row.affiliationLabel).toBeNull();
+    expect(row.commercialTier).toBeNull();
+  });
+
+  it('🔴 取引先の利用者は登録時に本人希望単価・所属・所属企業名・商流を送れない（400）', async () => {
+    const partner = await ctxOf(PARTNER_USER_1, 'PARTNER_SALES');
+    for (const extra of [{ desiredUnitPrice: DESIRED }, { affiliationKind: 'BP' }, { affiliationLabel: BP_NAME }, { commercialTier: 2 }]) {
+      expect((await postEngineer(partner, { displayName: `${MARKER}取引先の登録`, ...extra })).status).toBe(400);
+    }
+  });
+
+  it('🔴 取引先の利用者は在住・最寄り駅・所属区分・所属・商流・本人希望単価を更新できない（400 で、行は変わらない）', async () => {
+    const partner = await ctxOf(PARTNER_USER_1, 'PARTNER_SALES');
+    const id = await createdIdOf(await postEngineer(partner, { displayName: `${MARKER}取引先の人材`, residencePrefecture: '13' }));
+    for (const body of [
+      { residencePrefecture: '27' },
+      { nearestStation: '渋谷駅' },
+      { nearestStation: null },
+      { employmentType: 'FREELANCE' },
+      { desiredUnitPrice: DESIRED },
+      { affiliationKind: 'BP' },
+      { affiliationLabel: BP_NAME },
+      { commercialTier: 2 },
+    ]) {
+      expect((await patchEngineer(partner, id, body)).status).toBe(400);
+    }
+    const row = await engineerRow(id);
+    expect(row.residencePrefecture).toBe('13');
+    expect(row.nearestStation).toBeNull();
+    expect(row.employmentType).toBeNull();
+    expect(row.desiredUnitPrice).toBeNull();
+    expect(row.commercialTier).toBeNull();
+    // 自社の人材の詳細でも、取引先には所属・商流・本人希望単価を返さない。
+    const detail = (await (await getEngineer(partner, id)).json()) as Record<string, unknown>;
+    expect(detail.desiredUnitPrice).toBeNull();
+    expect(detail.affiliationKind).toBeNull();
+    expect(detail.affiliationLabel).toBeNull();
+    expect(detail.commercialTier).toBeNull();
   });
 });
 

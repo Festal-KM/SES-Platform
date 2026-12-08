@@ -364,6 +364,9 @@ export {
   TRANSITION_CLASSES,
 } from './lib/state-classes.js';
 export {
+  // ✅ 2026-12-04: カード見出し右端の文字の導線（人材詳細の右カラムほか）。
+  CARD_ACTION_LINK_CLASSES,
+  INLINE_TEXT_LINK_CLASSES,
   PRIMARY_LINK_CLASSES,
   // ✅ 2026-10-14: 副カラムの下端の操作行（36px の輪郭ボタンとして描くリンク）。
   SECONDARY_BUTTON_LINK_CLASSES,

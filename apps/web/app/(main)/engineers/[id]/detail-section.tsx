@@ -21,13 +21,13 @@ export function DetailSection({
     //    `tests/static/ui-shadow-and-size.test.ts`「画面が面のクラス定数を再実装していない」）。
     //    ⚠️ `Card` は `div` である（旧実装の `<section>` から要素名が変わる）。`id` は
     //       `?diff=` のアンカー（`#engineer-detail-snapshot-diff`）であり、`div` でも機能する。
+    // ✅ 2026-12-04（`S-006` 改訂 50）: 折りたたみ（`<details open>`）をやめ、人材詳細の他のカードと同じ見出しの形にした。
+    //    提案履歴はタブの中に置いたので、折りたたみ自体が要らなくなった（既定で隠す項目が無いのは従来と同じ）。
     <Card id={`engineer-detail-${id}`} data-testid={`engineer-detail-${id}`}>
-      <details open>
-        <summary className="cursor-pointer px-4 py-3 text-lg font-semibold text-fg">
-          {title}
-        </summary>
-        <div className="border-t border-border px-4 py-4">{children}</div>
-      </details>
+      <div className="border-b border-border px-4 py-3">
+        <h2 className="m-0 text-lg font-semibold text-fg">{title}</h2>
+      </div>
+      <div className="px-4 py-4">{children}</div>
     </Card>
   );
 }

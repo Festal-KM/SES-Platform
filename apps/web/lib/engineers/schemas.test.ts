@@ -123,6 +123,10 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'contactPhone',
         'displayName',
         'employmentType', // ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）
+        'desiredUnitPrice', // ✅ 2026-12-04: 本人希望単価（フリーランスだけ。社内だけの値）
+        'affiliationKind', // ✅ 2026-12-04: 所属（自社 / BP。暫定: Issue #254）
+        'affiliationLabel', // ✅ 2026-12-04: 所属企業名（BP だけ。暫定: Issue #254）
+        'commercialTier', // ✅ 2026-12-04: 商流（何社先。BP だけ。暫定: Issue #254）
         'gender', // ✅ 2026-12-02: 性別（コピペ用サマリの【氏名】だけ）
         'initials', // ✅ 2026-12-02: イニシャル（同上）
         'internalMemo', // ✅ 2026-12-02: 内部メモ
@@ -133,6 +137,9 @@ describe('🔴 F-008 AC-1 / BR-52: 営業判断に不要な項目を入力欄と
         'officeDaysPerWeek', // ✅ 2026-12-02: 週○回まで出社可能の回数
         'remoteMode',
         'residencePrefecture',
+        'nearestStation', // ✅ 2026-12-03: 最寄り駅（宮田の指示。通勤の判断に使う）
+        'freeSkills', // ✅ 2026-12-03: 辞書に無いスキル（名前と経験年数。宮田の指示）
+        'careerSummaryAiRunId', // ✅ 2026-12-03: 項目ではなく「AIで生成」の実行記録の ID（出所の引き継ぎ用。人材の値として保存しない）
         'skills',
         'unitPriceMax',
         'unitPriceMin',
@@ -534,5 +541,42 @@ describe('careerSummaryDraftBodySchema', async () => {
     expect(careerSummaryDraftBodySchema.safeParse({ operation: 'REQUEST', generatedAt: '2026-12-02T01:00:00.000Z' }).success).toBe(false);
     expect(careerSummaryDraftBodySchema.safeParse({ operation: 'ADOPT', generatedAt: '2026-12-02T01:00:00.000Z', careerSummary: '差し替え' }).success).toBe(false);
     expect(careerSummaryDraftBodySchema.safeParse({ operation: 'REQUEST', tenantId: 'x' }).success).toBe(false);
+  });
+});
+
+describe('✅ 2026-12-03: 辞書に無いスキル（freeSkills）', () => {
+  const base = { displayName: '検証 太郎' };
+  it('名前と経験年数を受け取り、年数は 1 年単位に切り捨てる', () => {
+    const parsed = createEngineerBodySchema.parse({ ...base, freeSkills: [{ label: ' 社内FW ', yearsOfExperience: 2.7 }] });
+    expect(parsed.freeSkills).toEqual([{ label: '社内FW', yearsOfExperience: 2 }]);
+  });
+  it('同じ名前（全角半角・大文字小文字の違いだけ）を 2 度持たない', () => {
+    expect(createEngineerBodySchema.safeParse({ ...base, freeSkills: [{ label: 'ＡＢＣ', yearsOfExperience: 1 }, { label: 'abc', yearsOfExperience: 2 }] }).success).toBe(false);
+  });
+  it('51 件以上は拒む', () => {
+    const many = Array.from({ length: 51 }, (_, i) => ({ label: `skill-${String(i)}`, yearsOfExperience: 1 }));
+    expect(createEngineerBodySchema.safeParse({ ...base, freeSkills: many }).success).toBe(false);
+  });
+});
+
+describe('✅ 2026-12-04 本人希望単価・所属・所属企業名・商流の境界', () => {
+  it('値の範囲（単価は 0 以上の整数 / 商流は 1〜5 / 所属は OWN・BP）', () => {
+    expect(updateEngineerBodySchema.parse({ desiredUnitPrice: 700_000, affiliationKind: 'BP', affiliationLabel: '  サンプル株式会社 ', commercialTier: 5 })).toEqual({
+      desiredUnitPrice: 700_000,
+      affiliationKind: 'BP',
+      affiliationLabel: 'サンプル株式会社',
+      commercialTier: 5,
+    });
+    expect(updateEngineerBodySchema.safeParse({ desiredUnitPrice: -1 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ desiredUnitPrice: 1.5 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ commercialTier: 0 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ commercialTier: 6 }).success).toBe(false);
+    expect(updateEngineerBodySchema.safeParse({ affiliationKind: 'PARTNER' }).success).toBe(false);
+    expect(createEngineerBodySchema.safeParse({ displayName: 'a', affiliationLabel: 'あ'.repeat(101) }).success).toBe(false);
+  });
+  it('登録時は未指定なら送らない扱い（既定値を入れない。保存値はサービスが決める）', () => {
+    const parsed = createEngineerBodySchema.parse({ displayName: 'a' });
+    expect(parsed.desiredUnitPrice).toBeUndefined();
+    expect(parsed.affiliationKind).toBeUndefined();
   });
 });

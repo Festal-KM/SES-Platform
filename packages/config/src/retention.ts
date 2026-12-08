@@ -91,6 +91,9 @@ export const PURGE_SPEC = {
         'gender',
         // ✅ 2026-12-02: 経歴サマリの AI 下書き（経歴サマリと同じ自由記述）。
         'career_summary_draft',
+        // ✅ 2026-12-03: 最寄り駅（住所に近い位置の情報）と、辞書に無いスキル（自由記述）。
+        'nearest_station',
+        { name: 'free_skills', erase: 'EMPTY_JSON_ARRAY' },
         // 現所属会社名（PII 扱い。`CLAUDE.md` §3.2 / §3.3 PII 層）。
         'affiliation_label',
         // ⚠️ 氏名。`CLAUDE.md` §3.5 / `BR-29` の列挙（連絡先・スキルシート原本）に無いが、個人情報そのもの。
