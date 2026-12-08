@@ -12,7 +12,7 @@ test('自社人材を一部公開すると対象の会社の匿名一覧と検�
     const displayName = `公開しない氏名 ${randomUUID()}`;
     const created = await apiRequest(host.page, '/api/engineers', {
       method: 'POST',
-      body: { displayName, skills: [{ skillId: GLOBAL_SKILL_IDS.Java, yearsOfExperience: 8 }] },
+      body: { displayName, skills: [{ skillId: GLOBAL_SKILL_IDS.Java, yearsOfExperience: 8, level: null }] },
     });
     expect(created.status, created.text).toBe(201);
     const { id } = JSON.parse(created.text) as { id: string };
@@ -27,8 +27,9 @@ test('自社人材を一部公開すると対象の会社の匿名一覧と検�
     await expect(section.getByText('1社に公開中')).toBeVisible();
 
     await recipient.page.goto('/published-engineers');
-    await recipient.page.getByRole('searchbox', { name: 'スキルで検索' }).fill('Java');
-    await recipient.page.getByRole('button', { name: '検索', exact: true }).click();
+    const search = recipient.page.locator('form[action="/published-engineers"]');
+    await search.getByRole('searchbox', { name: 'スキルで検索' }).fill('Java');
+    await search.getByRole('button', { name: '検索', exact: true }).click();
     const find = recipient.page.getByRole('cell', { name: 'Java', exact: true });
     await expect(find).toBeVisible();
     await expect(recipient.page.getByText(displayName, { exact: true })).toHaveCount(0);
