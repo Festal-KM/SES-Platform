@@ -5510,6 +5510,7 @@ const ja = {
   'partners.directory.notCertified': '取得なし',
   'partners.directory.editBasics': '基本情報を編集',
   'partners.directory.memberPhone': '電話番号',
+  'partners.directory.openCompanyChat': '会社グループチャットを開く',
   'partners.directory.memberChat': 'チャット',
   'partners.directory.autoSaving': '保存中',
   'partners.directory.statusManagement': 'ステータス管理',

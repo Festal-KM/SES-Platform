@@ -373,6 +373,7 @@ describe('パートナー会社詳細', () => {
       headOfficeAddress: null, businessDescription: null, paymentTerms: null,
     })).resolves.toBe(false);
     const entry = await readPartnerDirectoryEntry(ctxAHost, PARTNER_A1);
+    expect(entry?.companyThreadId).toBe(THREAD_A_P1);
     expect(entry?.company).toMatchObject({
       ndaSigned: true,
       ndaSignedOn: values.ndaSignedOn,

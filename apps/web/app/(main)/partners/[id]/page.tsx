@@ -1,13 +1,15 @@
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
-import { Avatar, DataTable, EmptyState, Icon, PageBody } from '@ses/ui';
+import { Avatar, DataTable, EmptyState, Icon, ICON_CONTROL_CLASSES, PageBody } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
 import { HOME_PATH } from '../../../../lib/home/hrefs';
 import { canManagePartnerDirectory, readPartnerDirectoryEntry } from '../../../../lib/partner-companies/directory';
 import { partnerCompanyParamsSchema } from '../../../../lib/partner-companies/schemas';
 import { PARTNER_DETAIL_TRAIL } from '../../../../lib/shell/page-trail';
 import { executionDenialMessageKey } from '../../../../lib/api/guards';
+import { chatHref } from '../../../../lib/chat/screen-query';
 import { canPostChatMessage } from '../../../../lib/chat/policy';
 import { displayInitials } from '../../../../lib/format/initials';
 import { ChatOpenDmButton } from '../../chat/chat-open-dm-button';
@@ -33,7 +35,7 @@ export default async function PartnerDetailPage({ params }: {
   const entry = await readPartnerDirectoryEntry(outcome.ctx, parsed.data.id);
   if (entry === null) notFound();
 
-  const { company, members } = entry;
+  const { company, members, companyThreadId } = entry;
   const none = t('partnerCompanies.value.none');
   const canManageBasics = canManagePartnerDirectory(outcome.ctx, 'basic');
   const canManageStatuses = canManagePartnerDirectory(outcome.ctx, 'status');
@@ -43,7 +45,15 @@ export default async function PartnerDetailPage({ params }: {
   return (
     <main className="py-6">
       <PageBody widthClass="full">
-        <PageHeading trail={PARTNER_DETAIL_TRAIL} title={company.name} />
+        <PageHeading trail={PARTNER_DETAIL_TRAIL} title={company.name}
+          titleAccessory={companyThreadId && (
+            <Link href={chatHref({ thread: companyThreadId })}
+              className={`${ICON_CONTROL_CLASSES} min-h-11 min-w-11`}
+              aria-label={t('partners.directory.openCompanyChat')} title={t('partners.directory.openCompanyChat')}
+              data-testid="partner-directory-company-chat">
+              <Icon name="message-square" />
+            </Link>
+          )} />
         <div className="flex flex-col gap-4">
           <PartnerCompanyBasics company={company} canManage={canManageBasics} />
           <PartnerCompanyStatuses company={company} canManage={canManageStatuses} />

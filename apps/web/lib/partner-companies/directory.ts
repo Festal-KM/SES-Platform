@@ -48,8 +48,20 @@ export async function readPartnerDirectoryEntry(ctx: AuthenticatedTenantCtx, id:
   if (ctx.partnerCompanyId !== null) return null;
 
   return withTenant(ctx, async (db) => {
-    const company = await db.partnerCompany.findFirst({ where: { id }, select: detailFields });
-    if (company === null) return null;
+    const entry = await db.partnerCompany.findFirst({
+      where: { id },
+      select: {
+        ...detailFields,
+        chatThreads: {
+          where: { kind: 'COMPANY' },
+          orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (entry === null) return null;
+    const { chatThreads: [companyThread], ...company } = entry;
 
     const memberships = await db.membership.findMany({
       where: { partnerCompanyId: company.id, revokedAt: null },
@@ -61,7 +73,7 @@ export async function readPartnerDirectoryEntry(ctx: AuthenticatedTenantCtx, id:
       orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
     });
 
-    return { company, members: users };
+    return { company, members: users, companyThreadId: companyThread?.id ?? null };
   });
 }
 
