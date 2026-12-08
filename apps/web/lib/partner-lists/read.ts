@@ -28,6 +28,7 @@ export async function readPartnerProjects(ctx: AuthenticatedTenantCtx, query: Pr
   const where = projectSearchWhere({
     ...withStartWindow(query, new Date()),
     sourceKind: 'PARTNER',
+    status: 'OPEN',
     searchInternalRemarks: true,
   });
   return withTenant(ctx, async (db) => {
@@ -36,7 +37,7 @@ export async function readPartnerProjects(ctx: AuthenticatedTenantCtx, query: Pr
     const rows = await db.project.findMany({
       where,
       select: {
-        id: true, name: true, status: true, startDate: true, prefecture: true, remoteMode: true,
+        id: true, name: true, upperCompanyName: true, startDate: true, prefecture: true, remoteMode: true,
         requirements: { where: { kind: 'MUST', skillId: { not: null } }, orderBy: { id: 'asc' },
           select: { skill: { select: { name: true } } } },
       },

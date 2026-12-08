@@ -113,6 +113,7 @@ export function SearchFilterForm({
   columns,
   options,
   priceInverted,
+  showStatus = true,
   messages,
   testIdPrefix,
 }: {
@@ -129,6 +130,7 @@ export function SearchFilterForm({
   readonly columns: FilterColumnCount;
   readonly options: SearchFilterFormOptions;
   readonly priceInverted: boolean;
+  readonly showStatus?: boolean;
   readonly messages: SearchFilterFormMessages;
   readonly testIdPrefix: string;
 }) {
@@ -141,18 +143,20 @@ export function SearchFilterForm({
       {/* 🔴 `as="div"` —— 引き金は `role="combobox"` の `<div>` であり、`<label>` では結べない
           （`Field` の既定は `<label>`。スキル欄と同じ扱いである）。読み上げ名は
           `aria-label` として `FilterSelect` に渡す。 */}
-      <Field as="div" labelClassName="text-xs text-fg-muted" label={messages.status}>
-        <FilterSelect
-          options={options.statusOptions}
-          value={draft.status}
-          label={messages.status}
-          messages={messages.selectMessages}
-          testId={`${testIdPrefix}status`}
-          onChange={(status) => {
-            onChange({ status });
-          }}
-        />
-      </Field>
+      {showStatus && (
+        <Field as="div" labelClassName="text-xs text-fg-muted" label={messages.status}>
+          <FilterSelect
+            options={options.statusOptions}
+            value={draft.status}
+            label={messages.status}
+            messages={messages.selectMessages}
+            testId={`${testIdPrefix}status`}
+            onChange={(status) => {
+              onChange({ status });
+            }}
+          />
+        </Field>
+      )}
 
       {/* ✅ 2026-11-01（人間の明示指示「複数検索（OR検索）できるようにしてください」）:
           単一選択 → フェーズと同じチェック付きの複数選択（OR）。

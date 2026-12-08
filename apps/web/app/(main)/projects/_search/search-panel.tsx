@@ -284,21 +284,25 @@ export function SearchPanel({
     if (!mine) setDraft(applied);
   }
 
+  const showStatus = path === '/projects';
   const storageKey = savedSearchStorageKey(storageTenantId, storageUserId) + (path === '/projects' ? '' : '.partner');
 
   // 🔴 `localStorage` はサーバに無い。水和の後に読む（タブの件数は 1 フレーム遅れて出る）。
   useEffect(() => {
     const store = readSavedSearches(storageKey);
-    setItems(store.items);
+    const savedItems = showStatus ? store.items : store.items.map((item) => ({
+      ...item, filters: { ...item.filters, status: '' as const },
+    }));
+    setItems(savedItems);
     setBroken(store.broken);
     const recorded = readSavedSearchSelection(storageKey);
     const initialId = recorded === undefined
-      ? store.items.find((item) => isSameProjectSearchDraft(item.filters, initialAppliedRef.current))?.id ?? null
+      ? savedItems.find((item) => isSameProjectSearchDraft(item.filters, initialAppliedRef.current))?.id ?? null
       : recorded;
-    const restoredId = store.items.some((item) => item.id === initialId) ? initialId : null;
+    const restoredId = savedItems.some((item) => item.id === initialId) ? initialId : null;
     setSelectedSavedId(restoredId);
     writeSavedSearchSelection(storageKey, restoredId);
-  }, [storageKey]);
+  }, [showStatus, storageKey]);
 
   // 🔴 **状態を書き換えた直後に送信する**ための 1 本道（`クリア` / `適用` / バッジの `×` が使う）。
   //    `setDraft` と同じ更新でこの旗を立てると、**入力欄と hidden input が新しい値になった後**に
@@ -414,6 +418,7 @@ export function SearchPanel({
         columns={columns}
         options={options}
         priceInverted={priceInverted}
+        showStatus={showStatus}
         messages={messages.form}
         testIdPrefix="project-list-filter-"
       />
@@ -633,7 +638,7 @@ export function SearchPanel({
         {(draft.developmentPhases ?? []).map(phase => <input key={phase} type="hidden" name="developmentPhases" value={phase} />)}
         {(['developmentMethod', 'utilizationBand', 'utilizationMin', 'utilizationMax'] as const).map(key => draft[key] ? <input key={key} type="hidden" name={key} value={draft[key]} /> : null)}
         {formFieldsSubmit && projectDraftKeywordGroups(draft).length ? <input type="hidden" name="keywordGroups" value={JSON.stringify(projectDraftKeywordGroups(draft))} /> : !formFieldsSubmit && draft.keywordGroups ? <input type="hidden" name="keywordGroups" value={draft.keywordGroups} /> : null}
-        {draft.status === '' ? null : (
+        {!showStatus || draft.status === '' ? null : (
           <input type="hidden" name={PROJECT_SEARCH_FIELD_NAMES.status} value={draft.status} />
         )}
         {draft.categories.map(category => <input key={`category:${category}`} type="hidden" name={PROJECT_SEARCH_FIELD_NAMES.categories} value={category} />)}

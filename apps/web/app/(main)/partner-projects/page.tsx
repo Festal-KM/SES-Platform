@@ -33,7 +33,7 @@ export default async function PartnerProjectsPage({ searchParams }: {
   if (outcome.ctx.partnerCompanyId !== null) redirect(HOME_PATH);
 
   const raw = await searchParams;
-  const parsed = projectListQuerySchema.safeParse(raw);
+  const parsed = projectListQuerySchema.safeParse({ ...raw, status: undefined });
   if (!parsed.success) redirect('/partner-projects');
   const projectQuery = { ...parsed.data, sourceKind: undefined, cursor: undefined, parallelOk: undefined };
   const query = { ...partnerListQuery(raw), limit: projectQuery.limit };
@@ -55,10 +55,7 @@ export default async function PartnerProjectsPage({ searchParams }: {
   ];
   const none = t('partnerCompanies.value.none');
 
-  const status = (row: (typeof data.rows)[number]) => row.status === 'CLOSED' ? 'CLOSED' : 'OPEN';
-  const badge = (row: (typeof data.rows)[number]) => (
-    <div><StatusBadge entity="project" state={status(row)} label={t(PROJECT_STATUS_MESSAGE_KEYS[status(row)])} /></div>
-  );
+  const badge = () => <div><StatusBadge entity="project" state="OPEN" label={t(PROJECT_STATUS_MESSAGE_KEYS.OPEN)} /></div>;
 
   return <PartnerList widthClass="full" {...data} query={query} route="partner-projects"
     searchScope={{ tenantId: outcome.ctx.tenantId, userId: outcome.ctx.userId }}
@@ -79,8 +76,8 @@ export default async function PartnerProjectsPage({ searchParams }: {
     columns={[
       { id: 'name', header: t('projects.list.column.name'), priority: 'always', minWidth: '14rem',
         nameCell: { name: (row) => row.name, href: (row) => `/projects/${row.id}`, stretch: true } },
-      { id: 'status', header: t('projects.list.column.status'), priority: 'always', minWidth: '7rem',
-        cell: badge },
+      { id: 'company', header: t('partners.projects.company'), priority: 'always', minWidth: '10rem',
+        whitespace: 'normal', cell: (row) => row.upperCompanyName?.trim() || none },
       { id: 'requirements', header: t('projects.list.column.mustRequirements'), priority: 'always', minWidth: '12rem',
         whitespace: 'normal', cell: (row) => row.requirements.flatMap(({ skill }) => skill ? [skill.name] : []).join(' / ') || none },
       { id: 'startDate', header: t('projects.list.column.startDate'), priority: 'always', minWidth: '8rem',
