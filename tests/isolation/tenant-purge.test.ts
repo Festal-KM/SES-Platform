@@ -799,13 +799,14 @@ describe('AC-7 ⑧ 運営者の DB ロールは返却データに到達できな
     expect(rows[0]).toEqual({ read_key: false, write: false, read_status: true });
   });
 
-  it('pg_policy: {table}_purge_scope_select / _update が PURGE_SPEC.delete の各表にあり、_delete は行ごと消す表（engineer_careers / chat_saved_messages / chat_thread_announcements）だけ', async () => {
+  it('pg_policy: {table}_purge_scope_select / _update が PURGE_SPEC.delete の各表にあり、_delete は行ごと消す表だけ', async () => {
     const rows = await admin.$queryRaw<{ tablename: string; policyname: string }[]>`
       SELECT tablename, policyname FROM pg_policies WHERE schemaname = 'public' AND policyname LIKE '%_purge_scope_%'`;
     const tables = PURGE_SPEC.delete.map((spec) => spec.table).sort();
     expect(rows.filter((r) => r.policyname.endsWith('_purge_scope_select')).map((r) => r.tablename).sort()).toEqual(tables);
     expect(rows.filter((r) => r.policyname.endsWith('_purge_scope_update')).map((r) => r.tablename).sort()).toEqual(tables);
     expect(rows.filter((r) => r.policyname.endsWith('_purge_scope_delete')).map((r) => r.tablename).sort()).toEqual([
+      'calendar_events',
       'chat_saved_messages',
       'chat_thread_announcements',
       'engineer_careers',
