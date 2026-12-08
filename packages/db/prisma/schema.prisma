@@ -226,6 +226,7 @@ model CalendarEvent {
   end       String
   meeting   String
   shared    Boolean  @default(false)
+  invitedUserIds String[] @default([]) @map("invited_user_ids") @db.Uuid
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   owner  User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)

@@ -27,10 +27,12 @@ it('共有済みの予定だけを同じ所属から読め、本人だけが変�
   const sharedId = randomUUID();
   const privateId = randomUUID();
   const partnerId = randomUUID();
+  const invitedId = randomUUID();
   const write = { tenantId: tenant.tenantId, day: '2026-12-07', start: '09:00', end: '10:00', meeting: '' };
   await runUnextended(client, host, (tx) => tx.calendarEvent.createMany({ data: [
     { ...write, id: sharedId, ownerId: host.actorUserId, title: '共有予定', shared: true },
     { ...write, id: privateId, ownerId: host.actorUserId, title: '非公開予定' },
+    { ...write, id: invitedId, ownerId: host.actorUserId, title: '招待予定', invitedUserIds: [colleague.actorUserId, partner.userId] },
   ] }));
   const partnerScope = { tenantId: tenant.tenantId, actorUserId: partner.userId, partnerCompanyId: partner.partnerCompanyId };
   await runUnextended(client, partnerScope, (tx) => tx.calendarEvent.create({
@@ -42,8 +44,8 @@ it('共有済みの予定だけを同じ所属から読め、本人だけが変�
       select: { id: true }, orderBy: { id: 'asc' },
     })).map(({ id }) => id));
 
-  expect(await readIds(host)).toEqual([privateId, sharedId].sort());
-  expect(await readIds(colleague)).toEqual([sharedId]);
+  expect(await readIds(host)).toEqual([privateId, sharedId, invitedId].sort());
+  expect(await readIds(colleague)).toEqual([sharedId, invitedId].sort());
   expect(await readIds(partnerScope)).toEqual([partnerId]);
   expect(await readIds({ tenantId: tenant.tenantId, actorUserId: anotherPartner.userId,
     partnerCompanyId: anotherPartner.partnerCompanyId })).toEqual([]);
@@ -56,5 +58,5 @@ it('共有済みの予定だけを同じ所属から読め、本人だけが変�
     tx.calendarEvent.deleteMany({ where: { id: sharedId } }));
   expect(changed.count).toBe(0);
   expect(removed.count).toBe(0);
-  expect(await readIds(colleague)).toEqual([sharedId]);
+  expect(await readIds(colleague)).toEqual([sharedId, invitedId].sort());
 });

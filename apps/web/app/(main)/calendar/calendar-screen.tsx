@@ -55,6 +55,8 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   const [miniOpen, setMiniOpen] = useState(false);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
+  const [meetingOpen, setMeetingOpen] = useState(false);
+  const [meetingUrl, setMeetingUrl] = useState('');
   const [allDay, setAllDay] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,6 +142,8 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     setError(null);
     setSelected(null);
     setDraft(next);
+    setMeetingUrl(next.meeting);
+    setMeetingOpen(false);
     setAllDay(next.start === '');
     // 既にフォームが開いている場合も、入力開始位置を同じにする。
     requestAnimationFrame(() => titleInput.current?.focus({ preventScroll: true }));
@@ -174,6 +178,10 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
       const success = next
         ? await saveEventAction({ ...next, shared: next.shared ?? false }, legacy || !serverIds.has(id))
         : legacy || await removeEventAction(id);
+      if (success === 'invalid-invitees') {
+        setError(t('calendar.error.invitees'));
+        return false;
+      }
       if (!success) {
         setError(t('calendar.error.storage'));
         return false;
@@ -201,7 +209,8 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     const date = String(form.get('day') ?? '');
     const start = allDay ? '' : String(form.get('start') ?? '');
     const end = allDay ? '' : String(form.get('end') ?? '');
-    const meeting = String(form.get('meeting') ?? '').trim();
+    const meeting = meetingUrl.trim();
+    const invitees = String(form.get('invitees') ?? '').split(/[,、;]/).map((value) => value.trim()).filter(Boolean);
     const url = meetingLink(meeting);
 
     if (!title) {
@@ -218,7 +227,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     }
 
     const id = draft.id || crypto.randomUUID();
-    if (await writeEvent(id, { id, title, day: date, start, end, meeting: url ?? '', shared: form.has('shared') })) {
+    if (await writeEvent(id, { id, title, day: date, start, end, meeting: url ?? '', invitees, shared: form.has('shared') })) {
       setDraft(null);
       setError(null);
       setDay(date);
@@ -236,7 +245,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   return (
     <section aria-label={t('calendar.title')} className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="contents [&_[data-testid=app-page-heading]]:contents [&_[data-testid=app-page-breadcrumb]]:basis-full">
+        <div className="contents [&_[data-testid=app-page-heading]]:contents [&_[data-testid=app-page-breadcrumb]]:basis-full xl:[&_[data-testid=app-page-heading]>div]:w-64">
           {pageHeading}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -303,7 +312,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
       )}
       {error && !draft && <p className="text-cell text-danger" role="alert">{error}</p>}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
-        <aside id="calendar-mini" className={cn('shrink-0 xl:flex xl:flex-col xl:gap-2', !miniOpen && 'hidden')}>
+        <aside id="calendar-mini" className={cn('shrink-0 xl:flex xl:w-64 xl:flex-col xl:gap-2', !miniOpen && 'hidden')}>
           {canEdit && <Button type="button" className="min-h-11 self-start" onClick={() => { slotAnchor.current = null; newEvent(day); }}>{t('calendar.new')}</Button>}
           <CalendarMini key={day.slice(0, 7)} day={day} today={today}
             visible={view === 'month' ? [day] : days}
@@ -378,13 +387,32 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                         {t('calendar.event.allDay')}
                       </label>
                     </div>
+                    <div className="flex flex-col gap-2">
+                      <Button type="button" variant="secondary" className="min-h-11 self-start"
+                        aria-expanded={meetingOpen} aria-controls="calendar-meeting-settings"
+                        onClick={() => setMeetingOpen(!meetingOpen)}>
+                        {t('calendar.event.meetingConfigure')}
+                      </Button>
+                      {meetingOpen && (
+                        <div id="calendar-meeting-settings" className="flex flex-col gap-1">
+                          <label className="flex flex-col gap-1 text-cell text-fg">
+                            {t('calendar.event.meeting')}
+                            <Input type="url" maxLength={2048} value={meetingUrl} onChange={(event) => setMeetingUrl(event.target.value)}
+                              aria-describedby="calendar-meeting-hint" />
+                          </label>
+                          <p id="calendar-meeting-hint" className="text-cell text-fg-muted">
+                            {t('calendar.event.meetingHint')} {t('calendar.preview.meeting')}
+                          </p>
+                        </div>
+                      )}
+                      {!meetingOpen && meetingUrl && <p className="break-all text-cell text-fg-muted">{meetingUrl}</p>}
+                    </div>
                     <label className="flex flex-col gap-1 text-cell text-fg">
-                      {t('calendar.event.meeting')}
-                      <Input name="meeting" type="url" maxLength={2048} defaultValue={draft.meeting} aria-describedby="calendar-meeting-hint" />
+                      {t('calendar.event.invitees')}
+                      <Input name="invitees" maxLength={8000} defaultValue={draft.invitees?.join(', ')}
+                        aria-describedby="calendar-invitees-hint" />
                     </label>
-                    <p id="calendar-meeting-hint" className="text-cell text-fg-muted">
-                      {t('calendar.event.meetingHint')} {t('calendar.preview.meeting')}
-                    </p>
+                    <p id="calendar-invitees-hint" className="text-cell text-fg-muted">{t('calendar.event.inviteesHint')}</p>
                     <label className="flex min-h-11 items-center gap-2 text-cell text-fg">
                       <Checkbox name="shared" defaultChecked={draft.shared ?? false} />
                       {t('calendar.team.share')}
