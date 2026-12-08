@@ -77,10 +77,14 @@ export default async function PartnerListPage({ searchParams }: {
                       <PartnerDirectoryCopy value={row.billingEmail} label={t('partners.directory.billing')} />
                     </div>
                   ) : none },
-                { id: 'status', header: t('partners.directory.status'), priority: 'always', minWidth: '6rem',
+                { id: 'status', header: t('partners.directory.publication'), priority: 'always', minWidth: '7rem',
                   cell: (row) => <Badge variant={row.externalContentVisible ? 'success' : 'neutral'}>
                     {t(row.externalContentVisible ? 'partners.directory.public' : 'partners.directory.private')}
                   </Badge> },
+                { id: 'nda', header: t('partners.directory.ndaColumn'), priority: 'always', minWidth: '7rem',
+                  cell: (row) => <AgreementBadge signed={row.ndaSigned} /> },
+                { id: 'masterAgreement', header: t('partners.directory.masterAgreement'), priority: 'always', minWidth: '6rem',
+                  cell: (row) => <AgreementBadge signed={row.masterAgreementSigned} /> },
               ]}
               empty={<EmptyState
                 description={t(query ? 'partners.directory.noResults' : 'partners.directory.empty')}
@@ -92,5 +96,14 @@ export default async function PartnerListPage({ searchParams }: {
         </div>
       </PageBody>
     </main>
+  );
+}
+
+
+function AgreementBadge({ signed }: { readonly signed: boolean }) {
+  return (
+    <Badge variant={signed ? 'success' : 'neutral'}>
+      {t(signed ? 'partners.directory.signed' : 'partners.directory.unsigned')}
+    </Badge>
   );
 }

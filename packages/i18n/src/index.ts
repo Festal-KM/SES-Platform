@@ -5516,6 +5516,7 @@ const ja = {
   'partners.directory.autoSaving': '保存中',
   'partners.directory.statusManagement': 'ステータス管理',
   'partners.directory.publication': '公開ステータス',
+  'partners.directory.ndaColumn': '秘密保持契約',
   'partners.directory.nda': '秘密保持契約締結',
   'partners.directory.masterAgreement': '基本契約',
   'partners.directory.signed': '締結済み',

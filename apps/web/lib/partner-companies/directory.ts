@@ -3,7 +3,16 @@ import { executionDenialMessageKey } from '../api/guards';
 import type { z } from 'zod';
 import type { partnerDetailPreferencesSchema } from './detail-preferences';
 
-const companyFields = { id: true, name: true, contactName: true, contactEmail: true, billingEmail: true, externalContentVisible: true } as const;
+const companyFields = {
+  id: true,
+  name: true,
+  contactName: true,
+  contactEmail: true,
+  billingEmail: true,
+  externalContentVisible: true,
+  ndaSigned: true,
+  masterAgreementSigned: true,
+} as const;
 
 const detailFields = {
   ...companyFields,
@@ -14,10 +23,8 @@ const detailFields = {
   headOfficeAddress: true,
   businessDescription: true,
   paymentTerms: true,
-  ndaSigned: true,
   ndaSignedOn: true,
   ndaDocumentUrl: true,
-  masterAgreementSigned: true,
   masterAgreementSignedOn: true,
   masterAgreementDocumentUrl: true,
 } as const;
