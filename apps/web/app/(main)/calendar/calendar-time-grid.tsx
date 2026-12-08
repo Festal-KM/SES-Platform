@@ -178,9 +178,8 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onD
                 <div key={event.id} className="absolute"
                   style={{ top: `${start / MINUTES_PER_DAY * 100}%`, height: `${(end - start) / MINUTES_PER_DAY * 100}%`,
                     insetInlineStart: `${lane / lanes * 100}%`, insetInlineEnd: `${(lanes - lane - 1) / lanes * 100}%` }}>
-                  <Button type="button" variant="ghost"
+                  <Button type="button" variant="calendarEvent"
                     className={cn('flex h-full w-full flex-col items-start justify-start overflow-hidden px-1 pt-1 text-start',
-                      'bg-info-border text-fg',
                       canEdit && event.own !== false && !event.recurrence && 'cursor-grab touch-pan-y')}
                     onPointerDown={(pointer) => {
                       skipClick.current = false;
