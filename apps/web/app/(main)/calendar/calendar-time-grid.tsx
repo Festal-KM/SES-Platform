@@ -88,8 +88,8 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onD
                 aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
                 onClick={() => onDay(date)}>
                 <span className="text-cell text-fg-muted">{formatWeekday(date)}</span>
-                <span className={cn('px-2 py-1 text-title font-semibold',
-                  date === today && 'rounded-sm bg-brand text-brand-fg')}>{Number(date.slice(-2))}</span>
+                <span className={cn('grid h-11 w-11 place-items-center text-title font-semibold',
+                  date === today && 'bg-brand text-brand-fg [clip-path:circle(50%)]')}>{Number(date.slice(-2))}</span>
               </Button>
             </div>
           ))}
