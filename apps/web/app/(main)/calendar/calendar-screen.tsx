@@ -235,8 +235,10 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
 
   return (
     <section aria-label={t('calendar.title')} className="flex min-w-0 flex-col gap-4">
-      <div className="[&_[data-testid=app-page-heading]]:mb-0">{pageHeading}</div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="contents [&_[data-testid=app-page-heading]]:contents [&_[data-testid=app-page-breadcrumb]]:basis-full">
+          {pageHeading}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="secondary" className="min-h-11" onClick={() => setDay(today)}>{t('calendar.today')}</Button>
           <div className="flex items-center">
