@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { t } from '@ses/i18n';
-import { Button, Card, Checkbox, Input, Select, cn } from '@ses/ui';
+import { Button, Card, Checkbox, Icon, IconButton, Input, Select, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
 import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from '../../../lib/calendar/calendar-date';
 import { formatClock, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
@@ -43,6 +43,9 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   const [serverEvents, setServerEvents] = useState<CalendarEvent[]>([]);
   const [hiddenOwners, setHiddenOwners] = useState<ReadonlySet<string>>(new Set());
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchToggle = useRef<HTMLButtonElement>(null);
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -232,19 +235,32 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
 
   return (
     <section aria-label={t('calendar.title')} className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="contents [&_[data-testid=app-page-heading]]:contents [&_[data-testid=app-page-breadcrumb]]:basis-full">
-          {pageHeading}
-        </div>
+      <div className="[&_[data-testid=app-page-heading]]:mb-0">{pageHeading}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="secondary" className="min-h-11" onClick={() => setDay(today)}>{t('calendar.today')}</Button>
-          <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDay(movePeriod(day, view, -1))}>{t('calendar.previous')}</Button>
-          <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDay(movePeriod(day, view, 1))}>{t('calendar.next')}</Button>
-          <h2 className="text-title font-semibold text-fg" aria-live="polite">{heading}</h2>
+          <div className="flex items-center">
+            <Button type="button" variant="ghost" className="min-h-11 min-w-11 px-2 text-title"
+              aria-label={t('calendar.previous')} title={t('calendar.previous')}
+              onClick={() => setDay(movePeriod(day, view, -1))}><span aria-hidden="true">‹</span></Button>
+            <Button type="button" variant="ghost" className="min-h-11 min-w-11 px-2 text-title"
+              aria-label={t('calendar.next')} title={t('calendar.next')}
+              onClick={() => setDay(movePeriod(day, view, 1))}><span aria-hidden="true">›</span></Button>
+          </div>
+          <h2 className="text-title font-semibold text-fg">
+            <span aria-hidden="true">{formatMonth(day)}</span>
+            <span className="sr-only" aria-live="polite">{heading}</span>
+          </h2>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Input type="search" className="min-h-11 w-48" aria-label={t('calendar.team.search')}
-            placeholder={t('calendar.team.search')} value={search} onChange={(event) => setSearch(event.target.value)} />
+          <IconButton ref={searchToggle} type="button" variant="ghost" className="min-h-11 min-w-11"
+            icon={<Icon name="search" />} aria-label={t('calendar.team.search')}
+            aria-expanded={searchOpen} aria-controls="calendar-event-search"
+            onClick={() => {
+              if (searchOpen) setSearch('');
+              else requestAnimationFrame(() => searchInput.current?.focus());
+              setSearchOpen(!searchOpen);
+            }} />
           <Button type="button" variant="secondary" className="min-h-11 xl:hidden"
             aria-expanded={miniOpen} aria-controls="calendar-mini" onClick={() => setMiniOpen(!miniOpen)}>
             {t('calendar.grid.jump')}
@@ -263,6 +279,20 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
           {canEdit && !miniOpen && <Button type="button" className="min-h-11 xl:hidden" onClick={() => { slotAnchor.current = null; newEvent(day); }}>{t('calendar.new')}</Button>}
         </div>
       </div>
+
+      {searchOpen && (
+        <div id="calendar-event-search" className="flex justify-end">
+          <Input ref={searchInput} type="search" className="min-h-11 w-full sm:w-64"
+            aria-label={t('calendar.team.search')} placeholder={t('calendar.team.search')}
+            value={search} onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              setSearch('');
+              setSearchOpen(false);
+              searchToggle.current?.focus();
+            }} />
+        </div>
+      )}
 
       {loaded !== rangeKey && (
         <p role="status" className="text-cell text-fg-muted">
