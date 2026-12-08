@@ -129,21 +129,23 @@ export function EngineerSkillsFilter({ options, initial, initialYears, label }: 
 type Option = { readonly value: string; readonly label: string };
 type SearchOptions = { readonly skills: readonly Option[]; readonly availability: readonly Option[]; readonly remote: readonly Option[]; readonly workStyle?: readonly Option[]; readonly prefecture: readonly Option[]; readonly skillMode: readonly Option[] };
 
-export function EngineerSearchPanel({ children, activeFilters, scope, options }: {
+export function EngineerSearchPanel({ children, activeFilters, scope, options, path = '/engineers', initiallyExpanded = false }: {
   readonly children: ReactNode; readonly activeFilters: readonly EngineerActiveFilterView[]; readonly scope?: Scope; readonly options: SearchOptions;
+  readonly path?: '/engineers' | '/partner-projects' | '/partner-engineers'; readonly initiallyExpanded?: boolean;
 }) {
   if (!scope) return <>{children}</>;
-  return <EngineerSearchPanelInner activeFilters={activeFilters} scope={scope} options={options}>{children}</EngineerSearchPanelInner>;
+  return <EngineerSearchPanelInner activeFilters={activeFilters} scope={scope} options={options} path={path} initiallyExpanded={initiallyExpanded}>{children}</EngineerSearchPanelInner>;
 }
 
-function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
+function EngineerSearchPanelInner({ children, activeFilters, scope, options, path, initiallyExpanded }: {
   readonly children: ReactNode; readonly activeFilters: readonly EngineerActiveFilterView[]; readonly scope: Scope; readonly options: SearchOptions;
+  readonly path: string; readonly initiallyExpanded: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState('SEARCH');
   // ✅ 2026-12-02（宮田の指示）: 画面を開いたときは閉じた状態から始める（条件は下のチップで見える）。
   //    検索・行の選択など同じ画面内の遷移では開閉の状態を保つ（部品が作り直されないため）。
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
   const [items, setItems] = useState<readonly SavedSearch[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogKind, setDialogKind] = useState<'SAVE' | 'RENAME' | 'OVERWRITE' | 'REMOVE'>('SAVE');
@@ -156,7 +158,7 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
   const [pending, setPending] = useState(false);
   const [composing, setComposing] = useState(false);
   const [draftQuery, setDraftQuery] = useState('');
-  const storageKey = `ses.engineers.savedSearches.v1.${scope.tenantId}.${scope.userId}`;
+  const storageKey = `ses.${path.slice(1)}.savedSearches.v1.${scope.tenantId}.${scope.userId}`;
 
   useEffect(() => {
     try {
@@ -193,7 +195,7 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
     setNotice('');
     const query = currentQuery(form);
     setPending(false);
-    router.push(query ? `/engineers?${query}` : '/engineers', { scroll: false });
+    router.push(query ? `${path}?${query}` : path, { scroll: false });
   }
   function markChanged() {
     setPending(true);
@@ -212,7 +214,7 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
     setSavedQuery(form ? currentQuery(form) : ''); setName(item.name); setTargetId(item.id); setDialogKind(kind); setDialogOpen(true);
   };
   const chipsOf = (item: SavedSearch) => {
-    const labels: Record<string, string> = { skills: t('engineers.list.search.skills'), skillYears: t('engineers.list.search.yearsMin'), availability: t('engineers.list.search.availability'), remote: t('engineers.searchPanel.workStyle'), workStyle: t('engineers.searchPanel.workStyle'), prefecture: t('engineers.list.search.prefecture'), residencePrefecture: t('engineers.searchPanel.residence'), skillMode: t('engineers.list.search.skillMode'), yearsMin: t('engineers.list.search.yearsMin'), priceMin: t('engineers.list.search.priceMin'), priceMax: t('engineers.list.search.priceMax'), availableBy: t('engineers.list.search.availableBy'), q: t('engineers.list.search.q'), keywordGroups: t('projects.search.groups'), utilizationBand: t('projects.search.utilization'), onlyInTime: t('engineers.list.search.onlyInTime'), onlyCommutable: t('engineers.list.search.onlyCommutable') };
+    const labels: Record<string, string> = { status: t('projects.list.column.status'), skills: t('engineers.list.search.skills'), skillYears: t('engineers.list.search.yearsMin'), availability: t('engineers.list.search.availability'), remote: t('engineers.searchPanel.workStyle'), workStyle: t('engineers.searchPanel.workStyle'), prefecture: t('engineers.list.search.prefecture'), residencePrefecture: t('engineers.searchPanel.residence'), skillMode: t('engineers.list.search.skillMode'), yearsMin: t('engineers.list.search.yearsMin'), priceMin: t('engineers.list.search.priceMin'), priceMax: t('engineers.list.search.priceMax'), availableBy: t('engineers.list.search.availableBy'), q: t('engineers.list.search.q'), keywordGroups: t('projects.search.groups'), utilizationBand: t('projects.search.utilization'), onlyInTime: t('engineers.list.search.onlyInTime'), onlyCommutable: t('engineers.list.search.onlyCommutable') };
     const choices: Record<string, readonly Option[]> = { skills: options.skills, availability: options.availability, remote: options.remote, workStyle: options.workStyle ?? [], prefecture: options.prefecture, residencePrefecture: options.prefecture, skillMode: options.skillMode };
     const parameters = new URLSearchParams(item.query);
     return [...parameters].flatMap(([key, value], index) => {
@@ -235,7 +237,7 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
   };
   const savedBody = <div className={FILTER_BODY_CLASSES}><SavedSearchList items={items} activeId={activeId} broken={false} maxChips={3}
     chipsOf={chipsOf}
-    onApply={(item) => { setActiveId(item.id); persist(items.map((entry) => entry.id === item.id ? { ...entry, lastUsedAt: new Date().toISOString() } : entry)); setTab('SEARCH'); setExpanded(true); router.push(item.query ? `/engineers?${item.query}` : '/engineers', { scroll: false }); }}
+    onApply={(item) => { setActiveId(item.id); persist(items.map((entry) => entry.id === item.id ? { ...entry, lastUsedAt: new Date().toISOString() } : entry)); setTab('SEARCH'); setExpanded(true); router.push(item.query ? `${path}?${item.query}` : path, { scroll: false }); }}
     onRename={(item) => openItemDialog('RENAME', item)} onOverwrite={(item) => openItemDialog('OVERWRITE', item)} onRemove={(item) => openItemDialog('REMOVE', item)} onSaveCurrent={openSave}
     messages={{ search: t('projects.list.search.savedTable.search'), sort: t('projects.list.search.savedTable.sort'), sortRecent: t('projects.list.search.savedTable.sortRecent'), sortUpdated: t('projects.list.search.savedTable.sortUpdated'), sortName: t('projects.list.search.savedTable.sortName'), columnName: t('projects.list.search.savedTable.columnName'), columnFilters: t('projects.list.search.savedTable.columnFilters'), columnActions: t('projects.list.search.savedTable.columnActions'), countSuffix: t('projects.list.search.savedTable.countSuffix'), range: t('projects.list.search.savedTable.range'), noResults: t('projects.list.search.savedTable.noResults'), previous: t('projects.list.search.savedTable.previous'), next: t('projects.list.search.savedTable.next'), apply: t('projects.list.search.savedApply'), menuLabel: t('projects.list.search.savedMenu'), rename: t('projects.list.search.savedRename'), overwrite: t('projects.list.search.savedOverwrite'), remove: t('projects.list.search.savedRemove'), emptyTitle: t('projects.list.search.savedEmpty'), emptyAction: t('projects.list.search.savedEmptyAction'), brokenNote: t('projects.list.search.savedBroken'), storageNote: t('projects.list.search.savedStorageNote'), noCondition: t('projects.list.search.savedNoCondition'), activeLabel: t('projects.list.search.savedActive') }} testIdPrefix="engineer-list-" /></div>;
   return <div onSubmitCapture={submit} onInputCapture={(event) => { if ((event.target as HTMLElement).closest('#engineer-search-form')) window.requestAnimationFrame(markChanged); }} onCompositionStartCapture={() => setComposing(true)} onCompositionEndCapture={() => setComposing(false)}>
@@ -247,9 +249,9 @@ function EngineerSearchPanelInner({ children, activeFilters, scope, options }: {
     <div hidden={!expanded || tab !== 'SAVED'}>{savedBody}</div>
     <div data-testid="engineer-search-summary">
       <ActiveFilterBar chips={pending ? chipsOf({ id: '', name: '', query: draftQuery, updatedAt: '' }) : activeFilters} pending={pending} formId="engineer-search-form" testIdPrefix="engineer-list-"
-        onRemove={(key) => { if (pending) { const split = key.lastIndexOf(':'); const name = key.slice(0, split); const index = Number(key.slice(split + 1)); const params = new URLSearchParams(draftQuery); const entries = [...params.entries()]; const next = new URLSearchParams(entries.filter((_, i) => i !== index || entries[i]?.[0] !== name)); setPending(false); setResetVersion((value) => value + 1); router.replace(next.size ? `/engineers?${next}` : '/engineers', { scroll: false }); } else { const filter = activeFilters.find((item) => item.key === key); if (filter) router.replace(filter.href, { scroll: false }); } }}
+        onRemove={(key) => { if (pending) { const split = key.lastIndexOf(':'); const name = key.slice(0, split); const index = Number(key.slice(split + 1)); const params = new URLSearchParams(draftQuery); const entries = [...params.entries()]; const next = new URLSearchParams(entries.filter((_, i) => i !== index || entries[i]?.[0] !== name)); setPending(false); setResetVersion((value) => value + 1); router.replace(next.size ? `${path}?${next}` : path, { scroll: false }); } else { const filter = activeFilters.find((item) => item.key === key); if (filter) router.replace(filter.href, { scroll: false }); } }}
         onCancel={() => { setPending(false); setResetVersion((value) => value + 1); }}
-        onClear={() => { setActiveId(null); setPending(false); setResetVersion((value) => value + 1); router.push('/engineers', { scroll: false }); }}
+        onClear={() => { setActiveId(null); setPending(false); setResetVersion((value) => value + 1); router.push(path, { scroll: false }); }}
         messages={{ label: t('projects.list.search.selectedLabel'), empty: t('projects.list.search.selectedEmpty'), remove: t('projects.list.search.chipRemove'), overflowLabel: t('projects.list.search.chipOverflow'), clear: t('projects.list.search.clear'), submit: t('projects.list.search.submit'), pending: t('projects.list.search.pending'), pendingHint: t('projects.list.search.pendingHint') }} />
     </div>
     {notice ? <p role="status" className="text-xs text-danger">{notice}</p> : null}
