@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '@ses/i18n';
 import { Button, Card, cn } from '@ses/ui';
 import { formatDay, formatWeekday } from '../../../lib/calendar/calendar-date';
@@ -25,6 +25,7 @@ type CalendarTimeGridProps = {
 };
 
 export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onCreate, onReschedule, onOpen }: CalendarTimeGridProps) {
+  const [selection, setSelection] = useState<{ date: string; start: number; end: number } | null>(null);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     function refreshClock() {
@@ -48,7 +49,22 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
     return Math.min(MINUTES_PER_DAY - 15, Math.max(0, hourStart + Math.floor(minutes / 15) * 15));
   }
 
-  useEffect(() => {
+  function selectedRange(last: number) {
+    const origin = drag.current;
+    if (!origin) return null;
+    return {
+      date: origin.date,
+      start: Math.min(origin.start, last),
+      end: Math.min(MINUTES_PER_DAY - 1, Math.max(origin.start, last) + 15),
+    };
+  }
+
+  function clearDrag() {
+    drag.current = null;
+    setSelection(null);
+  }
+
+  useLayoutEffect(() => {
     if (scroll.current && morning.current) scroll.current.scrollTop = morning.current.offsetTop;
   }, []);
 
@@ -112,14 +128,23 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                           drag.current = { date, start: slotAtPosition(event.currentTarget, start, event.clientY), clientY: event.clientY };
                           event.currentTarget.setPointerCapture(event.pointerId);
                         }}
-                        onPointerCancel={() => { drag.current = null; }}
+                        onPointerMove={(event) => {
+                          const origin = drag.current;
+                          if (!origin) return;
+                          setSelection(Math.abs(event.clientY - origin.clientY) < 8
+                            ? null
+                            : selectedRange(slotAtPosition(event.currentTarget, start, event.clientY)));
+                        }}
+                        onPointerCancel={clearDrag}
+                        onLostPointerCapture={clearDrag}
                         onPointerUp={(event) => {
                           const origin = drag.current;
-                          drag.current = null;
-                          if (!origin || Math.abs(event.clientY - origin.clientY) < 8) return;
+                          const moved = origin && Math.abs(event.clientY - origin.clientY) >= 8;
+                          const range = moved ? selectedRange(slotAtPosition(event.currentTarget, start, event.clientY)) : null;
+                          clearDrag();
+                          if (!range) return;
                           skipClick.current = true;
-                          const last = slotAtPosition(event.currentTarget, start, event.clientY);
-                          onCreate(origin.date, Math.min(origin.start, last), Math.max(origin.start, last) + 15);
+                          onCreate(range.date, range.start, range.end);
                         }}
                         onClick={(event) => {
                           if (skipClick.current && event.detail !== 0) {
@@ -132,6 +157,13 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                   </div>
                 );
               })}
+              {selection?.date === date && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 overflow-hidden border border-brand bg-info-bg px-2 text-cell text-fg"
+                  style={{ top: `${selection.start / MINUTES_PER_DAY * 100}%`,
+                    height: `${(selection.end - selection.start) / MINUTES_PER_DAY * 100}%` }}>
+                  {formatClock(selection.start)}–{formatClock(selection.end)}
+                </div>
+              )}
               {date === today && now !== null && (
                 <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-danger"
                   style={{ top: `${now / MINUTES_PER_DAY * 100}%` }} />

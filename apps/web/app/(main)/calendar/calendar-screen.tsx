@@ -418,17 +418,22 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                 ))}
                 {days.map((date) => (
                   <section key={date} aria-label={formatDay(date)}
-                    className={cn('min-h-24 min-w-0 border-b border-e border-border px-2 py-1',
+                    className={cn('relative min-h-24 min-w-0 border-b border-e border-border px-2 py-1',
                       date.slice(0, 7) !== day.slice(0, 7) && 'bg-bg-subtle')}>
+                    {canEdit && (
+                      <Button type="button" variant="ghost" className="absolute inset-0 h-full w-full"
+                        aria-label={t('calendar.grid.slot').replace('{day}', formatDay(date)).replace('{time}', t('calendar.event.allDay'))}
+                        onClick={() => newEvent(date, null)} />
+                    )}
                     <Button type="button" variant="ghost"
-                      className={cn('min-h-11 min-w-11 px-2', date === today && 'font-semibold text-brand')}
+                      className={cn('relative min-h-11 min-w-11 px-2', date === today && 'font-semibold text-brand')}
                       aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
                       onClick={() => showDay(date)}>
                       {Number(date.slice(-2))}
                     </Button>
                     {eventsByDay.get(date)?.map((item) => (
                       <Button key={item.id} type="button" variant="ghost"
-                        className="h-auto min-h-11 w-full flex-wrap justify-start gap-1 border-s-2 border-brand bg-bg-subtle px-2 text-left whitespace-normal"
+                        className="relative h-auto min-h-11 w-full flex-wrap justify-start gap-1 border-s-2 border-brand bg-bg-subtle px-2 text-left whitespace-normal"
                         onClick={() => showEvent(item)}>
                         <span className="text-cell text-fg-muted">{eventTime(item)}</span>
                         <span className="min-w-0 wrap-anywhere">{item.title}</span>
