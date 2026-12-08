@@ -10,14 +10,13 @@
 //
 // 🔴 権限の出し分けはサーバ（`page.tsx`）が決めて渡す。ここは渡されたものを描くだけ（グレーアウトで残さない）。
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { CARD_ACTION_LINK_CLASSES, Icon, IconButton } from '@ses/ui';
-import { DropdownMenu, Tabs, type DropdownMenuItems, type TabsItems } from '@ses/ui/client';
+import { CARD_ACTION_LINK_CLASSES } from '@ses/ui';
+import { Tabs, type TabsItems } from '@ses/ui/client';
 import { requestSkillSheetDownloadUrl } from '../../../../lib/skill-sheets/download-client';
 
 // 🔴 `@ses/ui/client` を import してよいのは `'use client'` のファイルだけ（`ui-dependency-single-path.test.ts` ⑤）。
 //    サーバ側の `page.tsx` が要る型はここから渡す。
-export type { DropdownMenuItems, TabsItems } from '@ses/ui/client';
+export type { TabsItems } from '@ses/ui/client';
 
 /** タブの値（= URL のハッシュ）。 */
 export const ENGINEER_DETAIL_TABS = ['basic', 'careers'] as const;
@@ -80,26 +79,6 @@ export function EngineerDetailTabs({
         data-testid="engineer-detail-tabs"
       />
     </div>
-  );
-}
-
-export function EngineerDetailMoreMenu({ items, label }: { readonly items: DropdownMenuItems; readonly label: string }) {
-  return (
-    <DropdownMenu
-      items={items}
-      linkComponent={Link}
-      trigger={
-        <IconButton
-          type="button"
-          variant="secondary"
-          icon={<Icon name="more-horizontal" size="sm" />}
-          aria-label={label}
-          title={label}
-          data-testid="engineer-detail-more-trigger"
-        />
-      }
-      data-testid="engineer-detail-more-menu"
-    />
   );
 }
 

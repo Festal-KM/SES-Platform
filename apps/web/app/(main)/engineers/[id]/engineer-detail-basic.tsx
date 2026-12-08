@@ -23,7 +23,6 @@ import {
 import { basicPatch, manToYen, yenToMan, type BasicDraft } from '../../../../lib/engineers/detail-edit-payload';
 import type { EngineerDetailView } from '../../../../lib/engineers/service';
 import { ExpandableText } from '../../../_components/expandable-text';
-import { EngineerDetailMoreMenu, type DropdownMenuItems } from './engineer-detail-client';
 import { AvailabilityMenu, EditActions, EditError, useEngineerEdit, useReportDirty, type EngineerEditUnit } from './engineer-detail-edit';
 import { SectionCard } from './section-card';
 import { CareerSummaryDraftPanel, type CareerSummaryDraftPanelView } from '../_form/career-summary-draft';
@@ -161,7 +160,7 @@ function useSectionDraft(unit: EngineerEditUnit) {
 // プロフィールヘッダー（閲覧専用。稼働状況だけはその場で変えられる）
 // ============================================================================
 
-export function EngineerProfileHeader({ moreItems }: { readonly moreItems: DropdownMenuItems }) {
+export function EngineerProfileHeader() {
   const { view, ownershipText, options } = useDetail();
   const facts = engineerProfileFacts(view);
   const subline = engineerProfileSubline(view);
@@ -205,10 +204,6 @@ export function EngineerProfileHeader({ moreItems }: { readonly moreItems: Dropd
             </div>
           ))}
         </dl>
-
-        <div className="order-2 flex shrink-0 items-center gap-2 xl:order-3 xl:self-start">
-          <EngineerDetailMoreMenu items={moreItems} label={t('engineers.detail.action.more')} />
-        </div>
       </div>
     </Card>
   );

@@ -289,6 +289,13 @@ async function putVisibility(
   );
 }
 
+async function getVisibilityProgress(ctx: AuthenticatedTenantCtx, id: string): Promise<Response> {
+  requireTenantCtxMock.mockResolvedValue(ctx);
+  return visibilityRoute.GET(new Request(`https://app.test/api/projects/${id}/visibility`), {
+    params: Promise.resolve({ id }),
+  });
+}
+
 async function getProject(ctx: AuthenticatedTenantCtx, id: string): Promise<Response> {
   requireTenantCtxMock.mockResolvedValue(ctx);
   return projectRoute.GET(new Request(`https://app.test/api/projects/${id}`), {
@@ -465,6 +472,32 @@ describe('🔴 F-014 AC-2: 既定は誰にも公開されない（「全公開�
 });
 
 describe('🔴 T-06-06 → T-07-09: 公開の要求はゲートに預けられ、その場では成立しない', () => {
+  it('公開操作をしたホストは実際の公開先を確認でき、取引先と別テナントには返さない', async () => {
+    const host = await ctxOf(HOST_1, 'SALES');
+    const existing = await getVisibilityProgress(host, TENANT_1.publishedProjectId);
+    expect(existing.status).toBe(200);
+    expect(await existing.json()).toEqual({
+      pending: false,
+      publishedPartnerCompanyIds: [PARTNER_1_1.partnerCompanyId],
+    });
+    expect((await getVisibilityProgress(host, TENANT_2.publishedProjectId)).status).toBe(404);
+
+    const partner = await ctxOf(PARTNER_USER_1, 'PARTNER_SALES');
+    expect((await getVisibilityProgress(partner, TENANT_1.publishedProjectId)).status).toBe(403);
+
+    const id = await createdIdOf(await postProject(host, { name: `${MARKER}公開処理の確認` }));
+    const requested = await putVisibility(host, id, [PARTNER_1_1.partnerCompanyId], 'selected-open');
+    expect(requested.status).toBe(200);
+    expect(await requested.json()).toMatchObject({
+      verdict: 'PENDING_GATE',
+      requestedPartnerCompanyIds: [PARTNER_1_1.partnerCompanyId],
+    });
+    expect(await (await getVisibilityProgress(host, id)).json()).toEqual({
+      pending: true,
+      publishedPartnerCompanyIds: [],
+    });
+  });
+
   it('全公開と一部公開は公開中の会社だけを品質ゲートに渡す', async () => {
     const host = await ctxOf(HOST_1, 'SALES');
     const id = await createdIdOf(await postProject(host, { name: `${MARKER}公開中の会社` }));

@@ -90,6 +90,11 @@ export type ProjectVisibilityUpdateView = {
   readonly verdict: ProjectVisibilityVerdict;
 };
 
+/** 公開モードを指定した画面に、確定確認の比較対象となる要求時の公開先を返す。 */
+export type ProjectVisibilityPublishView = ProjectVisibilityUpdateView & {
+  readonly requestedPartnerCompanyIds?: readonly string[];
+};
+
 /** `S-013` セクション 2 の選択肢 1 件（🔴 ホストだけが受け取る）。 */
 export type ProjectVisibilityChoice = {
   readonly partnerCompanyId: string;
@@ -191,6 +196,23 @@ type VisibilityDb = Parameters<Parameters<typeof withTenant<void>>[1]>[0];
 async function requireVisibleProject(db: VisibilityDb, projectId: string): Promise<void> {
   const row = await db.project.findFirst({ where: { id: projectId }, select: { id: true } });
   if (row === null) throw new NotFoundError();
+}
+
+/** 公開操作の結果を画面で確認するための、ホスト専用の状態。 */
+export async function readProjectVisibilityProgress(ctx: AuthenticatedTenantCtx, projectId: string) {
+  requireHost(ctx);
+  return withTenant(ctx, async (db) => {
+    await requireVisibleProject(db, projectId);
+    const pending = await db.projectPublishRequest.findFirst({
+      where: { projectId, kind: PROJECT_PUBLISH_REQUEST_KIND },
+      select: { id: true },
+    });
+    const published = await db.projectVisibility.findMany({
+      where: { projectId, revokedAt: null, partnerCompany: { externalContentVisible: true } },
+      select: { partnerCompanyId: true },
+    });
+    return { pending: pending !== null, publishedPartnerCompanyIds: published.map((row) => row.partnerCompanyId) };
+  });
 }
 
 /**
@@ -301,7 +323,7 @@ export async function updateProjectVisibility(
   // 🔴 既定値を持たない。「実装が入るまで保留するスタブ」を既定にすると、配線を忘れた経路が
   //    **静かに公開されないまま成功を返す**（`CLAUDE.md` §11.1 の壊れ方）。
   deps: { readonly gate: ProjectPublishGate },
-): Promise<ProjectVisibilityUpdateView> {
+): Promise<ProjectVisibilityPublishView> {
   requireHost(ctx);
   // 🔴 重複を畳んでから扱う（同じ相手を 2 回選んでも 1 回の公開である）。
   const selected = [...new Set(input.partnerCompanyIds)].sort();
@@ -390,7 +412,11 @@ export async function updateProjectVisibility(
     });
 
     return {
-      view: { reviewGateId: gate === null ? null : gate.reviewGateId, verdict },
+      view: {
+        reviewGateId: gate === null ? null : gate.reviewGateId,
+        verdict,
+        ...(input.publishMode === undefined ? {} : { requestedPartnerCompanyIds: requested }),
+      },
       // 🔴 手順 7。トランザクションを**抜けてから**積む（このクロージャはここでは呼ばない）。
       enqueue: gate?.enqueue ?? null,
     };

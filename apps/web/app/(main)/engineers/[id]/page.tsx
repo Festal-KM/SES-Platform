@@ -76,7 +76,7 @@ import { CopySummaryPane } from '../../_shared/copy-summary-pane';
 import { availabilityOptions, engineerFormMessages, prefectureOptions, remoteModeOptions } from '../_form/form-props';
 import { EngineerProposalSections, type EngineerSnapshotDiffState } from './engineer-proposal-sections';
 import { engineerProposalSectionsMessages } from './proposal-sections-props';
-import { EngineerDetailTabs, type DropdownMenuItems, type TabsItems } from './engineer-detail-client';
+import { EngineerDetailTabs, type TabsItems } from './engineer-detail-client';
 import { EngineerEditSession } from './engineer-detail-edit';
 import {
   EngineerBasicInfoCard,
@@ -184,17 +184,6 @@ export default async function EngineerDetailPage({
   const canManageShares = isEngineerShareRole(outcome.ctx.role);
   // 🔴 T-05-07: `VIEWER` はダウンロードの導線を持たない（`F-012 AC-3`）。判定は API と同じ関数。
   const canDownload = canDownloadSkillSheet(outcome.ctx.role);
-  const skillSheetsHref = `/engineers/${view.id}/skill-sheets`;
-
-  // 三点リーダー: スキルシートの版管理 / 匿名共有の設定。
-  // ✅ 2026-12-04（改訂 52。宮田の指示「セクションごとの編集でよい」）: 「すべての項目を編集」は外した
-  //    （連絡先も基本情報タブのセクションで直せる。ページ全体を編集する入口を置かない）。
-  const moreItems = [
-    // ✅ 2026-12-04: スキルシートカード右上の「版の管理・追加」を外したので、S-008 への導線の testid をこの項目が引き継ぐ。
-    { kind: 'link' as const, label: t('engineers.detail.action.skillSheets'), href: skillSheetsHref, testId: 'engineer-detail-skill-sheets-link' },
-    ...(canManageShares ? [{ kind: 'link' as const, label: t('engineerShares.open'), href: '/engineer-shares' }] : []),
-  ] as unknown as DropdownMenuItems;
-
   const formMessages = engineerFormMessages(ownership);
   const basicOptions = {
     availability: availabilityOptions,
@@ -268,7 +257,7 @@ export default async function EngineerDetailPage({
             <PageHeading trail={ENGINEER_DETAIL_TRAIL} linkTestId="engineer-detail-list-link" />
 
             {/* ---------------- プロフィールヘッダー（閲覧専用。編集は各セクション） ---------------- */}
-            <EngineerProfileHeader moreItems={moreItems} />
+            <EngineerProfileHeader />
 
             {/* ---------------- 本体（lg 以上で左 2/3 = タブ / 右 1/3 = 常に表示。狭い幅は縦に積む） ----------------
                 ✅ 改訂 52: 右カラムの上端をタブの先頭のカードに、スキルシートの高さを基本情報に揃える（`column-sync.tsx`）。 */}
@@ -310,7 +299,7 @@ export default async function EngineerDetailPage({
 
                 <EngineerMemosCard publicMemo={view.publicMemo ?? null} internalMemo={view.internalMemo ?? null} />
 
-                {/* 🔴 T-08-02: `S-015`（匿名共有の設定）への導線は取引先ロールだけ。三点リーダーにもあるが、
+                {/* 🔴 T-08-02: `S-015`（匿名共有の設定）への導線は取引先ロールだけ。
                     「稼働が決まったので共有を止める」を 1 手で辿れるよう右カラムの下端にも残す。 */}
                 {canManageShares ? (
                   <Link className={SECONDARY_LINK_CLASSES} href="/engineer-shares" data-testid="engineer-detail-share-link">
