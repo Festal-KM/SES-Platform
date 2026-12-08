@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '@ses/i18n';
 import { Button, Card, cn } from '@ses/ui';
-import { formatDay } from '../../../lib/calendar/calendar-date';
+import { formatDay, formatWeekday } from '../../../lib/calendar/calendar-date';
 import type { CalendarEvent } from '../../../lib/calendar/calendar-event';
-import { formatClock, layoutTimedEvents, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
+import { clockMinutes, formatClock, layoutTimedEvents, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
 
 const TOKYO_CLOCK = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Tokyo',
@@ -18,13 +18,20 @@ type CalendarTimeGridProps = {
   readonly today: string;
   readonly eventsByDay: ReadonlyMap<string, readonly CalendarEvent[]>;
   readonly canEdit: boolean;
+  readonly draft: CalendarEvent | null;
   readonly onDay: (date: string) => void;
   readonly onCreate: (date: string, time: number | null, end?: number) => void;
   readonly onReschedule: (event: CalendarEvent) => void;
   readonly onOpen: (event: CalendarEvent) => void;
 };
 
-export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onCreate, onReschedule, onOpen }: CalendarTimeGridProps) {
+export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onDay, onCreate, onReschedule, onOpen }: CalendarTimeGridProps) {
+  const [selection, setSelection] = useState<{ date: string; start: number; end: number } | null>(null);
+  const highlight = selection ?? (draft && draft.id === '' && draft.start !== '' ? {
+    date: draft.day,
+    start: clockMinutes(draft.start),
+    end: clockMinutes(draft.end),
+  } : null);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     function refreshClock() {
@@ -48,13 +55,28 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
     return Math.min(MINUTES_PER_DAY - 15, Math.max(0, hourStart + Math.floor(minutes / 15) * 15));
   }
 
-  useEffect(() => {
+  function selectedRange(last: number) {
+    const origin = drag.current;
+    if (!origin) return null;
+    return {
+      date: origin.date,
+      start: Math.min(origin.start, last),
+      end: Math.min(MINUTES_PER_DAY - 1, Math.max(origin.start, last) + 15),
+    };
+  }
+
+  function clearDrag() {
+    drag.current = null;
+    setSelection(null);
+  }
+
+  useLayoutEffect(() => {
     if (scroll.current && morning.current) scroll.current.scrollTop = morning.current.offsetTop;
   }, []);
 
   return (
     <Card className="overflow-hidden">
-      <div className="relative max-h-[70dvh] overflow-auto" ref={scroll}>
+      <div className="relative max-h-[82dvh] overflow-auto" ref={scroll}>
         <div className={cn('grid', days.length > 1 && 'min-w-xl')}
           style={{ gridTemplateColumns: `auto repeat(${days.length}, minmax(0, 1fr))` }}>
           <div className="sticky top-0 z-10 border-b border-border bg-bg p-2 text-cell text-fg-muted">
@@ -62,26 +84,27 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
           </div>
           {days.map((date) => (
             <div key={date} className="sticky top-0 z-10 min-w-0 border-b border-s border-border bg-bg">
-              <Button type="button" variant="ghost" className={cn('min-h-11 w-full', date === today && 'font-semibold text-brand')}
-                aria-current={date === today ? 'date' : undefined}
+              <Button type="button" variant="ghost" className="h-auto min-h-11 w-full flex-col gap-1 py-2"
+                aria-label={formatDay(date)} aria-current={date === today ? 'date' : undefined}
                 onClick={() => onDay(date)}>
-                {formatDay(date)}
+                <span className="text-cell text-fg-muted">{formatWeekday(date)}</span>
+                <span className={cn('grid h-11 w-11 place-items-center text-title font-semibold',
+                  date === today && 'bg-brand text-brand-fg [clip-path:circle(50%)]')}>{Number(date.slice(-2))}</span>
               </Button>
             </div>
           ))}
           <div className="border-b border-border p-2 text-cell text-fg-muted">{t('calendar.event.allDay')}</div>
           {days.map((date) => (
-            <div key={date} className="min-h-11 min-w-0 border-b border-s border-border">
+            <div key={date} className="relative min-h-11 min-w-0 border-b border-s border-border xl:min-h-8">
               {canEdit && (
-                <Button type="button" variant="ghost" className="min-h-11 w-full"
+                <Button type="button" variant="ghost" className="absolute inset-0 h-full w-full"
                   aria-label={t('calendar.grid.slot').replace('{day}', formatDay(date)).replace('{time}', t('calendar.event.allDay'))}
-                  onClick={() => onCreate(date, null)}>
-                  +
-                </Button>
+                  onClick={() => onCreate(date, null)} />
               )}
               {eventsByDay.get(date)?.filter((event) => event.start === '').map((event) => (
-                <Button key={event.id} type="button" variant="ghost"
-                  className="min-h-11 w-full justify-start whitespace-normal text-left"
+                <Button key={event.id} type="button" variant={event.own === false ? 'ghost' : 'primary'}
+                  className={cn('relative w-full justify-start whitespace-normal text-left',
+                    event.own === false && 'bg-info-bg text-fg')}
                   onClick={() => onOpen(event)}>
                   {event.title}
                 </Button>
@@ -111,14 +134,23 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                           drag.current = { date, start: slotAtPosition(event.currentTarget, start, event.clientY), clientY: event.clientY };
                           event.currentTarget.setPointerCapture(event.pointerId);
                         }}
-                        onPointerCancel={() => { drag.current = null; }}
+                        onPointerMove={(event) => {
+                          const origin = drag.current;
+                          if (!origin) return;
+                          setSelection(Math.abs(event.clientY - origin.clientY) < 8
+                            ? null
+                            : selectedRange(slotAtPosition(event.currentTarget, start, event.clientY)));
+                        }}
+                        onPointerCancel={clearDrag}
+                        onLostPointerCapture={clearDrag}
                         onPointerUp={(event) => {
                           const origin = drag.current;
-                          drag.current = null;
-                          if (!origin || Math.abs(event.clientY - origin.clientY) < 8) return;
+                          const moved = origin && Math.abs(event.clientY - origin.clientY) >= 8;
+                          const range = moved ? selectedRange(slotAtPosition(event.currentTarget, start, event.clientY)) : null;
+                          clearDrag();
+                          if (!range) return;
                           skipClick.current = true;
-                          const last = slotAtPosition(event.currentTarget, start, event.clientY);
-                          onCreate(origin.date, Math.min(origin.start, last), Math.max(origin.start, last) + 15);
+                          onCreate(range.date, range.start, range.end);
                         }}
                         onClick={(event) => {
                           if (skipClick.current && event.detail !== 0) {
@@ -131,20 +163,27 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                   </div>
                 );
               })}
+              {highlight?.date === date && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 overflow-hidden bg-brand/25 px-2 text-cell text-fg"
+                  style={{ top: `${highlight.start / MINUTES_PER_DAY * 100}%`,
+                    height: `${(highlight.end - highlight.start) / MINUTES_PER_DAY * 100}%` }}>
+                  {formatClock(highlight.start)}–{formatClock(highlight.end)}
+                </div>
+              )}
               {date === today && now !== null && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 border-t border-danger"
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-danger"
                   style={{ top: `${now / MINUTES_PER_DAY * 100}%` }} />
               )}
               {layoutTimedEvents(eventsByDay.get(date) ?? []).map(({ event, start, end, lane, lanes }) => (
                 <div key={event.id} className="absolute"
                   style={{ top: `${start / MINUTES_PER_DAY * 100}%`, height: `${(end - start) / MINUTES_PER_DAY * 100}%`,
                     insetInlineStart: `${lane / lanes * 100}%`, insetInlineEnd: `${(lanes - lane - 1) / lanes * 100}%` }}>
-                  <Button type="button" variant="ghost"
-                    className={cn('block h-full w-full overflow-hidden border-s-2 border-brand bg-bg-subtle px-1 text-start',
-                      canEdit && 'cursor-grab touch-pan-y')}
+                  <Button type="button" variant="calendarEvent"
+                    className={cn('flex h-full w-full flex-col items-start justify-start overflow-hidden px-1 pt-1 text-start',
+                      canEdit && event.own !== false && !event.recurrence && 'cursor-grab touch-pan-y')}
                     onPointerDown={(pointer) => {
                       skipClick.current = false;
-                      if (!canEdit || pointer.pointerType !== 'mouse' || pointer.button !== 0) return;
+                      if (!canEdit || event.own === false || event.recurrence || pointer.pointerType !== 'mouse' || pointer.button !== 0) return;
                       const box = pointer.currentTarget.getBoundingClientRect();
                       eventDrag.current = { x: pointer.clientX, y: pointer.clientY, resize: box.height >= 24 && box.bottom - pointer.clientY <= 6 };
                       pointer.currentTarget.setPointerCapture(pointer.pointerId);
@@ -176,7 +215,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                       }
                       onOpen(event);
                     }}>
-                    <span className="block truncate text-cell">{event.start} {event.title}</span>
+                    <span className="block w-full truncate text-cell">{event.start} {event.title}</span>
                   </Button>
                 </div>
               ))}

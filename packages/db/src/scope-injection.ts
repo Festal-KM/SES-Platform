@@ -239,6 +239,7 @@ const TENANT_KEY_MOVING_RELATION_OVERRIDES: Readonly<Record<string, readonly str
     'engineers',
     'users',
     'memberships',
+    'calendarEvents',
     'partnerCompanies',
     'invitations',
     'sendingDomains',

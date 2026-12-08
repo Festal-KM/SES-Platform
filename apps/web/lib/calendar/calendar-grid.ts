@@ -7,7 +7,7 @@ export function formatClock(minutes: number) {
   return `${String(hours).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-function clockMinutes(clock: string) {
+export function clockMinutes(clock: string) {
   const [hours = 0, minutes = 0] = clock.split(':').map(Number);
   return hours * 60 + minutes;
 }

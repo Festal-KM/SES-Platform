@@ -60,6 +60,7 @@ const buttonVariants = cva(
         secondary:
           'border border-border-strong bg-bg text-fg hover:bg-bg-subtle active:bg-bg-inset',
         ghost: 'bg-transparent text-fg hover:bg-bg-subtle active:bg-bg-inset',
+        calendarEvent: 'bg-info-border text-fg hover:brightness-95 active:brightness-90',
       },
       /**
        * 🔴 **すべてのボタンを同じサイズ・同じ形状にしない**（§7.6）。primary は大きく、閲覧系はテキストリンクに落とす。
