@@ -116,6 +116,7 @@ function ContractStatus({ company, canManage, section }: Props & { readonly sect
   const signed = nda ? company.ndaSigned : company.masterAgreementSigned;
   const date = (nda ? company.ndaSignedOn : company.masterAgreementSignedOn)?.toISOString().slice(0, 10);
   const url = nda ? company.ndaDocumentUrl : company.masterAgreementDocumentUrl;
+  const documentFieldId = nda ? 'partner-nda-document-url' : 'partner-master-document-url';
   const statusLabel = t(signed ? 'partners.directory.signed' : 'partners.directory.unsigned');
 
   return (
@@ -135,18 +136,24 @@ function ContractStatus({ company, canManage, section }: Props & { readonly sect
               {t('partners.directory.signedOn')}
               <Input type="date" name={nda ? 'ndaSignedOn' : 'masterAgreementSignedOn'} defaultValue={date} className="min-h-11" />
             </label>
-            <label className="flex flex-col gap-1 text-cell">
-              {t('partners.directory.documentUrl')}
-              <Input type="url" name={nda ? 'ndaDocumentUrl' : 'masterAgreementDocumentUrl'} defaultValue={url ?? ''} maxLength={2048} className="min-h-11" />
-            </label>
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-cell">
+                <label htmlFor={documentFieldId}>{t('partners.directory.documentUrl')}</label>
+                {url && <DocumentLink url={url} />}
+              </div>
+              <Input id={documentFieldId} type="url" name={nda ? 'ndaDocumentUrl' : 'masterAgreementDocumentUrl'}
+                defaultValue={url ?? ''} maxLength={2048} className="min-h-11" />
+            </div>
           </div>
-          {url && <DocumentLink url={url} />}
         </PartnerDetailForm>
       ) : (
         <dl className="grid gap-3 sm:grid-cols-3">
           <FieldValue label={t('partners.directory.status')}>{statusLabel}</FieldValue>
           <FieldValue label={t('partners.directory.signedOn')}>{date ?? none()}</FieldValue>
-          <FieldValue label={t('partners.directory.documentUrl')}>{url ? <DocumentLink url={url} /> : none()}</FieldValue>
+          <div className="flex flex-wrap content-start items-baseline gap-x-2 gap-y-1 text-cell">
+            <dt className="text-fg-muted">{t('partners.directory.documentUrl')}</dt>
+            <dd>{url ? <DocumentLink url={url} /> : none()}</dd>
+          </div>
         </dl>
       )}
     </section>
@@ -154,7 +161,7 @@ function ContractStatus({ company, canManage, section }: Props & { readonly sect
 }
 
 function DocumentLink({ url }: { readonly url: string }) {
-  return <a href={url} target="_blank" rel="noopener noreferrer" className="self-start text-row text-brand underline">
+  return <a href={url} target="_blank" rel="noopener noreferrer" className="text-cell text-brand underline">
     {t('partners.directory.openDocument')}
   </a>;
 }
