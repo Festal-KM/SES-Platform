@@ -3,13 +3,16 @@ import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
 import { Badge, DataTable, EmptyState, PageBody, Toolbar } from '@ses/ui';
+import { numberedListPagination } from '../../../lib/api/numbered-list-pagination';
 import { resolveTenantCtxOutcome } from '../../../lib/auth/session';
 import { HOME_PATH } from '../../../lib/home/hrefs';
 import { listPartnerDirectory } from '../../../lib/partner-companies/directory';
+import { PARTNER_DIRECTORY_DEFAULT_LIMIT, partnerDirectoryHref } from '../../../lib/partner-companies/directory-hrefs';
 import { partnerCompanyListQuerySchema } from '../../../lib/partner-companies/schemas';
 import { PARTNER_LIST_TRAIL } from '../../../lib/shell/page-trail';
 import { PartnerDirectoryCopy, PartnerDirectoryRows } from './partner-directory-rows';
 import { PartnerDirectorySearch } from './partner-directory-search';
+import { ListPagination } from '../_shared/list-pagination';
 import { PageHeading } from '../_shell/page-heading';
 
 export const runtime = 'nodejs';
@@ -18,17 +21,22 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: t('partners.companies.title') };
 
 export default async function PartnerListPage({ searchParams }: {
-  readonly searchParams: Promise<{ readonly q?: string | string[] }>;
+  readonly searchParams: Promise<{ readonly q?: string | string[]; readonly page?: string | string[]; readonly limit?: string | string[] }>;
 }) {
   const outcome = await resolveTenantCtxOutcome();
   if (outcome.status === 'UNAUTHENTICATED') redirect('/signin');
   if (outcome.status === 'TWO_FACTOR_REQUIRED') redirect('/signin?step=2fa');
   if (outcome.ctx.partnerCompanyId !== null) redirect(HOME_PATH);
 
-  const { q } = await searchParams;
+  const { q, page: pageParam, limit: limitParam } = await searchParams;
   const parsed = partnerCompanyListQuerySchema.safeParse({ q: typeof q === 'string' ? q.slice(0, 100) : undefined });
   const query = parsed.success ? parsed.data.q ?? '' : '';
-  const rows = await listPartnerDirectory(outcome.ctx, query);
+  const requestedPage = typeof pageParam === 'string' && /^\d{1,7}$/.test(pageParam)
+    ? Math.max(1, Number(pageParam)) : 1;
+  const limit = limitParam === '50' ? 50 : limitParam === '100' ? 100 : PARTNER_DIRECTORY_DEFAULT_LIMIT;
+  const { rows, total, page } = await listPartnerDirectory(outcome.ctx, query, requestedPage, limit);
+  const pagination = numberedListPagination({ page, limit, total, displayed: rows.length },
+    (target, size = limit) => partnerDirectoryHref(query, target, size));
   const none = t('partnerCompanies.value.none');
 
   return (
@@ -38,8 +46,8 @@ export default async function PartnerListPage({ searchParams }: {
         <div className="flex flex-col gap-3">
           <Toolbar
             testIdPrefix="partner-directory-"
-            population={t('partners.directory.count').replace('{count}', String(rows.length))}
-            filters={<PartnerDirectorySearch initialQuery={query} />}
+            population={t('partners.directory.count').replace('{count}', String(total))}
+            filters={<PartnerDirectorySearch initialQuery={query} limit={limit} />}
           />
           <PartnerDirectoryRows>
             <DataTable
@@ -79,6 +87,7 @@ export default async function PartnerListPage({ searchParams }: {
                 testIdPrefix="partner-list-preparing-"
               />}
             />
+            {total > 0 && <ListPagination model={pagination} kind="partner" />}
           </PartnerDirectoryRows>
         </div>
       </PageBody>

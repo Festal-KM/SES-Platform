@@ -1,3 +1,12 @@
+.rows tbody tr:has([data-column-id='name'] a) {
+  cursor: pointer;
+}
+
+.rows [data-column-id='name'] a {
+  font-weight: inherit;
+  text-decoration: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
   td:not(:hover) .copy:not(:focus-visible) {
     opacity: 0;

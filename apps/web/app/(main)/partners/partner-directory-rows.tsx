@@ -11,7 +11,7 @@ export function PartnerDirectoryRows({ children }: { readonly children: ReactNod
   const router = useRouter();
 
   return (
-    <Card className="overflow-hidden" onClick={(event) => {
+    <Card className={`overflow-hidden ${styles.rows}`} onClick={(event) => {
       if (!(event.target instanceof Element) || event.target.closest('a, button')) return;
       if (window.getSelection()?.toString()) return;
       const href = event.target.closest('td')?.closest('tr')?.querySelector('a')?.getAttribute('href');

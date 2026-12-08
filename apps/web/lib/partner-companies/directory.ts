@@ -3,16 +3,24 @@ import { executionDenialMessageKey } from '../api/guards';
 
 const companyFields = { id: true, name: true, contactName: true, contactEmail: true, billingEmail: true, externalContentVisible: true } as const;
 
-export async function listPartnerDirectory(ctx: AuthenticatedTenantCtx, query: string) {
-  if (ctx.partnerCompanyId !== null) return [];
+export async function listPartnerDirectory(ctx: AuthenticatedTenantCtx, query: string, page: number, limit: number) {
+  if (ctx.partnerCompanyId !== null) return { rows: [], total: 0, page: 1 };
 
   // 部分一致の記号を、会社名に含まれる文字として扱う。
   const literal = query.replace(/[\\%_]/g, '\\$&');
-  return withTenant(ctx, (db) => db.partnerCompany.findMany({
-    where: literal ? { name: freeWordFilter(literal) } : {},
-    select: companyFields,
-    orderBy: [{ name: 'asc' }, { id: 'asc' }],
-  }));
+  const where = literal ? { name: freeWordFilter(literal) } : {};
+  return withTenant(ctx, async (db) => {
+    const total = await db.partnerCompany.count({ where });
+    const current = Math.min(page, Math.max(1, Math.ceil(total / limit)));
+    const rows = await db.partnerCompany.findMany({
+      where,
+      select: companyFields,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: (current - 1) * limit,
+      take: limit,
+    });
+    return { rows, total, page: current };
+  }, { isolationLevel: 'Serializable' });
 }
 
 export async function readPartnerDirectoryEntry(ctx: AuthenticatedTenantCtx, id: string) {
