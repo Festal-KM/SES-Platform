@@ -5,7 +5,7 @@
 // 🔴 テンプレートリテラルでキーを組み立てない（`lib/tenants/labels.ts` と同じ規律）。
 //    `Record<値集合, MessageKey>` にすることで、**値が増えたら文言の割り当てをコンパイラが強制する**
 //    （割り当て漏れが「コードがそのまま画面に出る」形で表に出るのを防ぐ）。
-import type { EngineerAvailability, EngineerCareerSource, EngineerEmploymentType, EngineerGender, RemoteMode } from '@ses/db';
+import type { EngineerAffiliationKind, EngineerAvailability, EngineerCareerSource, EngineerEmploymentType, EngineerGender, RemoteMode } from '@ses/db';
 import { t, type MessageKey } from '@ses/i18n';
 
 /**
@@ -56,16 +56,45 @@ export const ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS: Readonly<Record<EngineerEmpl
   FREELANCE: 'engineers.employmentType.FREELANCE',
 };
 
+/** ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）。所属区分とは独立した軸。 */
+export const ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS: Readonly<Record<EngineerAffiliationKind, MessageKey>> = {
+  OWN: 'engineers.affiliationKind.OWN',
+  BP: 'engineers.affiliationKind.BP',
+};
+
+/** 所属の選択肢の並び（クライアントから `@ses/db` の値を読まないためここに置く）。 */
+export const ENGINEER_AFFILIATION_KIND_OPTIONS = Object.keys(ENGINEER_AFFILIATION_KIND_MESSAGE_KEYS) as readonly EngineerAffiliationKind[];
+
+/** ✅ 2026-12-04（暫定: Issue #254）: 商流（何社先。`engineers.commercial_tier` の CHECK 1..5 と同じ）。 */
+export const ENGINEER_COMMERCIAL_TIER_MESSAGE_KEYS: Readonly<Record<1 | 2 | 3 | 4 | 5, MessageKey>> = {
+  1: 'engineers.commercialTier.1',
+  2: 'engineers.commercialTier.2',
+  3: 'engineers.commercialTier.3',
+  4: 'engineers.commercialTier.4',
+  5: 'engineers.commercialTier.5',
+};
+
+export const ENGINEER_COMMERCIAL_TIER_OPTIONS = [1, 2, 3, 4, 5] as const;
+
+/** BP の所属区分の表示（自社は `ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS`）。 */
+const BP_EMPLOYMENT_TYPE_MESSAGE_KEYS: Readonly<Record<EngineerEmploymentType, MessageKey>> = {
+  PROPER: 'engineers.ownershipDisplay.BP_PROPER',
+  FREELANCE: 'engineers.ownershipDisplay.BP_FREELANCE',
+};
+
 /**
  * ✅ 2026-12-02（宮田の指示）: 自社人材の所属区分は「自社プロパー」「自社フリーランス」のいずれか。
+ * ✅ 2026-12-04（暫定: Issue #254）: 所属が BP なら「BPプロパー」「BPフリーランス」。🔴 所属企業名・商流は出さない。
  * 取引先の人材は従来どおり「取引先」、自社で未設定（区分の導入前の行）は「自社」。
  */
 export function engineerOwnershipDisplay(
   ownership: 'HOST' | 'PARTNER',
   employmentType: EngineerEmploymentType | null | undefined,
+  affiliationKind?: EngineerAffiliationKind | null,
 ): string {
   if (ownership === 'PARTNER') return t('engineers.ownership.partner');
-  return employmentType ? t(ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS[employmentType]) : t('engineers.ownership.host');
+  if (!employmentType) return t('engineers.ownership.host');
+  return t((affiliationKind === 'BP' ? BP_EMPLOYMENT_TYPE_MESSAGE_KEYS : ENGINEER_EMPLOYMENT_TYPE_MESSAGE_KEYS)[employmentType]);
 }
 
 /**
@@ -108,3 +137,28 @@ export const ENGINEER_CAREER_SOURCE_MESSAGE_KEYS: Readonly<Record<EngineerCareer
 //    案件（`S-012` の勤務地）も同じ写像を使うため、機能モジュールに置いたままだと
 //    「案件の画面がエンジニアの labels を import する」形になる（`lib/format/db-values.ts` と同じ判断）。
 //    re-export は置かない —— 入口が 2 つあると片方だけが残る。
+
+/**
+ * ✅ 2026-12-04: スキル辞書のカテゴリの表示名。新規登録（`S-007` のカテゴリ → スキル選択）と人材詳細
+ *    （`S-006` の右カラムのスキル分類）が同じ 1 つの表を使う（登録画面から移した）。
+ *    🔴 表に無いカテゴリは値をそのまま出す（辞書に新しいカテゴリが足されても画面を落とさない）。
+ */
+export const SKILL_CATEGORY_MESSAGE_KEYS: Readonly<Record<string, MessageKey>> = {
+  LANGUAGE: 'engineers.intake.category.LANGUAGE',
+  FRAMEWORK: 'engineers.intake.category.FRAMEWORK',
+  DATABASE: 'engineers.intake.category.DATABASE',
+  CLOUD: 'engineers.intake.category.CLOUD',
+  INFRA: 'engineers.intake.category.INFRA',
+  AI: 'engineers.intake.category.AI',
+  PROCESS: 'engineers.intake.category.PROCESS',
+  SECURITY: 'engineers.intake.category.SECURITY',
+  TOOL: 'engineers.intake.category.TOOL',
+};
+
+/** 表示の並び（辞書のカテゴリを右カラムで分類するときの順）。 */
+export const SKILL_CATEGORY_ORDER: readonly string[] = Object.keys(SKILL_CATEGORY_MESSAGE_KEYS);
+
+export function skillCategoryLabel(category: string): string {
+  const key = SKILL_CATEGORY_MESSAGE_KEYS[category];
+  return key === undefined ? category : t(key);
+}

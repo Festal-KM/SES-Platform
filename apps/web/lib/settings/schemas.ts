@@ -119,6 +119,7 @@ export const ACCOUNT_JOB_TITLE_MAX_LENGTH = 60;
 export const updateAccountBodySchema = z.object({
   displayName: z.string().trim().min(1).max(DISPLAY_NAME_MAX_LENGTH).optional(),
   jobTitle: z.string().max(ACCOUNT_JOB_TITLE_MAX_LENGTH).nullable().optional(),
+  phoneNumber: z.string().trim().max(30).regex(/^(?:[0-9+()\s-]*[0-9][0-9+()\s-]*)?$/).nullable().optional(),
 });
 
 export type UpdateAccountBody = z.infer<typeof updateAccountBodySchema>;

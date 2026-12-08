@@ -127,6 +127,8 @@ export type NameCellProps = Omit<TableCellProps, 'whitespace' | 'children' | 'ti
    * 🔴 **折り返しの外に置く**（名称の `span` の外）—— 中に入れると 2 行目の行頭に点が回り込む。
    */
   readonly leading?: ReactNode;
+  /** 名称の隣に置くセル内操作。リンクの外に描く。 */
+  readonly trailing?: ReactNode;
 };
 
 export function NameCell({
@@ -137,9 +139,42 @@ export function NameCell({
   nameComponent: NameComponent,
   linkTestId,
   leading,
+  trailing,
   className,
   ...props
 }: NameCellProps) {
+  const content = (
+    <span
+      className={href === null || stretch === true ? NAME_CELL_TEXT_WRAP_CLASSES : NAME_CELL_TEXT_CLASSES}
+      title={name}
+    >
+      {/* 🔴 **印は名称の器の「中」に置く。** 器は `block`（`lg:truncate` のため）なので、
+          外に素の兄弟として置くと**行が分かれて行高が 2 倍になる**（2026-10-15 の実測:
+          47 → 70px）。中に置けば同じ行に流れ、切り詰めも効いたままである。
+          🔴 **リンク（`<a>`）の中には入れない** —— 印は名称の一部ではない。 */}
+      {leading === undefined ? null : (
+        <span className="mr-2 inline-block align-middle">{leading}</span>
+      )}
+      {href === null ? (
+        NameComponent === undefined ? (
+          name
+        ) : (
+          <NameComponent className={NAME_CELL_ACTION_CLASSES} data-testid={linkTestId}>
+            {name}
+          </NameComponent>
+        )
+      ) : (
+        <LinkComponent
+          href={href}
+          className={stretch === true ? NAME_CELL_ROW_LINK_CLASSES : NAME_CELL_LINK_CLASSES}
+          data-testid={linkTestId}
+        >
+          {name}
+        </LinkComponent>
+      )}
+    </span>
+  );
+
   return (
     <TableCell
       whitespace="normal"
@@ -151,37 +186,12 @@ export function NameCell({
       )}
       {...props}
     >
-      <span
-        className={
-          href === null || stretch === true ? NAME_CELL_TEXT_WRAP_CLASSES : NAME_CELL_TEXT_CLASSES
-        }
-        title={name}
-      >
-        {/* 🔴 **印は名称の器の「中」に置く。** 器は `block`（`lg:truncate` のため）なので、
-            外に素の兄弟として置くと**行が分かれて行高が 2 倍になる**（2026-10-15 の実測:
-            47 → 70px）。中に置けば同じ行に流れ、切り詰めも効いたままである。
-            🔴 **リンク（`<a>`）の中には入れない** —— 印は名称の一部ではない。 */}
-        {leading === undefined ? null : (
-          <span className="mr-2 inline-block align-middle">{leading}</span>
-        )}
-        {href === null ? (
-          NameComponent === undefined ? (
-            name
-          ) : (
-            <NameComponent className={NAME_CELL_ACTION_CLASSES} data-testid={linkTestId}>
-              {name}
-            </NameComponent>
-          )
-        ) : (
-          <LinkComponent
-            href={href}
-            className={stretch === true ? NAME_CELL_ROW_LINK_CLASSES : NAME_CELL_LINK_CLASSES}
-            data-testid={linkTestId}
-          >
-            {name}
-          </LinkComponent>
-        )}
-      </span>
+      {trailing === undefined ? content : (
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="min-w-0">{content}</div>
+          {trailing}
+        </div>
+      )}
     </TableCell>
   );
 }

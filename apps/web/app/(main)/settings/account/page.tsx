@@ -40,6 +40,7 @@ export default async function AccountSettingsPage() {
           initial={{
             displayName: settings.displayName,
             jobTitle: settings.jobTitle,
+            phoneNumber: settings.phoneNumber,
             email: settings.email,
           }}
           // 🔴 **解決済みのイニシャル**を渡す（切り出しは呼び出し側の責務。`@ses/ui` の `Avatar` の 🔴）。
@@ -51,6 +52,8 @@ export default async function AccountSettingsPage() {
             jobTitleLabel: t('account.jobTitle.label'),
             jobTitlePlaceholder: t('account.jobTitle.placeholder'),
             jobTitleUnset: t('account.jobTitle.unset'),
+            phoneLabel: t('account.phone.label'),
+            phoneNote: t('account.phone.note'),
             emailLabel: t('account.email.label'),
             emailReadOnlyNote: t('account.email.readOnlyNote'),
             roleLabel: t('account.role.label'),

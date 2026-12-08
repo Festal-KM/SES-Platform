@@ -94,6 +94,12 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
     const publicMemo: unknown = view.publicMemo;
     // @ts-expect-error 2026-12-02
     const internalMemo: unknown = view.internalMemo;
+    // @ts-expect-error 2026-12-04: 本人希望単価（仕入れ値）は存在しない
+    const desiredUnitPrice: unknown = view.desiredUnitPrice;
+    // @ts-expect-error 2026-12-04: 所属（自社 / BP）は存在しない
+    const affiliationKind: unknown = view.affiliationKind;
+    // @ts-expect-error 2026-12-04: 商流（何社先）は存在しない
+    const commercialTier: unknown = view.commercialTier;
     // @ts-expect-error 2026-12-02: 経歴サマリ・イニシャル・性別は存在しない
     const careerSummary: unknown = view.careerSummary;
     // @ts-expect-error 2026-12-02
@@ -137,6 +143,9 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
       preferenceNote,
       publicMemo,
       internalMemo,
+      desiredUnitPrice,
+      affiliationKind,
+      commercialTier,
       careerSummary,
       initials,
       gender,
@@ -153,7 +162,7 @@ describe('🔴 F-017 AC-1: 禁止フィールドが「型として」存在し�
       score,
       rank,
       rationale,
-    ]).toHaveLength(25);
+    ]).toHaveLength(28);
   });
 
   it('🔴 スキルは `name` だけを持つ（`skillId` / `sortKey` は並びの決定にしか使わない）', () => {

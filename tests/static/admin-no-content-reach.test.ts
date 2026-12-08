@@ -128,6 +128,10 @@ const FORBIDDEN_SELECT_KEYS: ReadonlySet<string> = new Set([
   // ✅ 2026-12-02: 人材の公開メモ・内部メモ（自由記述）。
   'publicMemo',
   'internalMemo',
+  // ✅ 2026-12-04: 本人希望単価（仕入れ値）・所属（自社 / BP）・商流（何社先）。
+  'desiredUnitPrice',
+  'affiliationKind',
+  'commercialTier',
   // ✅ 2026-12-02: 人材の経歴サマリ（自由記述）・イニシャル・性別。
   'careerSummary',
   'initials',

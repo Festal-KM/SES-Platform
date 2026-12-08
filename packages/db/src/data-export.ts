@@ -290,6 +290,17 @@ function nullableNumber(value: unknown): number | null {
   return typeof value === 'number' ? value : null;
 }
 
+/** ✅ 2026-12-03: `engineers.free_skills`（JSON）を返却の行にする。形の崩れた要素は捨てる。 */
+export function freeSkillRows(engineerId: string, value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const { label, yearsOfExperience } = item as { label?: unknown; yearsOfExperience?: unknown };
+    if (typeof label !== 'string' || typeof yearsOfExperience !== 'number') return [];
+    return [{ engineerId, skillName: label, yearsOfExperience: String(yearsOfExperience), level: null, source: 'FREE' as const }];
+  });
+}
+
 /**
  * 🔴 返却データセット（`F-064 AC-5` / `AC-6`）。**`SystemTenantCtx`（ホスト）でしか呼べない**（型）。
  *    依頼できるのはホストの `OWNER` / `ADMIN` だけであり（#77）、ジョブのホスト文脈と読める範囲が一致する。
@@ -324,7 +335,11 @@ export async function readClosingReturnDataset(ctx: SystemTenantCtx): Promise<Cl
         preferenceNote: r.preferenceNote,
         publicMemo: r.publicMemo,
         internalMemo: r.internalMemo,
+        desiredUnitPrice: r.desiredUnitPrice === null ? null : String(r.desiredUnitPrice),
+        affiliationKind: r.affiliationKind,
+        commercialTier: r.commercialTier === null ? null : String(r.commercialTier),
         careerSummary: r.careerSummary,
+        nearestStation: r.nearestStation,
         initials: r.initials,
         gender: r.gender,
         contactEmail: r.contactEmail,
@@ -333,13 +348,18 @@ export async function readClosingReturnDataset(ctx: SystemTenantCtx): Promise<Cl
         createdAt: isoDateTime(r.createdAt),
         updatedAt: isoDateTime(r.updatedAt),
       })),
-      engineerSkills: engineerSkills.map((r) => ({
-        engineerId: r.engineerId,
-        skillName: r.skill.name,
-        yearsOfExperience: r.yearsOfExperience.toString(),
-        level: r.level,
-        source: r.source,
-      })),
+      engineerSkills: [
+        ...engineerSkills.map((r) => ({
+          engineerId: r.engineerId,
+          skillName: r.skill.name,
+          yearsOfExperience: r.yearsOfExperience.toString(),
+          level: r.level,
+          source: r.source,
+        })),
+        // ✅ 2026-12-03: 辞書に無いスキル（`engineers.free_skills`）も同じファイルに `source = FREE` で返す
+        //    （ファイルの形は変えない。返却から漏らさない）。
+        ...engineers.flatMap((r) => freeSkillRows(r.id, r.freeSkills)),
+      ],
       engineerCareers: engineerCareers.map((r) => ({
         engineerId: r.engineerId,
         periodFrom: r.periodFrom,

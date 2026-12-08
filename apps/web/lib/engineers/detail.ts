@@ -136,6 +136,13 @@ export function engineerDetailSkillRows(
   }));
 }
 
+/** ✅ 2026-12-03: 辞書に無いスキルの行（名前と経験年数。レベルは持たない）。 */
+export function engineerDetailFreeSkillRows(
+  skills: readonly { readonly label: string; readonly yearsOfExperience: number }[],
+): readonly { readonly label: string; readonly years: string }[] {
+  return skills.map((skill) => ({ label: skill.label, years: formatYears(skill.yearsOfExperience) }));
+}
+
 /**
  * 🔴 **帯（`PageHeader`）の primary**（SP-22 段④。人間のワイヤーフレーム
  *    「SES Hub人材プロフィール画面.png」の見出し右の `[編集]`）。
@@ -206,7 +213,7 @@ export function engineerBasicRows(
       key: 'ownership',
       label: t('engineers.ownership.label'),
       // ✅ 2026-12-02: 自社人材は「自社プロパー」「自社フリーランス」で出す（取引先側の表示は ctx 由来のまま）。
-      value: view.ownership === 'HOST' && view.employmentType ? engineerOwnershipDisplay('HOST', view.employmentType) : ownershipLabel,
+      value: view.ownership === 'HOST' && view.employmentType ? engineerOwnershipDisplay('HOST', view.employmentType, view.affiliationKind) : ownershipLabel,
     },
     ...engineerHeadlineRows(view),
     {
@@ -218,6 +225,12 @@ export function engineerBasicRows(
       key: 'residencePrefecture',
       label: t('engineers.list.column.residence'),
       value: view.residencePrefecture ? t(PREFECTURE_MESSAGE_KEYS[view.residencePrefecture]) : none(),
+    },
+    // ✅ 2026-12-03: 最寄り駅（自社人材だけが持つ。取引先の人材は常に未設定）。
+    {
+      key: 'nearestStation',
+      label: t('engineers.nearestStation.label'),
+      value: view.nearestStation ? view.nearestStation : none(),
     },
     {
       key: 'remoteMode',

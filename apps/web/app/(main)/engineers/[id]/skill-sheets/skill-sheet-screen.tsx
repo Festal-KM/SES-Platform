@@ -44,6 +44,7 @@ import type {
   SkillSheetPreviewView,
   SkillSheetVersionView,
 } from '../../../../../lib/skill-sheets/service';
+import { requestSkillSheetDownloadUrl } from '../../../../../lib/skill-sheets/download-client';
 import {
   skillSheetUploadErrorKind,
   uploadSkillSheet,
@@ -299,18 +300,14 @@ export function SkillSheetScreen({
     if (downloadPhase === 'submitting') return;
     setDownloadPhase('submitting');
     setDownloadId(id);
-    try {
-      const response = await fetch(`/api/skill-sheets/${id}/download-url`);
-      if (!response.ok) {
-        setDownloadPhase('error');
-        return;
-      }
-      const body = (await response.json()) as { readonly url: string };
-      setDownloadPhase('idle');
-      window.location.assign(body.url);
-    } catch {
+    // ✅ 2026-12-04: 発行は `S-006` のスキルシートカードと同じ 1 本（`lib/skill-sheets/download-client.ts`）。
+    const url = await requestSkillSheetDownloadUrl(id);
+    if (url === null) {
       setDownloadPhase('error');
+      return;
     }
+    setDownloadPhase('idle');
+    window.location.assign(url);
   }
 
   return (

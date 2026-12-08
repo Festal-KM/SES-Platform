@@ -23,6 +23,7 @@ import { Alert, Button, Field, FieldError, Input } from '@ses/ui';
 export type AccountSettings = {
   readonly displayName: string;
   readonly jobTitle: string | null;
+  readonly phoneNumber: string | null;
   readonly email: string;
 };
 
@@ -32,6 +33,8 @@ export type AccountFormMessages = {
   readonly jobTitleLabel: string;
   readonly jobTitlePlaceholder: string;
   readonly jobTitleUnset: string;
+  readonly phoneLabel: string;
+  readonly phoneNote: string;
   readonly emailLabel: string;
   readonly emailReadOnlyNote: string;
   readonly roleLabel: string;
@@ -89,6 +92,7 @@ export function AccountForm({
 }) {
   const [displayName, setDisplayName] = useState(initial.displayName);
   const [jobTitle, setJobTitle] = useState(initial.jobTitle ?? '');
+  const [phoneNumber, setPhoneNumber] = useState(initial.phoneNumber ?? '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +116,7 @@ export function AccountForm({
         cache: 'no-store',
         // 🔴 **空文字は `null`（未設定）として送る** —— サーバ側でも畳むが、
         //    「空欄のまま保存したら未設定に戻る」ことを画面の側でも成立させる。
-        body: JSON.stringify({ displayName, jobTitle: jobTitle.trim() === '' ? null : jobTitle }),
+        body: JSON.stringify({ displayName, jobTitle: jobTitle.trim() || null, phoneNumber: phoneNumber.trim() || null }),
       });
       if (!response.ok) throw new Error(messages.saveFailed);
       setSaved(true);
@@ -188,6 +192,12 @@ export function AccountForm({
             onChange={(event) => setJobTitle(event.target.value)}
             data-testid="account-job-title"
           />
+        </Field>
+
+        <Field label={messages.phoneLabel} htmlFor="account-phone">
+          <Input id="account-phone" name="phoneNumber" type="tel" autoComplete="tel" maxLength={30}
+            value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} />
+          <p className="text-cell text-fg-muted">{messages.phoneNote}</p>
         </Field>
 
         <ReadOnlyRow label={messages.emailLabel} value={initial.email} note={messages.emailReadOnlyNote} />

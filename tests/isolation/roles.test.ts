@@ -475,10 +475,15 @@ const GATE_PROBE_DENIED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'preference_note',
     'public_memo', // ✅ 2026-12-02
     'internal_memo', // ✅ 2026-12-02
+    'desired_unit_price', // ✅ 2026-12-04
+    'affiliation_kind', // ✅ 2026-12-04
+    'commercial_tier', // ✅ 2026-12-04
     'career_summary', // ✅ 2026-12-02
     'initials', // ✅ 2026-12-02
     'gender', // ✅ 2026-12-02
     'career_summary_draft', // ✅ 2026-12-02
+    'nearest_station', // ✅ 2026-12-03
+    'free_skills', // ✅ 2026-12-03
     'retention_expires_at',
     'pii_purged_at',
   ],

@@ -79,6 +79,7 @@ const PARTNER_CITY = '渋谷区';
 const PARTNER_PREFERENCE_NOTE = '週 3 リモート希望（営業メモ）';
 const PARTNER_PUBLIC_MEMO = '公開メモ: 取引先の補足（匿名候補に出してはならない）';
 const PARTNER_INTERNAL_MEMO = '内部メモ: 取引先の社内事情（匿名候補に出してはならない）';
+const PARTNER_DESIRED_UNIT_PRICE = 712_345; // ✅ 2026-12-04: 本人希望単価（匿名候補に出してはならない。丸めた単価と衝突しない値）
 const PARTNER_CAREER_SUMMARY = '経歴サマリ: 取引先の人材の要約（匿名候補に出してはならない）';
 /** ✅ 2026-12-02: 他の値と衝突しない綴り（短い値は別の文字列に偶然含まれうるため長めにする）。 */
 const PARTNER_INITIALS = 'Q.X.Z.W';
@@ -144,6 +145,10 @@ beforeAll(async () => {
       preferenceNote: PARTNER_PREFERENCE_NOTE,
       publicMemo: PARTNER_PUBLIC_MEMO,
       internalMemo: PARTNER_INTERNAL_MEMO,
+      // ✅ 2026-12-04: API からは書けない値だが、DB にあっても匿名候補に出ないことを確かめる。
+      desiredUnitPrice: PARTNER_DESIRED_UNIT_PRICE,
+      affiliationKind: 'BP',
+      commercialTier: 3,
       careerSummary: PARTNER_CAREER_SUMMARY,
       initials: PARTNER_INITIALS,
       gender: 'FEMALE',
@@ -303,6 +308,7 @@ const FORBIDDEN_VALUES: readonly { readonly label: string; readonly value: strin
   { label: 'engineers.preference_note（営業メモ）', value: PARTNER_PREFERENCE_NOTE },
   { label: 'engineers.public_memo（公開メモ）', value: PARTNER_PUBLIC_MEMO },
   { label: 'engineers.internal_memo（内部メモ）', value: PARTNER_INTERNAL_MEMO },
+  { label: 'engineers.desired_unit_price（本人希望単価）', value: String(PARTNER_DESIRED_UNIT_PRICE) },
   { label: 'engineers.career_summary（経歴サマリ）', value: PARTNER_CAREER_SUMMARY },
   { label: 'engineers.initials（イニシャル）', value: PARTNER_INITIALS },
   { label: 'engineers.career_summary_draft（経歴サマリの AI 下書き）', value: PARTNER_CAREER_SUMMARY_DRAFT },
@@ -336,6 +342,9 @@ const FORBIDDEN_KEYS: readonly string[] = [
   'preferenceNote',
   'publicMemo', // ✅ 2026-12-02
   'internalMemo', // ✅ 2026-12-02
+  'desiredUnitPrice', // ✅ 2026-12-04（本人希望単価）
+  'affiliationKind', // ✅ 2026-12-04（所属。暫定: Issue #254）
+  'commercialTier', // ✅ 2026-12-04（商流。暫定: Issue #254）
   'careerSummary', // ✅ 2026-12-02
   'careerSummaryDraft', // ✅ 2026-12-02
   'initials', // ✅ 2026-12-02

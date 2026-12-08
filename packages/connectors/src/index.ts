@@ -383,4 +383,4 @@ export function createConnectors(
   };
 }
 
-export { INTAKE_PARSE_JOB, type IntakeParseJob, type IntakeParseJobQueue } from './queues.js';
+export { INTAKE_PARSE_JOB, INTAKE_CAREER_SUMMARY_JOB, type IntakeParseJob, type IntakeParseJobQueue } from './queues.js';

@@ -195,6 +195,7 @@ model User {
   /// ✅ 2026-10-16（Issue #95）: 役職。本人が `S-048` で編集する自由入力。null = 未設定。
   ///    🔴 自分の 1 行に絞るのはアプリ層の責務（users_c3_update は所属スコープ全体を許す）。
   jobTitle               String?   @map("job_title")
+  phoneNumber            String?   @map("phone_number")
   passwordHash           String    @map("password_hash") // Argon2id
   passwordResetTokenHash String?   @map("password_reset_token_hash") // SHA-256
   passwordResetExpiresAt DateTime? @map("password_reset_expires_at") @db.Timestamptz(3)
@@ -273,6 +274,21 @@ model PartnerCompany {
   name         String
   contactName  String?   @map("contact_name")
   contactEmail String?   @map("contact_email")
+  billingEmail String? @map("billing_email")
+  externalContentVisible Boolean @default(true) @map("external_content_visible")
+  invoiceRegistrationNumber String? @map("invoice_registration_number")
+  dispatchLicenseNumber String? @map("dispatch_license_number")
+  hasPrivacyMark Boolean? @map("has_privacy_mark")
+  hasIsms Boolean? @map("has_isms")
+  headOfficeAddress String? @map("head_office_address")
+  businessDescription String? @map("business_description")
+  paymentTerms String? @map("payment_terms")
+  ndaSigned Boolean @default(false) @map("nda_signed")
+  ndaSignedOn DateTime? @map("nda_signed_on") @db.Date
+  ndaDocumentUrl String? @map("nda_document_url")
+  masterAgreementSigned Boolean @default(false) @map("master_agreement_signed")
+  masterAgreementSignedOn DateTime? @map("master_agreement_signed_on") @db.Date
+  masterAgreementDocumentUrl String? @map("master_agreement_document_url")
   suspendedAt  DateTime? @map("suspended_at") @db.Timestamptz(3) // F-007 AC-2。データは残す
   invitedAt    DateTime  @map("invited_at") @db.Timestamptz(3)
 
@@ -423,6 +439,11 @@ model Engineer {
   availability          String    @default("WORKING")
   availableFrom         DateTime? @map("available_from") @db.Date // 稼働可能時期（F-045 が満了日/離任日で更新）
   residencePrefecture    String? @map("residence_prefecture")
+  /// ✅ 2026-12-03: 最寄り駅（自由記述。50 文字まで。CHECK）。🔴 匿名候補・提案の凍結・AI 入力・コピペ用サマリには使わない
+  nearestStation        String?   @map("nearest_station")
+  /// ✅ 2026-12-03: 辞書に無いスキル（`[{ label, yearsOfExperience }]`。50 件まで。CHECK）。辞書に加わるまでの置き場。
+  /// 🔴 検索・マッチング・匿名候補・提案の凍結・AI 入力には使わない（辞書に正規化されていないため）
+  freeSkills            Json      @default("[]") @map("free_skills")
   utilizationRate       Int?      @map("utilization_rate") // 稼働率（0〜100%）
   /// EngineerEmploymentType（PROPER / FREELANCE。CHECK）。✅ 2026-12-02 自社人材管理の「所属区分」（自社プロパー / 自社フリーランス）
   employmentType        String?   @map("employment_type")
@@ -439,6 +460,12 @@ model Engineer {
   publicMemo            String?   @map("public_memo")
   /// ✅ 2026-12-02: 内部メモ（社内だけ。2000 文字まで。CHECK）。🔴 社外に出る画面・文面・AI 入力・検索には使わない
   internalMemo          String?   @map("internal_memo")
+  /// ✅ 2026-12-04: 本人希望単価（月額・円。CHECK >= 0）。自社人材かつ `employment_type = FREELANCE` のときだけ意味を持つ。🔴 社内だけの仕入れ値。一覧・匿名候補・提案の凍結・コピペ用サマリ・検索・AI 入力・運営者/ゲートの DB ロールには出さない
+  desiredUnitPrice      Int?      @map("desired_unit_price")
+  /// ✅ 2026-12-04（暫定: Issue #254）: 所属（OWN = 自社 / BP = パートナー。TEXT + CHECK）。自社人材だけが意味を持つ。🔴 一覧（#15）・匿名候補・提案の凍結・コピペ用サマリ・AI 入力・運営者/ゲートの DB ロールには出さない
+  affiliationKind       String    @default("OWN") @map("affiliation_kind")
+  /// ✅ 2026-12-04（暫定: Issue #254）: 商流（何社先。1〜5。CHECK）。`affiliation_kind = BP` のときだけ意味を持つ。🔴 非開示の扱いは本人希望単価と同じ
+  commercialTier        Int?      @map("commercial_tier")
   /// ✅ 2026-12-02: 経歴サマリ（コピペ用サマリの最後に載る経歴の要約文。2000 文字まで。CHECK）。🔴 コピペ用サマリ以外の社外に出る画面・文面（匿名候補・提案の凍結）・AI 入力・検索には使わない
   careerSummary         String?   @map("career_summary")
   /// ✅ 2026-12-02: イニシャル（「Y.Y」。英字・ドット・空白で 10 文字まで。大文字に揃える）。🔴 コピペ用サマリの【氏名】だけに使う。匿名候補・提案の凍結・AI 入力・検索・マッチングには使わない

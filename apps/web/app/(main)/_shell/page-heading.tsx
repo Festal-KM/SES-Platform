@@ -41,6 +41,7 @@
 // 5. **アイコンを 1 つも使わない**（§7.5「見出し全部」「ボタン全部」）。
 // 6. **`'use client'` を宣言しない**（状態もイベントハンドラも持たない）。
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { t } from '@ses/i18n';
 import { PageHeader, type PageHeaderAction, type PageHeaderCrumb } from '@ses/ui';
 import type { PageCrumb, PagePrimaryAction } from '../../../lib/shell/page-trail';
@@ -53,6 +54,7 @@ export type PageHeadingProps = {
    * 画面本体が持つ詳細画面のためである（上の 🔴 1）。
    */
   readonly title?: string | null;
+  readonly titleAccessory?: ReactNode;
   /** primary アクション（1 つ）。無い画面は省略する。 */
   readonly primaryAction?: PagePrimaryAction | null;
   /**
@@ -101,6 +103,7 @@ function resolveTrail(trail: readonly PageCrumb[], linkTestId: string | undefine
 export function PageHeading({
   trail,
   title = null,
+  titleAccessory,
   primaryAction = null,
   canAct = false,
   testId,
@@ -120,6 +123,7 @@ export function PageHeading({
       trail={resolveTrail(trail, linkTestId)}
       breadcrumbLabel={t('shell.breadcrumb.label')}
       title={title}
+      titleAccessory={titleAccessory}
       action={action}
       // 🔴 属性名は `testId` のまま（`tests/static/testid-inventory.test.ts` の `ATTRIBUTE_NAMES` が
       //    見る名前であり、`UNRESOLVED_ALLOWLIST` に載っているこのファイルの「穴」がこれである ——

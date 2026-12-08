@@ -60,13 +60,14 @@
 //    「`'use client'` を宣言するファイル = overlay 6 部品」の凍結は **1 行も動いていない。**
 export { Dialog } from './components/dialog.js';
 export type { DialogProps } from './components/dialog.js';
-export { Drawer } from './components/drawer.js';
+export { Drawer, FormDrawer } from './components/drawer.js';
 export type {
   DrawerDetailLink,
   DrawerItem,
   DrawerLinkProps,
   DrawerPassThrough,
   DrawerProps,
+  FormDrawerProps,
 } from './components/drawer.js';
 export { DROPDOWN_MENU_MAX_ITEMS, DropdownMenu } from './components/dropdown-menu.js';
 export type {

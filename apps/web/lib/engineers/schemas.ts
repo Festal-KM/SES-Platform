@@ -17,10 +17,10 @@
 //    **値が DB に届かないこと**であり、strip はそれを構造的に満たす。
 //
 // 🔴 **入力項目は `BR-52` の範囲に限る**（`F-008 AC-1`）。本籍・家族構成・健康情報・信条に
-//    あたるキーを 1 つも持たない。`birthDate` / `affiliationLabel`（現所属会社名）も
-//    **本タスクの入力には含めない** —— `docs/04` §S-007 のセクション 1 / 6 に入力欄が無く、
-//    「集めていない情報は漏れない」（`BR-52`）を守るため、列があることを理由に入力欄を作らない。
-//    （`affiliationLabel` は `F-032` のスキルシート抽出が埋める列である。docs/05 §3.4）
+//    あたるキーを 1 つも持たない。`birthDate` は入力に含めない（列があることを理由に入力欄を作らない）。
+//    ✅ 2026-12-04（宮田の指示。暫定: Issue #254）: `affiliationLabel`（所属企業名）は、自社台帳の人材の所属が BP の
+//    ときだけ #14 / #16 で書ける（ホストだけ。それ以外の所属では `null` を保存する。`work-style-rules.ts`）。
+//    従来の扱い（提案の凍結に載り経路 2 で開示される / ゲート PII 層の検査対象 / AI に送る前に伏せる）は変えない。
 //
 // 🔴 `.refine()` をトップレベルに使わない（`withApiRoute` の `assertBoundarySchema` が
 //    `.shape` を読むため。`partner-companies/schemas.ts` と同じ理由）。単価レンジの大小関係や
@@ -33,6 +33,9 @@ import {
   ENGINEER_SKILL_MODES,
   REMOTE_MODES,
   ENGINEER_EMPLOYMENT_TYPES,
+  ENGINEER_AFFILIATION_KINDS,
+  ENGINEER_COMMERCIAL_TIER_MIN,
+  ENGINEER_COMMERCIAL_TIER_MAX,
   ENGINEER_GENDERS,
   OFFICE_DAYS_PER_WEEK_MIN,
   OFFICE_DAYS_PER_WEEK_MAX,
@@ -46,8 +49,12 @@ import { ENGINEER_WORK_STYLE_FILTERS } from './work-style-filter';
 /** 氏名（社内表示用）。DB は TEXT。過大な入力を境界で止める。 */
 const DISPLAY_NAME_MAX_LENGTH = 100;
 const PREFERENCE_NOTE_MAX_LENGTH = 1000;
+/** ✅ 2026-12-04: 所属企業名（BP）。 */
+const AFFILIATION_LABEL_MAX_LENGTH = 100;
 /** ✅ 2026-12-02: 公開メモ・内部メモ・経歴サマリ（DB の CHECK `char_length <= 2000` と同じ値）。 */
 export const ENGINEER_MEMO_MAX_LENGTH = 2000;
+/** ✅ 2026-12-03: 最寄り駅の上限（DB の CHECK と同じ）。 */
+export const NEAREST_STATION_MAX_LENGTH = 50;
 /** ✅ 2026-12-02: イニシャル（大文字に揃えた後の形。英字・ドット・空白で 1〜10 文字）。 */
 // 🔴 頭文字だけを受け付ける（1 文字ずつ `.` か空白で区切る。最大 4 文字。`YY` のような続け書きは `SATO` と区別できないので受け付けない）。`YAMADA` のような
 //    名字そのものが社外へ貼る【氏名】行に載らないようにする（コードレビューの指摘。DB の CHECK と同じ式）。
@@ -62,6 +69,8 @@ const YEARS_MAX = 99;
 const SKILLS_MAX = 100;
 const NEW_SKILL_LABELS_MAX = 20;
 const NEW_SKILL_LABEL_MAX_LENGTH = 80;
+/** ✅ 2026-12-03: 辞書に無いスキルの上限（DB の CHECK と同じ）。 */
+export const FREE_SKILLS_MAX = 50;
 
 /** 電話番号。国内外の表記ゆれを許し、記号だけに制限する（形式の正規化は行わない）。 */
 const CONTACT_PHONE_PATTERN = /^[0-9+\-()\s]+$/;
@@ -127,10 +136,34 @@ const engineerFields = {
   unitPriceMin: z.number().int().min(0).max(UNIT_PRICE_MAX).nullable(),
   unitPriceMax: z.number().int().min(0).max(UNIT_PRICE_MAX).nullable(),
   residencePrefecture: z.enum(PREFECTURE_CODES).nullable(),
+  /** ✅ 2026-12-03: 最寄り駅（自由記述）。 */
+  nearestStation: z.string().trim().max(NEAREST_STATION_MAX_LENGTH).nullable(),
+  /**
+   * ✅ 2026-12-03（宮田の指示「名前と経験年数ごと保存する」）: 辞書に無いスキル。指定されたらその集合で置き換える。
+   * 同じ名前（全角半角・大文字小文字を無視）を 2 度持たない。名前は新語候補としても起票する（`service.ts`）。
+   */
+  freeSkills: z
+    .array(z.object({
+      label: z.string().trim().min(1).max(NEW_SKILL_LABEL_MAX_LENGTH),
+      yearsOfExperience: z.number().min(0).max(YEARS_MAX).transform(floorExperienceYears),
+    }))
+    .max(FREE_SKILLS_MAX)
+    .refine((rows) => new Set(rows.map((row) => row.label.normalize('NFKC').toLowerCase())).size === rows.length, { message: 'duplicate' }),
   prefecture: z.enum(PREFECTURE_CODES).nullable(),
   remoteMode: z.enum(REMOTE_MODES).nullable(),
   /** ✅ 2026-12-02: 所属区分（自社プロパー / 自社フリーランス）。 */
   employmentType: z.enum(ENGINEER_EMPLOYMENT_TYPES).nullable(),
+  /**
+   * ✅ 2026-12-04（宮田の指示）: 本人希望単価（月額・円）。自社フリーランスだけが持つ社内の仕入れ値。
+   * 🔴 取引先は送れない / 所属区分がフリーランスでなければ保存しない（`work-style-rules.ts`）。一覧・匿名候補・提案の凍結・AI 入力には載せない。
+   */
+  desiredUnitPrice: z.number().int().min(0).max(UNIT_PRICE_MAX).nullable(),
+  /** ✅ 2026-12-04（暫定: Issue #254）: 所属（自社 / BP）。🔴 ホストの自社人材だけ。所属区分とは独立。 */
+  affiliationKind: z.enum(ENGINEER_AFFILIATION_KINDS),
+  /** ✅ 2026-12-04（暫定: Issue #254）: 所属企業名（所属が BP のときだけ保存）。 */
+  affiliationLabel: z.string().trim().max(AFFILIATION_LABEL_MAX_LENGTH).nullable(),
+  /** ✅ 2026-12-04（暫定: Issue #254）: 商流（何社先。所属が BP のときだけ保存）。🔴 社内だけの値。 */
+  commercialTier: z.number().int().min(ENGINEER_COMMERCIAL_TIER_MIN).max(ENGINEER_COMMERCIAL_TIER_MAX).nullable(),
   /** ✅ 2026-12-02: 「週○回まで出社可能」の回数（週あたりの出社上限）（`remoteMode = PARTIAL_REMOTE` のときだけ保存する。`service.ts`）。 */
   officeDaysPerWeek: z.number().int().min(OFFICE_DAYS_PER_WEEK_MIN).max(OFFICE_DAYS_PER_WEEK_MAX).nullable(),
   /** 🔴 `BR-52`: 希望条件の自由記述。**営業判断に不要な情報の置き場所にしない**（画面で明示する）。 */
@@ -186,9 +219,15 @@ export const createEngineerBodySchema = z.object({
   unitPriceMin: engineerFields.unitPriceMin.default(null),
   unitPriceMax: engineerFields.unitPriceMax.default(null),
   residencePrefecture: engineerFields.residencePrefecture.optional(),
+  nearestStation: engineerFields.nearestStation.optional(),
+  freeSkills: engineerFields.freeSkills.optional(),
   prefecture: engineerFields.prefecture.default(null),
   remoteMode: engineerFields.remoteMode.default(null),
   employmentType: engineerFields.employmentType.optional(),
+  desiredUnitPrice: engineerFields.desiredUnitPrice.optional(),
+  affiliationKind: engineerFields.affiliationKind.optional(),
+  affiliationLabel: engineerFields.affiliationLabel.optional(),
+  commercialTier: engineerFields.commercialTier.optional(),
   officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.default(null),
   publicMemo: engineerFields.publicMemo.default(null),
@@ -202,6 +241,8 @@ export const createEngineerBodySchema = z.object({
   newSkillLabels: engineerFields.newSkillLabels.default([]),
   // 🔴 0 行は正常（`F-008 AC-5`）。既定は `[]` であり、経歴が無いことを理由に登録を拒まない。
   careers: engineerFields.careers.default([]),
+  // ✅ 2026-12-03: 経歴サマリを「AIで生成」したときの実行記録（出所の引き継ぎと、同じ入力での再生成の抑止に使う）。
+  careerSummaryAiRunId: z.uuid().optional(),
 });
 
 export type CreateEngineerBody = z.infer<typeof createEngineerBodySchema>;
@@ -223,9 +264,15 @@ export const updateEngineerBodySchema = z.object({
   unitPriceMin: engineerFields.unitPriceMin.optional(),
   unitPriceMax: engineerFields.unitPriceMax.optional(),
   residencePrefecture: engineerFields.residencePrefecture.optional(),
+  nearestStation: engineerFields.nearestStation.optional(),
+  freeSkills: engineerFields.freeSkills.optional(),
   prefecture: engineerFields.prefecture.optional(),
   remoteMode: engineerFields.remoteMode.optional(),
   employmentType: engineerFields.employmentType.optional(),
+  desiredUnitPrice: engineerFields.desiredUnitPrice.optional(),
+  affiliationKind: engineerFields.affiliationKind.optional(),
+  affiliationLabel: engineerFields.affiliationLabel.optional(),
+  commercialTier: engineerFields.commercialTier.optional(),
   officeDaysPerWeek: engineerFields.officeDaysPerWeek.optional(),
   preferenceNote: engineerFields.preferenceNote.optional(),
   publicMemo: engineerFields.publicMemo.optional(),

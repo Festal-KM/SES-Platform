@@ -75,7 +75,10 @@ describe('カタログの構造', () => {
   describe('③ docs/04 §7.8 用語の統一（T-12-18 ⑯）', () => {
     it('🔴 寄せる前の語（やめる / 戻る〔取消〕/ 再試行 / （不明） / （なし））が値として 1 つも残っていない', () => {
       const retired = new Set(['やめる', '戻る', '再試行', '再試行する', '（不明）', '（なし）', '却下をやめる']);
-      const remaining = Object.entries(ja).filter(([, value]) => retired.has(value)).map(([key]) => key);
+      // ✅ 2026-12-03（宮田の指示）: 人材登録の確認画面から入力画面へ「戻る」。取消ではなく前の段へ戻る操作
+      //    （入力値はそのまま残る）なので、取消の言い換えとしての「戻る」には当たらない。
+      const backToPreviousStep = new Set(['engineers.intake.confirmBack']);
+      const remaining = Object.entries(ja).filter(([key, value]) => retired.has(value) && !backToPreviousStep.has(key)).map(([key]) => key);
       expect(remaining).toEqual([]);
       // 文中の「再試行してください」も動詞形（「もう一度お試しください」）に寄せた（§7.3）。
       expect(Object.entries(ja).filter(([, value]) => value.includes('再試行してください')).map(([key]) => key)).toEqual([]);
@@ -93,6 +96,7 @@ describe('カタログの構造', () => {
           'engineerShares.revoke.confirmCancel',
           'engineerShares.share.confirmCancel',
           'engineers.cancel',
+          'engineers.detail.edit.cancel', // ✅ 2026-12-04 S-006 改訂 51（その場編集・経歴ドロワーの取消）
           'members.revoke.cancel',
           'members.roleChange.cancel',
           'partnerCompanies.suspend.cancel',

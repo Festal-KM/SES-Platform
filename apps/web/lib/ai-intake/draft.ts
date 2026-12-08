@@ -29,7 +29,7 @@ function labeledLine(text: string, labels: readonly string[], multiline = false)
 /** 氏名や単価を含む原文はブラウザー内で処理し、入力済みの下書きへ反映する。 */
 export function intakeDraftFromText(text: string, kind: 'PROJECT' | 'ENGINEER'): IntakeDraft {
   const name = labeledLine(text, kind === 'PROJECT' ? ['案件名', '案件'] : ['氏名', '名前', '要員名']);
-  const summary = labeledLine(text, kind === 'PROJECT' ? ['案件概要', '業務概要', '内容'] : ['希望条件', '概要'], true);
+  const summary = labeledLine(text, kind === 'PROJECT' ? ['案件概要', '業務概要', '内容'] : ['補足情報', '希望条件', '概要'], true);
   const date = labeledLine(text, kind === 'PROJECT' ? ['開始日', '開始時期'] : ['稼働可能日', '稼働開始日']);
   const day = date?.match(/^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?$/);
   const iso = day ? `${day[1]}-${day[2]!.padStart(2, '0')}-${day[3]!.padStart(2, '0')}` : undefined;
