@@ -402,6 +402,9 @@ export function buildNavSections(context: NavContext): readonly NavSection[] {
   if (context.audience === 'PARTNER' && isEngineerShareRole(context.role)) {
     engineers.push(link('engineer-shares', 'shell.nav.partner.shares', 'share-2', '/engineer-shares'));
   }
+  if (context.audience === 'PARTNER') {
+    engineers.push(link('published-engineers', 'engineers.publication.received', 'users', '/published-engineers'));
+  }
   return [
     {
       id: 'engineers',

@@ -243,7 +243,7 @@ const HOST_ONLY_ADDED_HREFS: readonly string[] = [
 function addedHrefsFor(role: TenantRole): readonly string[] {
   return [
     ...FOLD_ADDED_HREFS,
-    ...(audienceOf(role) === 'HOST' ? HOST_ONLY_ADDED_HREFS : []),
+    ...(audienceOf(role) === 'HOST' ? HOST_ONLY_ADDED_HREFS : ['/published-engineers']),
   ].sort();
 }
 
@@ -506,7 +506,7 @@ describe('🔴 ④ 第 2 階層が現に描かれている（データだけ在�
     // 帯を描かない（`navSectionsWithTabs` が外す）が、サイドバーの項目が入口を持つ。
     for (const role of AUDIENCE_ROLES.PARTNER) {
       const section = sectionAt(buildNavSections({ audience: 'PARTNER', role }), '/engineers');
-      expect(section?.items.map((item) => item.id), role).toEqual(['engineers', 'engineer-shares']);
+      expect(section?.items.map((item) => item.id), role).toEqual(['engineers', 'engineer-shares', 'published-engineers']);
     }
     for (const role of AUDIENCE_ROLES.HOST) {
       expect(sectionAt(buildNavSections({ audience: 'HOST', role }), '/engineers'), role).toBeNull();

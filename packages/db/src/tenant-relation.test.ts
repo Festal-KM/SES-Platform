@@ -162,6 +162,8 @@ describe('🔴 逆リレーション（他モデルのテナントキー列を�
       'projectPublishRequests', // T-07-09（docs/05 §11.11）
       'matchCandidates',
       'engineerShares',
+      'engineerPublications',
+      'engineerPublicationProfiles',
       'proposalRequests',
       'proposals',
       'engineerSnapshots',
@@ -206,7 +208,7 @@ describe('🔴 逆リレーション（他モデルのテナントキー列を�
     expect(tenantKeyMovingRelationsOf('Tenant')).toEqual(expected);
   });
 
-  it('🔴 Issue #33: PartnerCompany の逆リレーション 13 本が実体と宣言で一致する（複合 FK の対照）', () => {
+  it('🔴 Issue #33: PartnerCompany の逆リレーション 15 本が実体と宣言で一致する（複合 FK の対照）', () => {
     const partnerCompany = MODELS.find((model) => model.name === 'PartnerCompany');
     expect(partnerCompany).toBeDefined();
     // 🔴 docs/05 §3.3.1 の A 群 13 列に 1 対 1 で対応する。ここが 0 本に戻ったら、
@@ -218,6 +220,8 @@ describe('🔴 逆リレーション（他モデルのテナントキー列を�
       'engineers',
       'projectVisibilities',
       'engineerShares',
+      'engineerPublications',
+      'engineerPublicationProfiles',
       'proposals',
       'proposalRequests',
       'chatThreads',
@@ -228,7 +232,7 @@ describe('🔴 逆リレーション（他モデルのテナントキー列を�
     ];
     expect(inverseTenantKeyRelations(partnerCompany as DmmfModel)).toEqual(expected);
     expect(tenantKeyMovingRelationsOf('PartnerCompany')).toEqual(expected);
-    expect(expected).toHaveLength(13);
+    expect(expected).toHaveLength(15);
   });
 
   it('🔴 T-02-05: Subscription は射程外モデルのため Tenant.subscription は逆リレーションに現れない', () => {
@@ -243,8 +247,8 @@ describe('🔴 逆リレーション（他モデルのテナントキー列を�
     // 🔴 T-09-12: `engineer_careers` の複合 FK `(tenant_id, engineer_id)` により、
     //    `Engineer.engineerCareers` が `engineer_careers.tenant_id` を書ける逆リレーションになった
     //    （docs/05 §3.4）。`Engineer.tenant`（順方向）はここに現れない。
-    expect(inverseTenantKeyRelations(engineer as DmmfModel)).toEqual(['engineerCareers']);
-    expect(tenantKeyMovingRelationsOf('Engineer')).toEqual(['engineerCareers']);
+    expect(inverseTenantKeyRelations(engineer as DmmfModel)).toEqual(['engineerCareers', 'engineerPublications']);
+    expect(tenantKeyMovingRelationsOf('Engineer')).toEqual(['engineerCareers', 'engineerPublications']);
   });
 
   it('🔴 T-09-12: EngineerCareer の裏付けリレーションは tenant と engineer（複合 FK）の 2 本である', () => {

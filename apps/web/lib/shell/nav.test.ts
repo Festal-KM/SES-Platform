@@ -165,6 +165,7 @@ const MOCKUP_SECTIONS = {
     // 🔴 `共有の設定`（`S-015`。経路 4）は**取引先にだけ**在り、`候補者一覧` の直下に置く
     //    （母集団が同じ台帳であり、稼働が決まった人材の共有解除は時間勝負である。§11-13）。
     ['engineers', 'engineer-shares', 'shell.nav.partner.shares', '/engineer-shares'],
+    ['engineers', 'published-engineers', 'engineers.publication.received', '/published-engineers'],
     ['projects', 'projects', 'shell.section.projects.list', '/projects'],
     // 🔴 **所属で 2 枚とも同じである**（向きは画面の中で示す。`nav.ts` の 🔴）。
     ['proposals', 'proposal-requests', 'shell.section.proposals.projects', '/proposal-requests'],
@@ -547,7 +548,7 @@ describe('🔴 現在地の射程（`sectionPaths`）—— 畳み込みで「�
       expect(itemOf(role, 'engineers').sectionPaths, role).toEqual(['/engineers']);
     }
     for (const role of PARTNER_ROLES) {
-      expect(itemOf(role, 'engineers').sectionPaths, role).toEqual(['/engineers', '/engineer-shares']);
+      expect(itemOf(role, 'engineers').sectionPaths, role).toEqual(['/engineers', '/engineer-shares', '/published-engineers']);
     }
   });
 
@@ -751,7 +752,7 @@ describe('🔴 ⑤ 業務ループ ①〜⑥ の順（CLAUDE.md §1.3 / docs/04 
     const engineers = buildNavSections({ audience: 'PARTNER', role: 'PARTNER_SALES' }).find(
       (section) => section.id === 'engineers',
     );
-    expect(engineers?.items.map((item) => item.id)).toEqual(['engineers', 'engineer-shares']);
+    expect(engineers?.items.map((item) => item.id)).toEqual(['engineers', 'engineer-shares', 'published-engineers']);
   });
 
   // 🔴 ✅ 2026-10-04: 帯の決め方が 2 段になった（`navSectionsWithTabs` でパスに依存しない

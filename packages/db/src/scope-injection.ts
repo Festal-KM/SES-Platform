@@ -181,6 +181,8 @@ const PARTNER_COMPOSITE_FK_RELATION_OVERRIDES: Readonly<Record<string, readonly 
   Engineer: ['ownerPartnerCompany'],
   ProjectVisibility: ['partnerCompany'],
   EngineerShare: ['partnerCompany'],
+  EngineerPublication: ['partnerCompany'],
+  EngineerPublicationProfile: ['partnerCompany'],
   ProposalRequest: ['partnerCompany'],
   Proposal: ['ownerPartnerCompany'],
   ChatThread: ['partnerCompany'],
@@ -199,6 +201,8 @@ const PARTNER_COMPOSITE_FK_RELATION_OVERRIDES: Readonly<Record<string, readonly 
  */
 const PARENT_COMPOSITE_FK_RELATION_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   EngineerCareer: ['engineer'],
+  EngineerPublication: ['engineer'],
+  EngineerPublicationProfile: ['publication'],
 };
 
 /**
@@ -255,6 +259,8 @@ const TENANT_KEY_MOVING_RELATION_OVERRIDES: Readonly<Record<string, readonly str
     'projectPublishRequests', // T-07-09（docs/05 §11.11）
     'matchCandidates',
     'engineerShares',
+    'engineerPublications',
+    'engineerPublicationProfiles',
     'proposalRequests',
     'proposals',
     'engineerSnapshots',
@@ -315,6 +321,8 @@ const TENANT_KEY_MOVING_RELATION_OVERRIDES: Readonly<Record<string, readonly str
     'engineers',
     'projectVisibilities',
     'engineerShares',
+    'engineerPublications',
+    'engineerPublicationProfiles',
     'proposals',
     'proposalRequests',
     'chatThreads',
@@ -328,7 +336,8 @@ const TENANT_KEY_MOVING_RELATION_OVERRIDES: Readonly<Record<string, readonly str
    *    `engineers` を指す。`engineer.update({ data: { engineerCareers: { connect: … } } })` が
    *    `engineer_careers.tenant_id` を書けるため、`Tenant.engineers` と同じ扱いで一律拒否する。
    */
-  Engineer: ['engineerCareers'],
+  Engineer: ['engineerCareers', 'engineerPublications'],
+  EngineerPublication: ['profile'],
 };
 
 const EXCLUDED = new Set<string>(TENANT_SCOPE_EXCLUDED_MODELS);

@@ -118,7 +118,8 @@ describe('#2 全表にポリシーが 1 つ以上ある（docs/05 §4.7 #2）', 
     // 候補検索の要求と結果を一時保存する表を追加した。
     // 登録 AI の一時保存表も、全表の RLS 検証に含める。
     // 個人予定と所属内共有を保存する calendar_events を検査対象に加える。
-    expect(tables).toHaveLength(67);
+    // 自社人材の公開範囲と、取引先向け匿名情報の 2 表を含む。
+    expect(tables).toHaveLength(69);
 
     const policies = await readPolicies(db);
     const withPolicy = new Set(policies.map((policy) => policy.table));

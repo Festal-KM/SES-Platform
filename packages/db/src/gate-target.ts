@@ -218,6 +218,8 @@ export async function loadGateInput(
         'Phase 1 には検査できる本文が無い（原本は読めず、抽出テキストは Phase 2 の F-032 である）。' +
           '共有の側で「外部共有にはゲート PASS が要る」を課しているため、スキルシートの外部共有は Phase 1 では成立しない。',
       );
+    case 'ENGINEER_PUBLISH':
+      throw new UnsupportedGateTargetError(key.targetType, '人材の匿名公開は固定項目を同期検査する。');
     case 'CHAT_ATTACHMENT':
       throw new UnsupportedGateTargetError(key.targetType, 'チャット添付は Phase 2（F-038）である。');
     case 'CONTRACT_DOCUMENT':
