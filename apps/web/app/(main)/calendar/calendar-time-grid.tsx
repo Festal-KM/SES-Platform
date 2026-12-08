@@ -180,7 +180,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onD
                     insetInlineStart: `${lane / lanes * 100}%`, insetInlineEnd: `${(lanes - lane - 1) / lanes * 100}%` }}>
                   <Button type="button" variant="ghost"
                     className={cn('flex h-full w-full flex-col items-start justify-start overflow-hidden px-1 pt-1 text-start',
-                      event.own === false ? 'bg-info-bg text-fg' : 'bg-brand/10 text-fg',
+                      'bg-info-border text-fg',
                       canEdit && event.own !== false && !event.recurrence && 'cursor-grab touch-pan-y')}
                     onPointerDown={(pointer) => {
                       skipClick.current = false;
