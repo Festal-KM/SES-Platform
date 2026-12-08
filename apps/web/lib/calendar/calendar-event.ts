@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RecurrenceRule } from './calendar-recurrence';
 
 const time = z.iso.time({ precision: -1 });
 
@@ -12,6 +13,8 @@ const calendarEvent = z.object({
 });
 
 export type CalendarEvent = z.infer<typeof calendarEvent> & {
+  readonly recurrence?: RecurrenceRule | null;
+  readonly seriesDay?: string;
   readonly memo?: string;
   readonly invitees?: readonly string[];
   readonly own?: boolean;

@@ -227,6 +227,7 @@ model CalendarEvent {
   meeting   String
   shared    Boolean  @default(false)
   memo      String   @default("")
+  recurrence String  @default("")
   invitedUserIds String[] @default([]) @map("invited_user_ids") @db.Uuid
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)

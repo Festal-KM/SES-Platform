@@ -164,7 +164,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onD
                 );
               })}
               {highlight?.date === date && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 overflow-hidden bg-info-bg px-2 text-cell text-fg"
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 overflow-hidden bg-brand/25 px-2 text-cell text-fg"
                   style={{ top: `${highlight.start / MINUTES_PER_DAY * 100}%`,
                     height: `${(highlight.end - highlight.start) / MINUTES_PER_DAY * 100}%` }}>
                   {formatClock(highlight.start)}–{formatClock(highlight.end)}
@@ -178,13 +178,13 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onD
                 <div key={event.id} className="absolute"
                   style={{ top: `${start / MINUTES_PER_DAY * 100}%`, height: `${(end - start) / MINUTES_PER_DAY * 100}%`,
                     insetInlineStart: `${lane / lanes * 100}%`, insetInlineEnd: `${(lanes - lane - 1) / lanes * 100}%` }}>
-                  <Button type="button" variant={event.own === false ? 'ghost' : 'primary'}
-                    className={cn('block h-full w-full overflow-hidden px-1 text-start',
-                      event.own === false && 'bg-info-bg text-fg',
-                      canEdit && event.own !== false && 'cursor-grab touch-pan-y')}
+                  <Button type="button" variant="ghost"
+                    className={cn('flex h-full w-full flex-col items-start justify-start overflow-hidden px-1 pt-1 text-start',
+                      event.own === false ? 'bg-info-bg text-fg' : 'bg-brand/10 text-fg',
+                      canEdit && event.own !== false && !event.recurrence && 'cursor-grab touch-pan-y')}
                     onPointerDown={(pointer) => {
                       skipClick.current = false;
-                      if (!canEdit || event.own === false || pointer.pointerType !== 'mouse' || pointer.button !== 0) return;
+                      if (!canEdit || event.own === false || event.recurrence || pointer.pointerType !== 'mouse' || pointer.button !== 0) return;
                       const box = pointer.currentTarget.getBoundingClientRect();
                       eventDrag.current = { x: pointer.clientX, y: pointer.clientY, resize: box.height >= 24 && box.bottom - pointer.clientY <= 6 };
                       pointer.currentTarget.setPointerCapture(pointer.pointerId);
@@ -216,7 +216,7 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onD
                       }
                       onOpen(event);
                     }}>
-                    <span className="block truncate text-cell">{event.start} {event.title}</span>
+                    <span className="block w-full truncate text-cell">{event.start} {event.title}</span>
                   </Button>
                 </div>
               ))}

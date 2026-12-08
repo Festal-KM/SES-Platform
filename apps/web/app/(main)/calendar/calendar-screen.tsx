@@ -3,17 +3,21 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { t } from '@ses/i18n';
 import Link from 'next/link';
-import { Button, Card, Checkbox, Icon, IconButton, Input, Select, Textarea, cn } from '@ses/ui';
+import { Button, Card, Checkbox, Input, Select, Textarea, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
 import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from '../../../lib/calendar/calendar-date';
 import { formatClock, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
-import type { loadCalendarEvents, removeCalendarEvent, saveCalendarEvent } from './calendar-actions';
+import type { loadCalendarEvents, removeCalendarEvent, saveCalendarEvent, searchCalendarGuests } from './calendar-actions';
+import { CalendarGuests } from './calendar-guests';
+import { CalendarRepeat } from './calendar-repeat';
+import { parseRecurrence } from '../../../lib/calendar/calendar-recurrence';
 import { CalendarMini } from './calendar-mini';
 import { CalendarTimeGrid } from './calendar-time-grid';
 import { meetingLink, parseCalendarEvents, type CalendarEvent } from '../../../lib/calendar/calendar-event';
 
 type CalendarScreenProps = {
   readonly heading: ReactNode;
+  readonly searchGuestsAction: typeof searchCalendarGuests;
   readonly loadEventsAction: typeof loadCalendarEvents;
   readonly saveEventAction: typeof saveCalendarEvent;
   readonly removeEventAction: typeof removeCalendarEvent;
@@ -40,13 +44,9 @@ function eventTime(event: CalendarEvent) {
   return event.start === '' ? t('calendar.event.allDay') : t('calendar.event.range').replace('{start}', event.start).replace('{end}', event.end);
 }
 
-export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeading, loadEventsAction, saveEventAction, removeEventAction }: CalendarScreenProps) {
+export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeading, loadEventsAction, saveEventAction, removeEventAction, searchGuestsAction }: CalendarScreenProps) {
   const [serverEvents, setServerEvents] = useState<CalendarEvent[]>([]);
   const [hiddenOwners, setHiddenOwners] = useState<ReadonlySet<string>>(new Set());
-  const [search, setSearch] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchInput = useRef<HTMLInputElement>(null);
-  const searchToggle = useRef<HTMLButtonElement>(null);
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -55,6 +55,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   const [day, setDay] = useState(today);
   const [miniOpen, setMiniOpen] = useState(false);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
+  const [draftDate, setDraftDate] = useState(today);
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
   const [allDay, setAllDay] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -91,16 +92,16 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     return () => { active = false; };
   }, [first, last, rangeKey, loadEventsAction]);
 
+  const loadingMessage = loaded !== rangeKey
+    ? t(loadError === rangeKey ? 'calendar.team.loadError' : 'calendar.team.loading')
+    : '';
   const visibleServer = loaded.startsWith(`${first}:${last}:`) ? serverEvents : [];
   const serverIds = new Set(visibleServer.map(({ id }) => id));
   const local = parseCalendarEvents(snapshot ?? '[]').filter(({ id }) => !serverIds.has(id));
   const teammates = new Map(visibleServer.flatMap((event) =>
     event.own === false && event.ownerId ? [[event.ownerId, event.ownerName ?? ''] as const] : []));
-  const query = search.trim().toLocaleLowerCase('ja');
   const events = [...visibleServer, ...local]
-    .filter(({ ownerId, title, ownerName }) =>
-      (!ownerId || !hiddenOwners.has(ownerId))
-      && (!query || `${title} ${ownerName ?? ''}`.toLocaleLowerCase('ja').includes(query)))
+    .filter(({ ownerId }) => !ownerId || !hiddenOwners.has(ownerId))
     .sort((left, right) => left.start.localeCompare(right.start) || left.title.localeCompare(right.title, 'ja'));
   const eventsByDay = new Map<string, CalendarEvent[]>();
   for (const event of events) {
@@ -140,7 +141,9 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   function openEvent(next: CalendarEvent) {
     setError(null);
     setSelected(null);
-    setDraft(next);
+    const date = next.recurrence ? next.seriesDay ?? next.day : next.day;
+    setDraft({ ...next, day: date });
+    setDraftDate(date);
     setAllDay(next.start === '');
     // 既にフォームが開いている場合も、入力開始位置を同じにする。
     requestAnimationFrame(() => titleInput.current?.focus({ preventScroll: true }));
@@ -209,7 +212,13 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     const end = allDay ? '' : String(form.get('end') ?? '');
     const meeting = draft.meeting;
     const memo = String(form.get('memo') ?? '');
-    const invitees = String(form.get('invitees') ?? '').split(/[,、;]/).map((value) => value.trim()).filter(Boolean);
+    const invitees = form.getAll('invitees').map(String);
+    const recurrenceText = String(form.get('recurrence') ?? '');
+    const recurrence = parseRecurrence(recurrenceText);
+    if (recurrenceText && (!recurrence || (recurrence.end.kind === 'date' && recurrence.end.day < date))) {
+      setError(t('calendar.repeat.error'));
+      return;
+    }
     const url = meetingLink(meeting);
 
     if (!title) {
@@ -226,7 +235,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     }
 
     const id = draft.id || crypto.randomUUID();
-    if (await writeEvent(id, { id, title, day: date, start, end, meeting: url ?? '', memo, invitees, shared: form.has('shared') })) {
+    if (await writeEvent(id, { id, title, day: date, start, end, meeting: url ?? '', memo, invitees, recurrence, shared: form.has('shared') })) {
       setDraft(null);
       setError(null);
       setDay(date);
@@ -261,16 +270,12 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
             <span aria-hidden="true">{formatMonth(day)}</span>
             <span className="sr-only" aria-live="polite">{heading}</span>
           </h2>
+          <span role="status" title={loadingMessage || undefined}
+            className="h-5 w-24 shrink-0 truncate text-cell text-fg-muted sm:w-36">
+            {loadingMessage}
+          </span>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <IconButton ref={searchToggle} type="button" variant="ghost" className="min-h-11 min-w-11"
-            icon={<Icon name="search" />} aria-label={t('calendar.team.search')}
-            aria-expanded={searchOpen} aria-controls="calendar-event-search"
-            onClick={() => {
-              if (searchOpen) setSearch('');
-              else requestAnimationFrame(() => searchInput.current?.focus());
-              setSearchOpen(!searchOpen);
-            }} />
           <Button type="button" variant="secondary" className="min-h-11 xl:hidden"
             aria-expanded={miniOpen} aria-controls="calendar-mini" onClick={() => setMiniOpen(!miniOpen)}>
             {t('calendar.grid.jump')}
@@ -290,25 +295,6 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
         </div>
       </div>
 
-      {searchOpen && (
-        <div id="calendar-event-search" className="flex justify-end">
-          <Input ref={searchInput} type="search" className="min-h-11 w-full sm:w-64"
-            aria-label={t('calendar.team.search')} placeholder={t('calendar.team.search')}
-            value={search} onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return;
-              setSearch('');
-              setSearchOpen(false);
-              searchToggle.current?.focus();
-            }} />
-        </div>
-      )}
-
-      {loaded !== rangeKey && (
-        <p role="status" className="text-cell text-fg-muted">
-          {t(loadError === rangeKey ? 'calendar.team.loadError' : 'calendar.team.loading')}
-        </p>
-      )}
       {error && !draft && <p className="text-cell text-danger" role="alert">{error}</p>}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
         <aside id="calendar-mini" className={cn('shrink-0 xl:flex xl:w-64 xl:flex-col xl:gap-2', !miniOpen && 'hidden')}>
@@ -337,7 +323,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
         </aside>
         <div className="relative flex min-w-0 flex-1 flex-col gap-3">
           {(selected || draft) && (
-            <div className={cn('lg:absolute lg:z-20 lg:w-96', panelAnchor
+            <div className={cn('lg:absolute lg:z-20 lg:w-96 lg:max-h-[72dvh] lg:overflow-auto', panelAnchor
               ? 'lg:left-[var(--calendar-panel-left)] lg:top-[var(--calendar-panel-top)]'
               : 'lg:end-3 lg:top-3')}
               style={panelAnchor ? { '--calendar-panel-left': `${panelAnchor.left}px`, '--calendar-panel-top': `${panelAnchor.top}px` } as React.CSSProperties : undefined}>
@@ -368,7 +354,10 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                     <div className="flex flex-wrap items-end gap-3">
                       <label className="flex flex-col gap-1 text-cell text-fg">
                         {t('calendar.event.date')}
-                        <Input name="day" type="date" min="1900-01-01" max="9999-12-31" required defaultValue={draft.day} />
+                        <Input name="day" type="date" min="1900-01-01" max="9999-12-31" required defaultValue={draft.day}
+                          onChange={(event) => {
+                            if (event.currentTarget.validity.valid && event.currentTarget.value) setDraftDate(event.currentTarget.value);
+                          }} />
                       </label>
                       {!allDay && (
                         <>
@@ -387,6 +376,8 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                         {t('calendar.event.allDay')}
                       </label>
                     </div>
+                    <CalendarRepeat day={draftDate} initial={draft.recurrence} />
+                    {draft.recurrence && <p className="text-cell text-fg-muted">{t('calendar.repeat.series')}</p>}
                     <div className="flex flex-col gap-2">
                       <Button type="button" variant="secondary" className="min-h-11 self-start"
                         aria-describedby="calendar-meeting-hint" disabled>
@@ -407,12 +398,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                         aria-describedby="calendar-memo-hint" />
                     </label>
                     <p id="calendar-memo-hint" className="text-cell text-fg-muted">{t('calendar.event.memoPrivate')}</p>
-                    <label className="flex flex-col gap-1 text-cell text-fg">
-                      {t('calendar.event.invitees')}
-                      <Input name="invitees" maxLength={8000} defaultValue={draft.invitees?.join(', ')}
-                        aria-describedby="calendar-invitees-hint" />
-                    </label>
-                    <p id="calendar-invitees-hint" className="text-cell text-fg-muted">{t('calendar.event.inviteesHint')}</p>
+                    <CalendarGuests initialEmails={draft.invitees ?? []} searchGuestsAction={searchGuestsAction} />
                     <label className="flex min-h-11 items-center gap-2 text-cell text-fg">
                       <Checkbox name="shared" defaultChecked={draft.shared ?? false} />
                       {t('calendar.team.share')}

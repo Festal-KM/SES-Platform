@@ -6,7 +6,7 @@ import { PageBody } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../lib/auth/session';
 import { CALENDAR_TRAIL } from '../../../lib/shell/page-trail';
 import { PageHeading } from '../_shell/page-heading';
-import { loadCalendarEvents, removeCalendarEvent, saveCalendarEvent } from './calendar-actions';
+import { loadCalendarEvents, removeCalendarEvent, saveCalendarEvent, searchCalendarGuests } from './calendar-actions';
 import { CalendarScreen } from './calendar-screen';
 import { todayInTokyo } from '../../../lib/calendar/calendar-date';
 
@@ -28,7 +28,7 @@ export default async function CalendarPage() {
     <main className="py-3">
       <PageBody widthClass="full">
         <CalendarScreen key={scope} storageKey={`ses.calendar.preview.v1.${scope}`} today={todayInTokyo()} canEdit={role !== 'VIEWER'} loadEventsAction={loadCalendarEvents}
-          saveEventAction={saveCalendarEvent} removeEventAction={removeCalendarEvent} heading={<PageHeading trail={CALENDAR_TRAIL} title={t('calendar.title')} />} />
+          searchGuestsAction={searchCalendarGuests} saveEventAction={saveCalendarEvent} removeEventAction={removeCalendarEvent} heading={<PageHeading trail={CALENDAR_TRAIL} title={t('calendar.title')} />} />
       </PageBody>
     </main>
   );
