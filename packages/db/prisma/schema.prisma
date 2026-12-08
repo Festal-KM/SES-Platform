@@ -252,6 +252,19 @@ model PartnerCompany {
   contactEmail String?   @map("contact_email")
   billingEmail String? @map("billing_email")
   externalContentVisible Boolean @default(true) @map("external_content_visible")
+  invoiceRegistrationNumber String? @map("invoice_registration_number")
+  dispatchLicenseNumber String? @map("dispatch_license_number")
+  hasPrivacyMark Boolean? @map("has_privacy_mark")
+  hasIsms Boolean? @map("has_isms")
+  headOfficeAddress String? @map("head_office_address")
+  businessDescription String? @map("business_description")
+  paymentTerms String? @map("payment_terms")
+  ndaSigned Boolean @default(false) @map("nda_signed")
+  ndaSignedOn DateTime? @map("nda_signed_on") @db.Date
+  ndaDocumentUrl String? @map("nda_document_url")
+  masterAgreementSigned Boolean @default(false) @map("master_agreement_signed")
+  masterAgreementSignedOn DateTime? @map("master_agreement_signed_on") @db.Date
+  masterAgreementDocumentUrl String? @map("master_agreement_document_url")
   suspendedAt  DateTime? @map("suspended_at") @db.Timestamptz(3) // F-007 AC-2。データは残す
   invitedAt    DateTime  @map("invited_at") @db.Timestamptz(3)
 

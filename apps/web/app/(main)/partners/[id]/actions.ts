@@ -2,32 +2,25 @@
 
 import { revalidatePath } from 'next/cache';
 import { notFound } from 'next/navigation';
-import { z } from 'zod';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
-import { updatePartnerDirectoryEntry } from '../../../../lib/partner-companies/directory';
+import { partnerDetailPreferencesSchema } from '../../../../lib/partner-companies/detail-preferences';
+import { canManagePartnerDirectory, updatePartnerDirectoryEntry } from '../../../../lib/partner-companies/directory';
 import { partnerCompanyParamsSchema } from '../../../../lib/partner-companies/schemas';
 
-const preferencesSchema = z.object({
-  status: z.enum(['public', 'private']),
-  billingEmail: z.string().trim().max(254).pipe(z.union([z.literal(''), z.string().email()])),
-});
-
-export async function savePartnerDirectoryPreferences(id: string, form: FormData) {
+export async function savePartnerDirectoryPreferences(
+  id: string,
+  _previous: 'saved' | 'invalid' | null,
+  form: FormData,
+): Promise<'saved' | 'invalid'> {
   const outcome = await resolveTenantCtxOutcome();
   const target = partnerCompanyParamsSchema.safeParse({ id });
-  const preferences = preferencesSchema.safeParse({
-    status: form.get('status'),
-    billingEmail: form.get('billingEmail'),
-  });
-  if (!('ctx' in outcome) || !target.success || !preferences.success) notFound();
+  if (!('ctx' in outcome) || !target.success || !canManagePartnerDirectory(outcome.ctx)) notFound();
 
-  const { status, billingEmail } = preferences.data;
-  const updated = await updatePartnerDirectoryEntry(outcome.ctx, target.data.id, {
-    externalContentVisible: status === 'public',
-    billingEmail: billingEmail || null,
-  });
-  if (!updated) notFound();
+  const preferences = partnerDetailPreferencesSchema.safeParse(Object.fromEntries(form));
+  if (!preferences.success) return 'invalid';
+  if (!await updatePartnerDirectoryEntry(outcome.ctx, target.data.id, preferences.data)) notFound();
 
   revalidatePath('/partners');
   revalidatePath(`/partners/${target.data.id}`);
+  return 'saved';
 }

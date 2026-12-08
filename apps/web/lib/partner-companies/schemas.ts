@@ -15,7 +15,7 @@ export const PARTNER_COMPANY_STATUSES = ['ACTIVE', 'SUSPENDED'] as const;
 export type PartnerCompanyStatus = (typeof PARTNER_COMPANY_STATUSES)[number];
 
 /** 企業名・担当者名・停止理由の最大長（DB は TEXT。過大な入力を境界で止める）。 */
-const NAME_MAX_LENGTH = 200;
+export const PARTNER_COMPANY_NAME_MAX_LENGTH = 200;
 const CONTACT_NAME_MAX_LENGTH = 100;
 const CONTACT_EMAIL_MAX_LENGTH = 254;
 const SUSPEND_REASON_MAX_LENGTH = 500;
@@ -50,7 +50,7 @@ assertNoIsolationKeys(
  *    （登録と同時に停止済みの取引先を作れる意味が無く、監査の action も別になる）。
  */
 export const createPartnerCompanyBodySchema = z.object({
-  name: z.string().trim().min(1).max(NAME_MAX_LENGTH),
+  name: z.string().trim().min(1).max(PARTNER_COMPANY_NAME_MAX_LENGTH),
   contactName: z.string().trim().min(1).max(CONTACT_NAME_MAX_LENGTH).optional(),
   contactEmail: z
     .string()

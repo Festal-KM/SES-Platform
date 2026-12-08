@@ -1,7 +1,28 @@
 import { freeWordFilter, TENANT_ROLES, withTenant, writeAuditLog, type AuthenticatedTenantCtx } from '@ses/db';
 import { executionDenialMessageKey } from '../api/guards';
+import type { z } from 'zod';
+import type { partnerDetailPreferencesSchema } from './detail-preferences';
 
 const companyFields = { id: true, name: true, contactName: true, contactEmail: true, billingEmail: true, externalContentVisible: true } as const;
+
+const detailFields = {
+  ...companyFields,
+  invoiceRegistrationNumber: true,
+  dispatchLicenseNumber: true,
+  hasPrivacyMark: true,
+  hasIsms: true,
+  headOfficeAddress: true,
+  businessDescription: true,
+  paymentTerms: true,
+  ndaSigned: true,
+  ndaSignedOn: true,
+  ndaDocumentUrl: true,
+  masterAgreementSigned: true,
+  masterAgreementSignedOn: true,
+  masterAgreementDocumentUrl: true,
+} as const;
+
+export type PartnerDirectoryCompany = NonNullable<Awaited<ReturnType<typeof readPartnerDirectoryEntry>>>['company'];
 
 export async function listPartnerDirectory(ctx: AuthenticatedTenantCtx, query: string, page: number, limit: number) {
   if (ctx.partnerCompanyId !== null) return { rows: [], total: 0, page: 1 };
@@ -27,7 +48,7 @@ export async function readPartnerDirectoryEntry(ctx: AuthenticatedTenantCtx, id:
   if (ctx.partnerCompanyId !== null) return null;
 
   return withTenant(ctx, async (db) => {
-    const company = await db.partnerCompany.findFirst({ where: { id }, select: companyFields });
+    const company = await db.partnerCompany.findFirst({ where: { id }, select: detailFields });
     if (company === null) return null;
 
     const memberships = await db.membership.findMany({
@@ -60,7 +81,7 @@ export function canManagePartnerDirectory(ctx: AuthenticatedTenantCtx) {
 export async function updatePartnerDirectoryEntry(
   ctx: AuthenticatedTenantCtx,
   id: string,
-  data: { readonly externalContentVisible: boolean; readonly billingEmail: string | null },
+  { section, ...data }: z.output<typeof partnerDetailPreferencesSchema>,
 ) {
   if (!canManagePartnerDirectory(ctx)) return false;
 
@@ -74,7 +95,12 @@ export async function updatePartnerDirectoryEntry(
       actorId: ctx.userId,
       targetType: 'partner_company',
       targetId: id,
-      summary: { externalContentVisible: data.externalContentVisible, billingEmailSet: data.billingEmail !== null },
+      summary: {
+        section,
+        ...('externalContentVisible' in data ? { externalContentVisible: data.externalContentVisible } : {}),
+        ...('ndaSigned' in data ? { signed: data.ndaSigned } : {}),
+        ...('masterAgreementSigned' in data ? { signed: data.masterAgreementSigned } : {}),
+      },
     });
     return true;
   });

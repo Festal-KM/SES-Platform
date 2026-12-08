@@ -84,6 +84,7 @@ import {
   VISIBILITY_A_P1,
 } from './support/fixtures.js';
 import { startIsolationDatabase, type IsolationDatabase } from './support/postgres.js';
+import { readPartnerDirectoryEntry, updatePartnerDirectoryEntry } from '../../apps/web/lib/partner-companies/directory';
 
 const SETUP_TIMEOUT_MS = 600_000;
 
@@ -343,6 +344,39 @@ describe('C3 OWNER_SCOPED（docs/05 §4.4）', () => {
 
     const asP2 = await runUnextended(db, P2_A, (tx) => tx.engineerShare.findMany());
     expect(asP2).toHaveLength(0);
+  });
+});
+
+describe('パートナー会社詳細', () => {
+  it('ホスト管理者の契約更新だけを保存し、別テナントと取引先には公開しない', async () => {
+    const hostAdmin = await resolveTenantCtx({
+      ...HOST_A, userId: USER_A_HOST, role: 'ADMIN',
+      lifecycleState: 'ACTIVE', partnerSuspendedAt: null, twoFactor: 'VERIFIED',
+    }, { deviceKind: 'api' });
+    const otherAdmin = await resolveTenantCtx({
+      ...HOST_B, userId: USER_B_HOST, role: 'ADMIN',
+      lifecycleState: 'ACTIVE', partnerSuspendedAt: null, twoFactor: 'VERIFIED',
+    }, { deviceKind: 'api' });
+    const values = {
+      section: 'nda' as const,
+      ndaSigned: true,
+      ndaSignedOn: new Date('2026-12-08T00:00:00.000Z'),
+      ndaDocumentUrl: 'https://example.test/nda',
+    };
+    await expect(updatePartnerDirectoryEntry(ctxAHost, PARTNER_A1, values)).resolves.toBe(false);
+    await expect(updatePartnerDirectoryEntry(ctxAPartner1, PARTNER_A1, values)).resolves.toBe(false);
+    await expect(updatePartnerDirectoryEntry(otherAdmin, PARTNER_A1, values)).resolves.toBe(false);
+    await expect(updatePartnerDirectoryEntry(hostAdmin, PARTNER_A1, values)).resolves.toBe(true);
+    const entry = await readPartnerDirectoryEntry(ctxAHost, PARTNER_A1);
+    expect(entry?.company).toMatchObject({
+      ndaSigned: true,
+      ndaSignedOn: values.ndaSignedOn,
+      ndaDocumentUrl: values.ndaDocumentUrl,
+      masterAgreementSigned: false,
+      externalContentVisible: true,
+    });
+    await expect(readPartnerDirectoryEntry(ctxAPartner1, PARTNER_A1)).resolves.toBeNull();
+    await expect(readPartnerDirectoryEntry(otherAdmin, PARTNER_A1)).resolves.toBeNull();
   });
 });
 
