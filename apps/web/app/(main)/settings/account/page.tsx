@@ -9,7 +9,7 @@
 // 🔴 **幅はクラス C = 読み幅**（`S-035` 組織設定と同じ。設定は「低密度・1 項目ずつ」。§7.1）。
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { PageBody } from '@ses/ui';
+import { Card, PageBody } from '@ses/ui';
 import { t } from '@ses/i18n';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
 import { displayInitials } from '../../../../lib/format/initials';
@@ -75,6 +75,10 @@ export default async function AccountSettingsPage() {
             passwordFailed: t('account.password.failed'),
           }}
         />
+        <Card className="mt-6 flex flex-col gap-2 p-4" id="calendar-connections">
+          <h2 className="text-row font-semibold text-fg">{t('account.calendarConnections.title')}</h2>
+          <p className="text-body text-fg-muted">{t('account.calendarConnections.status')}</p>
+        </Card>
       </PageBody>
     </main>
   );

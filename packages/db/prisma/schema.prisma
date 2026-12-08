@@ -105,6 +105,7 @@ model Tenant {
   engineers               Engineer[]
   users                   User[]
   memberships             Membership[]
+  calendarEvents          CalendarEvent[]
   partnerCompanies        PartnerCompany[]
   invitations             Invitation[]
   sendingDomains          TenantSendingDomain[]
@@ -205,6 +206,7 @@ model User {
   // 🔴 Issue #33 / docs/05 §3.3.1（A-1）: 複合 FK。references は PartnerCompany の @@unique([tenantId, id])。
   ownerPartnerCompany PartnerCompany? @relation(fields: [tenantId, ownerPartnerCompanyId], references: [tenantId, id], onDelete: Restrict)
   memberships         Membership[]
+  calendarEvents      CalendarEvent[]
   /// ✅✅ 2026-10-16: 自分が担当者になっている案件（`Project.assigneeUserId` の逆側。
   /// Prisma は関連の両側の宣言を要求する）。🔴 **この行はアプリから 1 度も読まない** ——
   /// 読むのは常に案件の側（`Project.assignee`）であり、ここから案件の一覧を引く経路を作らない。
@@ -213,6 +215,27 @@ model User {
   @@unique([tenantId, email])
   @@index([tenantId, disabledAt])
   @@map("users")
+}
+
+model CalendarEvent {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  day       String
+  title     String
+  start     String
+  end       String
+  meeting   String
+  shared    Boolean  @default(false)
+  memo      String   @default("")
+  recurrence String  @default("")
+  invitedUserIds String[] @default([]) @map("invited_user_ids") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner  User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, day])
+  @@map("calendar_events")
 }
 
 model Membership {

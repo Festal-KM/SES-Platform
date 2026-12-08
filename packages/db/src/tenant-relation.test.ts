@@ -146,6 +146,7 @@ describe('🔴 逆リレーション（他モデルのテナントキー列を�
       'engineers',
       'users',
       'memberships',
+      'calendarEvents',
       'partnerCompanies',
       'invitations',
       'sendingDomains',

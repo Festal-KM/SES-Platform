@@ -8,6 +8,7 @@ import type { MessageKey } from '@ses/i18n';
 import type { PurgeTargetTable } from './view';
 
 export const PURGE_TARGET_MESSAGE_KEYS = {
+  calendar_events: 'retention.schedule.kind.calendar_events',
   project_candidate_ai_runs: 'retention.schedule.kind.project_candidate_ai_runs',
   intake_ai_runs: 'retention.schedule.kind.intake_ai_runs',
   engineers: 'retention.schedule.kind.engineers',
