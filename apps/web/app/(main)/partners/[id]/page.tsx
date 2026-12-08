@@ -1,13 +1,16 @@
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
-import { DataTable, EmptyState, PageBody } from '@ses/ui';
+import { Avatar, DataTable, EmptyState, Icon, PageBody } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
 import { HOME_PATH } from '../../../../lib/home/hrefs';
 import { canManagePartnerDirectory, readPartnerDirectoryEntry } from '../../../../lib/partner-companies/directory';
 import { partnerCompanyParamsSchema } from '../../../../lib/partner-companies/schemas';
 import { PARTNER_DETAIL_TRAIL } from '../../../../lib/shell/page-trail';
-import { TENANT_ROLE_MESSAGE_KEYS } from '../../../../lib/tenants/labels';
+import { executionDenialMessageKey } from '../../../../lib/api/guards';
+import { canPostChatMessage } from '../../../../lib/chat/policy';
+import { displayInitials } from '../../../../lib/format/initials';
+import { ChatOpenDmButton } from '../../chat/chat-open-dm-button';
 import { PageHeading } from '../../_shell/page-heading';
 
 import { PartnerCompanyBasics, PartnerCompanyStatuses } from './partner-company-details';
@@ -34,6 +37,8 @@ export default async function PartnerDetailPage({ params }: {
   const none = t('partnerCompanies.value.none');
   const canManageBasics = canManagePartnerDirectory(outcome.ctx, 'basic');
   const canManageStatuses = canManagePartnerDirectory(outcome.ctx, 'status');
+  const canOpenDm = canPostChatMessage(outcome.ctx.role)
+    && executionDenialMessageKey(outcome.ctx.lifecycleState) === null;
 
   return (
     <main className="py-6">
@@ -50,9 +55,25 @@ export default async function PartnerDetailPage({ params }: {
               testIdPrefix="partner-directory-members-"
               columns={[
                 { id: 'displayName', header: t('members.column.name'), priority: 'always', minWidth: '10rem',
-                  cell: (user) => user.displayName },
-                { id: 'role', header: t('members.column.role'), priority: 'always', minWidth: '8rem',
-                  cell: (user) => user.role ? t(TENANT_ROLE_MESSAGE_KEYS[user.role]) : none },
+                  cell: (user) => (
+                    <div className="flex items-center gap-2">
+                      <Avatar initials={displayInitials(user.displayName)} title={user.displayName} />
+                      <span className="wrap-anywhere">{user.displayName}</span>
+                    </div>
+                  ) },
+                { id: 'email', header: t('members.column.email'), priority: 'always', minWidth: '12rem',
+                  whitespace: 'normal', cell: (user) => <span className="wrap-anywhere">{user.email}</span> },
+                { id: 'phoneNumber', header: t('partners.directory.memberPhone'), priority: 'always', minWidth: '9rem',
+                  cell: (user) => user.phoneNumber ?? none },
+                { id: 'chat', header: t('partners.directory.memberChat'), priority: 'always', minWidth: '5rem',
+                  cell: (user) => canOpenDm ? (
+                    <div className="inline-block [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:justify-center">
+                      <ChatOpenDmButton userId={user.id} label={`${user.displayName} ${t('chat.people.openDm')}`}
+                        failedLabel={t('chat.people.openDmFailed')}>
+                        <Icon name="message-square" />
+                      </ChatOpenDmButton>
+                    </div>
+                  ) : none },
               ]}
               empty={<EmptyState description={t('partners.directory.noMembers')} testIdPrefix="partner-directory-members-empty-" />}
             />

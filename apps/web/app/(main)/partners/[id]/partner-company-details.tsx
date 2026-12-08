@@ -3,6 +3,7 @@ import { t, type MessageKey } from '@ses/i18n';
 import { Card, Input, Select, Textarea } from '@ses/ui';
 import type { PartnerDirectoryCompany } from '../../../../lib/partner-companies/directory';
 import { PARTNER_COMPANY_NAME_MAX_LENGTH } from '../../../../lib/partner-companies/schemas';
+import { savePartnerDirectoryPreferences } from './actions';
 import { PartnerDetailForm } from './partner-detail-form';
 
 type Props = { readonly company: PartnerDirectoryCompany; readonly canManage: boolean };
@@ -82,7 +83,7 @@ export function PartnerCompanyBasics({ company, canManage }: Props) {
       {canManage && (
         <details className="mt-4 border-t border-border pt-3">
           <summary className="min-h-11 cursor-pointer py-2 text-row font-medium">{t('partners.directory.editBasics')}</summary>
-          <PartnerDetailForm id={company.id} section="basic">
+          <PartnerDetailForm saveAction={savePartnerDirectoryPreferences.bind(null, company.id)} section="basic">
             <div className="grid gap-3 sm:grid-cols-2">
               {basicFields.map((field) => (
                 <label key={field.name} className="flex flex-col gap-1 text-cell">
@@ -121,7 +122,7 @@ function ContractStatus({ company, canManage, section }: Props & { readonly sect
     <section className="flex flex-col gap-3 border-t border-border pt-4">
       <h3 className="text-cell font-medium">{title}</h3>
       {canManage ? (
-        <PartnerDetailForm id={company.id} section={section}>
+        <PartnerDetailForm saveAction={savePartnerDirectoryPreferences.bind(null, company.id)} section={section}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <label className="flex flex-col gap-1 text-cell">
               {t('partners.directory.status')}
@@ -163,7 +164,7 @@ export function PartnerCompanyStatuses({ company, canManage }: Props) {
     <DetailAccordion title={t('partners.directory.statusManagement')}>
       <div className="flex flex-col gap-4">
         {canManage ? (
-          <PartnerDetailForm id={company.id} section="publication">
+          <PartnerDetailForm saveAction={savePartnerDirectoryPreferences.bind(null, company.id)} section="publication">
             <label className="flex flex-col gap-1 text-cell sm:self-start">
               {t('partners.directory.publication')}
               <Select name="externalContentVisible" defaultValue={company.externalContentVisible ? 'public' : 'private'} className="min-h-11">

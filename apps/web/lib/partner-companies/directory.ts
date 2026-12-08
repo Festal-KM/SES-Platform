@@ -1,4 +1,4 @@
-import { freeWordFilter, TENANT_ROLES, withTenant, writeAuditLog, type AuthenticatedTenantCtx } from '@ses/db';
+import { freeWordFilter, withTenant, writeAuditLog, type AuthenticatedTenantCtx } from '@ses/db';
 import { executionDenialMessageKey } from '../api/guards';
 import type { z } from 'zod';
 import type { partnerDetailPreferencesSchema } from './detail-preferences';
@@ -53,22 +53,15 @@ export async function readPartnerDirectoryEntry(ctx: AuthenticatedTenantCtx, id:
 
     const memberships = await db.membership.findMany({
       where: { partnerCompanyId: company.id, revokedAt: null },
-      select: { userId: true, role: true },
+      select: { userId: true },
     });
-    const roleByUser = new Map(memberships.map(({ userId, role }) => [userId, role]));
     const users = memberships.length === 0 ? [] : await db.user.findMany({
-      where: { id: { in: [...roleByUser.keys()] }, ownerPartnerCompanyId: company.id, disabledAt: null },
-      select: { id: true, displayName: true },
+      where: { id: { in: memberships.map(({ userId }) => userId) }, ownerPartnerCompanyId: company.id, disabledAt: null },
+      select: { id: true, displayName: true, email: true, phoneNumber: true },
       orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
     });
 
-    return {
-      company,
-      members: users.map((user) => ({
-        ...user,
-        role: TENANT_ROLES.find((role) => role === roleByUser.get(user.id)),
-      })),
-    };
+    return { company, members: users };
   });
 }
 

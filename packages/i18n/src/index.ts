@@ -1122,6 +1122,8 @@ const ja = {
   'account.displayName.label': '表示名',
   'account.jobTitle.label': '役職',
   'account.jobTitle.placeholder': '例: 営業部 シニアマネージャー',
+  'account.phone.label': '電話番号',
+  'account.phone.note': '取引先アカウントでは、ホスト側の担当者に表示されます。',
   'account.jobTitle.unset': '未設定',
   'account.email.label': 'メールアドレス',
   // 🔴 **変えられない理由を書く**（`orgSettings` の `lifecycleReadOnlyNote` と同じ作法）。
@@ -5507,6 +5509,9 @@ const ja = {
   'partners.directory.certified': '取得あり',
   'partners.directory.notCertified': '取得なし',
   'partners.directory.editBasics': '基本情報を編集',
+  'partners.directory.memberPhone': '電話番号',
+  'partners.directory.memberChat': 'チャット',
+  'partners.directory.autoSaving': '保存中',
   'partners.directory.statusManagement': 'ステータス管理',
   'partners.directory.publication': '公開ステータス',
   'partners.directory.nda': '秘密保持契約締結',
