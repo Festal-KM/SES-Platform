@@ -348,10 +348,10 @@ describe('C3 OWNER_SCOPED（docs/05 §4.4）', () => {
 });
 
 describe('パートナー会社詳細', () => {
-  it('ホスト管理者の契約更新だけを保存し、別テナントと取引先には公開しない', async () => {
-    const hostAdmin = await resolveTenantCtx({
-      ...HOST_A, userId: USER_A_HOST, role: 'ADMIN',
-      lifecycleState: 'ACTIVE', partnerSuspendedAt: null, twoFactor: 'VERIFIED',
+  it('ホスト営業は契約を更新でき、閲覧専用・別テナント・取引先は更新できない', async () => {
+    const viewer = await resolveTenantCtx({
+      ...HOST_A, userId: USER_A_HOST, role: 'VIEWER',
+      lifecycleState: 'ACTIVE', partnerSuspendedAt: null, twoFactor: 'NOT_ENROLLED',
     }, { deviceKind: 'api' });
     const otherAdmin = await resolveTenantCtx({
       ...HOST_B, userId: USER_B_HOST, role: 'ADMIN',
@@ -363,10 +363,15 @@ describe('パートナー会社詳細', () => {
       ndaSignedOn: new Date('2026-12-08T00:00:00.000Z'),
       ndaDocumentUrl: 'https://example.test/nda',
     };
-    await expect(updatePartnerDirectoryEntry(ctxAHost, PARTNER_A1, values)).resolves.toBe(false);
+    await expect(updatePartnerDirectoryEntry(viewer, PARTNER_A1, values)).resolves.toBe(false);
     await expect(updatePartnerDirectoryEntry(ctxAPartner1, PARTNER_A1, values)).resolves.toBe(false);
     await expect(updatePartnerDirectoryEntry(otherAdmin, PARTNER_A1, values)).resolves.toBe(false);
-    await expect(updatePartnerDirectoryEntry(hostAdmin, PARTNER_A1, values)).resolves.toBe(true);
+    await expect(updatePartnerDirectoryEntry(ctxAHost, PARTNER_A1, values)).resolves.toBe(true);
+    await expect(updatePartnerDirectoryEntry(ctxAHost, PARTNER_A1, {
+      section: 'basic', name: '変更不可', contactName: null, contactEmail: null, billingEmail: null,
+      invoiceRegistrationNumber: null, dispatchLicenseNumber: null, hasPrivacyMark: null, hasIsms: null,
+      headOfficeAddress: null, businessDescription: null, paymentTerms: null,
+    })).resolves.toBe(false);
     const entry = await readPartnerDirectoryEntry(ctxAHost, PARTNER_A1);
     expect(entry?.company).toMatchObject({
       ndaSigned: true,

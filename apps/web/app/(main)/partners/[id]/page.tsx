@@ -32,15 +32,16 @@ export default async function PartnerDetailPage({ params }: {
 
   const { company, members } = entry;
   const none = t('partnerCompanies.value.none');
-  const canManage = canManagePartnerDirectory(outcome.ctx);
+  const canManageBasics = canManagePartnerDirectory(outcome.ctx, 'basic');
+  const canManageStatuses = canManagePartnerDirectory(outcome.ctx, 'status');
 
   return (
     <main className="py-6">
       <PageBody widthClass="full">
         <PageHeading trail={PARTNER_DETAIL_TRAIL} title={company.name} />
         <div className="flex flex-col gap-4">
-          <PartnerCompanyBasics company={company} canManage={canManage} />
-          <PartnerCompanyStatuses company={company} canManage={canManage} />
+          <PartnerCompanyBasics company={company} canManage={canManageBasics} />
+          <PartnerCompanyStatuses company={company} canManage={canManageStatuses} />
           <section className="flex flex-col gap-2">
             <h2 className="text-row font-medium text-fg">{t('partners.directory.members')}</h2>
             <DataTable

@@ -72,9 +72,9 @@ export async function readPartnerDirectoryEntry(ctx: AuthenticatedTenantCtx, id:
   });
 }
 
-export function canManagePartnerDirectory(ctx: AuthenticatedTenantCtx) {
+export function canManagePartnerDirectory(ctx: AuthenticatedTenantCtx, area: 'basic' | 'status') {
   return ctx.partnerCompanyId === null
-    && (ctx.role === 'OWNER' || ctx.role === 'ADMIN')
+    && (ctx.role === 'OWNER' || ctx.role === 'ADMIN' || (area === 'status' && ctx.role === 'SALES'))
     && executionDenialMessageKey(ctx.lifecycleState) === null;
 }
 
@@ -83,7 +83,7 @@ export async function updatePartnerDirectoryEntry(
   id: string,
   { section, ...data }: z.output<typeof partnerDetailPreferencesSchema>,
 ) {
-  if (!canManagePartnerDirectory(ctx)) return false;
+  if (!canManagePartnerDirectory(ctx, section === 'basic' ? 'basic' : 'status')) return false;
 
   return withTenant(ctx, async (db) => {
     const result = await db.partnerCompany.updateMany({ where: { id }, data });

@@ -14,7 +14,7 @@ export async function savePartnerDirectoryPreferences(
 ): Promise<'saved' | 'invalid'> {
   const outcome = await resolveTenantCtxOutcome();
   const target = partnerCompanyParamsSchema.safeParse({ id });
-  if (!('ctx' in outcome) || !target.success || !canManagePartnerDirectory(outcome.ctx)) notFound();
+  if (!('ctx' in outcome) || !target.success || !canManagePartnerDirectory(outcome.ctx, 'status')) notFound();
 
   const preferences = partnerDetailPreferencesSchema.safeParse(Object.fromEntries(form));
   if (!preferences.success) return 'invalid';
