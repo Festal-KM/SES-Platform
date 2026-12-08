@@ -276,13 +276,14 @@ async function putVisibility(
   ctx: AuthenticatedTenantCtx,
   id: string,
   partnerCompanyIds: readonly string[],
+  publishMode?: 'all-open' | 'selected-open',
 ): Promise<Response> {
   requireTenantCtxMock.mockResolvedValue(ctx);
   return visibilityRoute.PUT(
     new Request(`https://app.test/api/projects/${id}/visibility`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ partnerCompanyIds }),
+      body: JSON.stringify({ partnerCompanyIds, publishMode }),
     }),
     { params: Promise.resolve({ id }) },
   );
@@ -464,6 +465,24 @@ describe('🔴 F-014 AC-2: 既定は誰にも公開されない（「全公開�
 });
 
 describe('🔴 T-06-06 → T-07-09: 公開の要求はゲートに預けられ、その場では成立しない', () => {
+  it('全公開と一部公開は公開中の会社だけを品質ゲートに渡す', async () => {
+    const host = await ctxOf(HOST_1, 'SALES');
+    const id = await createdIdOf(await postProject(host, { name: `${MARKER}公開中の会社` }));
+    const hidden = PARTNER_1_2.partnerCompanyId;
+    await admin.partnerCompany.update({ where: { id: hidden }, data: { externalContentVisible: false } });
+    try {
+      expect((await putVisibility(host, id, [], 'all-open')).status).toBe(200);
+      const request = await admin.projectPublishRequest.findFirst({ where: { projectId: id } });
+      expect(request?.partnerCompanyIds).toEqual([PARTNER_1_1.partnerCompanyId]);
+      expect((await putVisibility(host, id, [hidden], 'selected-open')).status).toBe(400);
+      expect((await putVisibility(host, id, [], 'selected-open')).status).toBe(400);
+      expect((await putVisibility(host, id, [PARTNER_1_1.partnerCompanyId], 'selected-open')).status).toBe(200);
+      expect(await visibilityRows(id)).toHaveLength(0);
+    } finally {
+      await admin.partnerCompany.update({ where: { id: hidden }, data: { externalContentVisible: true } });
+    }
+  });
+
   it('公開先を追加しても `PENDING_GATE` を返し、行が 1 件も増えない', async () => {
     const host = await ctxOf(HOST_1, 'SALES');
     const id = await createdIdOf(await postProject(host, { name: `${MARKER}保留` }));

@@ -84,6 +84,7 @@ import {
   VISIBILITY_A_P1,
 } from './support/fixtures.js';
 import { startIsolationDatabase, type IsolationDatabase } from './support/postgres.js';
+import { readPartnerDirectoryEntry, updatePartnerDirectoryEntry } from '../../apps/web/lib/partner-companies/directory';
 
 const SETUP_TIMEOUT_MS = 600_000;
 
@@ -346,6 +347,45 @@ describe('C3 OWNER_SCOPED（docs/05 §4.4）', () => {
   });
 });
 
+describe('パートナー会社詳細', () => {
+  it('ホスト営業は契約を更新でき、閲覧専用・別テナント・取引先は更新できない', async () => {
+    const viewer = await resolveTenantCtx({
+      ...HOST_A, userId: USER_A_HOST, role: 'VIEWER',
+      lifecycleState: 'ACTIVE', partnerSuspendedAt: null, twoFactor: 'NOT_ENROLLED',
+    }, { deviceKind: 'api' });
+    const otherAdmin = await resolveTenantCtx({
+      ...HOST_B, userId: USER_B_HOST, role: 'ADMIN',
+      lifecycleState: 'ACTIVE', partnerSuspendedAt: null, twoFactor: 'VERIFIED',
+    }, { deviceKind: 'api' });
+    const values = {
+      section: 'nda' as const,
+      ndaSigned: true,
+      ndaSignedOn: new Date('2026-12-08T00:00:00.000Z'),
+      ndaDocumentUrl: 'https://example.test/nda',
+    };
+    await expect(updatePartnerDirectoryEntry(viewer, PARTNER_A1, values)).resolves.toBe(false);
+    await expect(updatePartnerDirectoryEntry(ctxAPartner1, PARTNER_A1, values)).resolves.toBe(false);
+    await expect(updatePartnerDirectoryEntry(otherAdmin, PARTNER_A1, values)).resolves.toBe(false);
+    await expect(updatePartnerDirectoryEntry(ctxAHost, PARTNER_A1, values)).resolves.toBe(true);
+    await expect(updatePartnerDirectoryEntry(ctxAHost, PARTNER_A1, {
+      section: 'basic', name: '変更不可', contactName: null, contactEmail: null, billingEmail: null,
+      invoiceRegistrationNumber: null, dispatchLicenseNumber: null, hasPrivacyMark: null, hasIsms: null,
+      headOfficeAddress: null, businessDescription: null, paymentTerms: null,
+    })).resolves.toBe(false);
+    const entry = await readPartnerDirectoryEntry(ctxAHost, PARTNER_A1);
+    expect(entry?.companyThreadId).toBe(THREAD_A_P1);
+    expect(entry?.company).toMatchObject({
+      ndaSigned: true,
+      ndaSignedOn: values.ndaSignedOn,
+      ndaDocumentUrl: values.ndaDocumentUrl,
+      masterAgreementSigned: false,
+      externalContentVisible: true,
+    });
+    await expect(readPartnerDirectoryEntry(ctxAPartner1, PARTNER_A1)).resolves.toBeNull();
+    await expect(readPartnerDirectoryEntry(otherAdmin, PARTNER_A1)).resolves.toBeNull();
+  });
+});
+
 describe('C4 VISIBILITY（越境経路 1。docs/05 §4.4）', () => {
   it('正: 公開されたパートナーだけが案件を読める', async () => {
     const [asHost, asP1, asP2] = await Promise.all([
@@ -369,6 +409,26 @@ describe('C4 VISIBILITY（越境経路 1。docs/05 §4.4）', () => {
       sorted([REQUIREMENT_A_PUBLISHED, REQUIREMENT_A_PRIVATE]),
     );
     expect(asP1.map((row) => row.id)).toEqual([REQUIREMENT_A_PUBLISHED]);
+  });
+
+  it('会社単位の非公開は案件・要件・公開先に適用され、自社人材は参照できる', async () => {
+    const setVisibility = (externalContentVisible: boolean) => runUnextended(db, HOST_A, (tx) =>
+      tx.partnerCompany.updateMany({ where: { id: PARTNER_A1 }, data: { externalContentVisible } }),
+    );
+    await setVisibility(false);
+    try {
+      await runUnextended(db, P1_A, async (tx) => {
+        expect(await tx.project.findMany()).toHaveLength(0);
+        expect(await tx.projectRequirement.findMany()).toHaveLength(0);
+        expect(await tx.projectVisibility.findMany()).toHaveLength(0);
+        expect((await tx.engineer.findMany()).map(({ id }) => id)).toContain(ENGINEER_A_PARTNER);
+      });
+      expect(await runUnextended(db, HOST_A, (tx) => tx.project.count())).toBe(2);
+      expect(await runUnextended(db, P2_A, (tx) => tx.project.count())).toBe(0);
+    } finally {
+      await setVisibility(true);
+    }
+    expect(await runUnextended(db, P1_A, (tx) => tx.project.count())).toBe(1);
   });
 
   it('🔴 公開の取り消し（revoked_at）で即座に見えなくなる = 行の有無がそのまま境界である', async () => {

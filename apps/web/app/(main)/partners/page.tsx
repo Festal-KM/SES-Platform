@@ -1,34 +1,18 @@
-// apps/web/app/(main)/partners/page.tsx
-// `パートナー連携` > `パートナー一覧`（✅ 2026-10-14。人間の明示指示）。
-//
-// ============================================================================
-// 🔴 この画面は**準備中**である（中身をまだ持たない）
-// ============================================================================
-// 人間の指示は「**タブ内のコンテンツについては準備中という表記でよいです**」であり、
-// 外枠と到達手段だけを先に作る（`app/(main)/calendar/page.tsx` 冒頭の 🔴 と同じ扱い）。
-//
-// ============================================================================
-// 🔴 ホスト所属だけが開ける（`CLAUDE.md` §3.1）
-// ============================================================================
-// 🔴 取引先所属がこれを開くと、**他社の一覧**になる。§3.1 の
-//    「🔴 パートナー同士が相互に参照できる経路を 1 つも作らない」の正面からの違反であり、
-//    **中身が準備中であることは理由にならない** —— 画面が在ること自体が「他社の一覧が在る」
-//    ことの示唆になる（§3.1 / `F-004 AC-4` の「件数は他社情報の示唆になりうる」と同じ）。
-// 🔴 **判定は所属（`partnerCompanyId`）で行い、ロール名で代用しない**（`memberships` の CHECK と
-//    1 対 1。`lib/shell/nav.ts` / `app/(main)/layout.tsx` と同じ軸）。
-// 🔴 **サイドバーに出さないことは拒否ではない**（`lib/shell/nav.ts` の `partners` 群は
-//    ホストにしか出ないが、あれは UI の配慮である）。**拒否の本体はこの redirect である。**
-//
-// 🔴 **`S-014`（取引先企業。`/settings/partner-companies`）には寄せていない。** 同じ母集団を
-//    指す画面が 2 つ在る状態であり、統合は人間の判断事項（Issue #102 の既定 = A「分けたまま」）。
-//    寄せると**サイドバーの `パートナー一覧` と `設定` が同時に光る**（`nav.ts` の 🔴）。
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
-import { EmptyState, PageBody } from '@ses/ui';
+import { Badge, DataTable, EmptyState, PageBody, Toolbar } from '@ses/ui';
+import { numberedListPagination } from '../../../lib/api/numbered-list-pagination';
 import { resolveTenantCtxOutcome } from '../../../lib/auth/session';
 import { HOME_PATH } from '../../../lib/home/hrefs';
+import { listPartnerDirectory } from '../../../lib/partner-companies/directory';
+import { PARTNER_DIRECTORY_DEFAULT_LIMIT, partnerDirectoryHref } from '../../../lib/partner-companies/directory-hrefs';
+import { partnerCompanyListQuerySchema } from '../../../lib/partner-companies/schemas';
 import { PARTNER_LIST_TRAIL } from '../../../lib/shell/page-trail';
+import { PartnerDirectoryCopy, PartnerDirectoryRows } from './partner-directory-rows';
+import { PartnerDirectorySearch } from './partner-directory-search';
+import { ListPagination } from '../_shared/list-pagination';
 import { PageHeading } from '../_shell/page-heading';
 
 export const runtime = 'nodejs';
@@ -36,19 +20,90 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: t('partners.companies.title') };
 
-export default async function PartnerListPage() {
+export default async function PartnerListPage({ searchParams }: {
+  readonly searchParams: Promise<{ readonly q?: string | string[]; readonly page?: string | string[]; readonly limit?: string | string[] }>;
+}) {
   const outcome = await resolveTenantCtxOutcome();
   if (outcome.status === 'UNAUTHENTICATED') redirect('/signin');
   if (outcome.status === 'TWO_FACTOR_REQUIRED') redirect('/signin?step=2fa');
-  // 🔴 上の 🔴。所属で決める。
   if (outcome.ctx.partnerCompanyId !== null) redirect(HOME_PATH);
+
+  const { q, page: pageParam, limit: limitParam } = await searchParams;
+  const parsed = partnerCompanyListQuerySchema.safeParse({ q: typeof q === 'string' ? q.slice(0, 100) : undefined });
+  const query = parsed.success ? parsed.data.q ?? '' : '';
+  const requestedPage = typeof pageParam === 'string' && /^\d{1,7}$/.test(pageParam)
+    ? Math.max(1, Number(pageParam)) : 1;
+  const limit = limitParam === '50' ? 50 : limitParam === '100' ? 100 : PARTNER_DIRECTORY_DEFAULT_LIMIT;
+  const { rows, total, page } = await listPartnerDirectory(outcome.ctx, query, requestedPage, limit);
+  const pagination = numberedListPagination({ page, limit, total, displayed: rows.length },
+    (target, size = limit) => partnerDirectoryHref(query, target, size));
+  const none = t('partnerCompanies.value.none');
 
   return (
     <main className="py-6">
-      <PageBody widthClass="prose">
+      <PageBody widthClass="full">
         <PageHeading trail={PARTNER_LIST_TRAIL} title={t('partners.companies.title')} />
-        <EmptyState description={t('shell.preparing.description')} testIdPrefix="partner-list-preparing-" />
+        <div className="flex flex-col gap-3">
+          <Toolbar
+            testIdPrefix="partner-directory-"
+            population={t('partners.directory.count').replace('{count}', String(total))}
+            filters={<PartnerDirectorySearch initialQuery={query} limit={limit} />}
+          />
+          <PartnerDirectoryRows>
+            <DataTable
+              className="[&_tbody_td]:py-3"
+              rows={rows}
+              rowKey={(row) => row.id}
+              linkComponent={Link}
+              testIdPrefix="partner-directory-"
+              columns={[
+                { id: 'name', header: t('partners.directory.company'), priority: 'always', minWidth: '10rem', nameCell: {
+                  name: (row) => row.name, href: (row) => `/partners/${row.id}`,
+                  trailing: (row) => <PartnerDirectoryCopy value={row.name} label={t('partners.directory.company')} />,
+                } },
+                { id: 'contactName', header: t('partners.directory.representative'), priority: 'always', minWidth: '8rem',
+                  cell: (row) => row.contactName ?? none },
+                { id: 'contactEmail', header: t('partners.directory.distribution'), priority: 'always', minWidth: '12rem',
+                  cell: (row) => row.contactEmail ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="wrap-anywhere">{row.contactEmail}</span>
+                      <PartnerDirectoryCopy value={row.contactEmail} label={t('partners.directory.distribution')} />
+                    </div>
+                  ) : none },
+                { id: 'billingEmail', header: t('partners.directory.billing'), priority: 'always', minWidth: '12rem',
+                  cell: (row) => row.billingEmail ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="wrap-anywhere">{row.billingEmail}</span>
+                      <PartnerDirectoryCopy value={row.billingEmail} label={t('partners.directory.billing')} />
+                    </div>
+                  ) : none },
+                { id: 'status', header: t('partners.directory.publication'), priority: 'always', minWidth: '7rem',
+                  cell: (row) => <Badge variant={row.externalContentVisible ? 'success' : 'neutral'}>
+                    {t(row.externalContentVisible ? 'partners.directory.public' : 'partners.directory.private')}
+                  </Badge> },
+                { id: 'nda', header: t('partners.directory.ndaColumn'), priority: 'always', minWidth: '7rem',
+                  cell: (row) => <AgreementBadge signed={row.ndaSigned} /> },
+                { id: 'masterAgreement', header: t('partners.directory.masterAgreement'), priority: 'always', minWidth: '6rem',
+                  cell: (row) => <AgreementBadge signed={row.masterAgreementSigned} /> },
+              ]}
+              empty={<EmptyState
+                description={t(query ? 'partners.directory.noResults' : 'partners.directory.empty')}
+                testIdPrefix="partner-list-preparing-"
+              />}
+            />
+            {total > 0 && <ListPagination model={pagination} kind="partner" />}
+          </PartnerDirectoryRows>
+        </div>
       </PageBody>
     </main>
+  );
+}
+
+
+function AgreementBadge({ signed }: { readonly signed: boolean }) {
+  return (
+    <Badge variant={signed ? 'success' : 'neutral'}>
+      {t(signed ? 'partners.directory.signed' : 'partners.directory.unsigned')}
+    </Badge>
   );
 }

@@ -103,6 +103,7 @@ export type ProjectVisibilityChoice = {
 /** `#28` の入力（境界検証は `schemas.ts` の `projectVisibilityBodySchema`）。 */
 export type ProjectVisibilityInput = {
   readonly partnerCompanyIds: readonly string[];
+  readonly publishMode?: 'all-open' | 'selected-open';
 };
 
 /** 監査ログに残す実行環境（`ProjectViewMeta` と同じ形 + 操作時刻）。 */
@@ -207,12 +208,14 @@ async function requireVisibleProject(db: VisibilityDb, projectId: string): Promi
 export async function listProjectVisibilityChoices(
   ctx: AuthenticatedTenantCtx,
   projectId: string,
+  openOnly = false,
 ): Promise<readonly ProjectVisibilityChoice[]> {
   requireHost(ctx);
   return withTenant(ctx, async (db) => {
     await requireVisibleProject(db, projectId);
 
     const companies = await db.partnerCompany.findMany({
+      where: openOnly ? { externalContentVisible: true } : undefined,
       select: { id: true, name: true, suspendedAt: true },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
@@ -301,11 +304,26 @@ export async function updateProjectVisibility(
 ): Promise<ProjectVisibilityUpdateView> {
   requireHost(ctx);
   // 🔴 重複を畳んでから扱う（同じ相手を 2 回選んでも 1 回の公開である）。
-  const requested = [...new Set(input.partnerCompanyIds)].sort();
+  const selected = [...new Set(input.partnerCompanyIds)].sort();
 
   const { view, enqueue } = await withTenant(ctx, async (db) => {
     await requireVisibleProject(db, projectId);
-    await assertPartnerCompaniesExist(db, requested);
+    let requested = selected;
+    if (input.publishMode === undefined) {
+      await assertPartnerCompaniesExist(db, requested);
+    } else {
+      const eligible = await db.partnerCompany.findMany({
+        where: {
+          externalContentVisible: true,
+          ...(input.publishMode === 'selected-open' ? { id: { in: selected } } : {}),
+        },
+        select: { id: true },
+      });
+      if (eligible.length === 0 || (input.publishMode === 'selected-open' && eligible.length !== selected.length)) {
+        throw new ValidationError(['body.partnerCompanyIds']);
+      }
+      requested = eligible.map(({ id }) => id).sort();
+    }
 
     // 🔴 **最初にゲート待ちの公開要求を消費する**（T-07-09。docs/05 §11.11 ⑩）。
     //    公開範囲を読む**前**に消すことが、ワーカーの確定（`settleProjectPublish`）との

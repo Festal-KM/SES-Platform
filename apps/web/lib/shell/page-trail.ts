@@ -358,6 +358,12 @@ export const PARTNER_LIST_TRAIL: readonly PageCrumb[] = [
   { labelKey: 'partners.companies.title', href: null },
 ];
 
+export const PARTNER_DETAIL_TRAIL: readonly PageCrumb[] = [
+  { labelKey: 'partners.breadcrumb.home', href: '/' },
+  { labelKey: 'partners.companies.title', href: '/partners' },
+  { labelKey: 'partners.directory.detail', href: null },
+];
+
 export const PARTNER_PROJECTS_TRAIL: readonly PageCrumb[] = [
   { labelKey: 'partners.breadcrumb.home', href: '/' },
   { labelKey: 'partners.projects.title', href: null },

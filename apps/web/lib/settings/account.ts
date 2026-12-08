@@ -31,6 +31,7 @@ export type AccountSettingsView = {
   readonly displayName: string;
   /** 役職。`null` = 未設定（画面は「未設定」と出し、空文字で埋めない）。 */
   readonly jobTitle: string | null;
+  readonly phoneNumber: string | null;
   /**
    * 🔴 **読み取り専用である。** サインインの識別子であり、変更するには
    *    **新しいアドレスの到達確認（確認メール）** が要る —— それを持たずに書き換えられると、
@@ -42,30 +43,32 @@ export type AccountSettingsView = {
   readonly role: TenantRole;
 };
 
-/** 本人が変更できる項目。**この 2 つがすべてである。** */
+/** 本人が変更できる項目。 */
 export type AccountSettingsPatch = {
   readonly displayName?: string;
-  /** 空文字は「未設定に戻す」として `null` を書く（下の `toJobTitleColumn`）。 */
+  /** 空文字は「未設定に戻す」として `null` を書く（下の `toOptionalProfileColumn`）。 */
   readonly jobTitle?: string | null;
+  readonly phoneNumber?: string | null;
 };
 
-const SELECT = { displayName: true, jobTitle: true, email: true } as const;
+const SELECT = { displayName: true, jobTitle: true, phoneNumber: true, email: true } as const;
 
 type AccountRow = {
   readonly displayName: string;
   readonly jobTitle: string | null;
+  readonly phoneNumber: string | null;
   readonly email: string;
 };
 
 function toView(row: AccountRow, ctx: AuthenticatedTenantCtx): AccountSettingsView {
-  return { displayName: row.displayName, jobTitle: row.jobTitle, email: row.email, role: ctx.role };
+  return { displayName: row.displayName, jobTitle: row.jobTitle, phoneNumber: row.phoneNumber, email: row.email, role: ctx.role };
 }
 
 /**
  * 🔴 **空文字と空白だけの入力は「未設定」として `null` にする。** 空文字を保存すると
  *    「設定されているが空」という第 3 の状態ができ、画面が「未設定」と書けなくなる。
  */
-function toJobTitleColumn(value: string | null | undefined): string | null | undefined {
+function toOptionalProfileColumn(value: string | null | undefined): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
   const trimmed = value.trim();
@@ -87,7 +90,8 @@ export async function updateAccountSettings(
   ctx: AuthenticatedTenantCtx,
   patch: AccountSettingsPatch,
 ): Promise<AccountSettingsView> {
-  const jobTitle = toJobTitleColumn(patch.jobTitle);
+  const jobTitle = toOptionalProfileColumn(patch.jobTitle);
+  const phoneNumber = toOptionalProfileColumn(patch.phoneNumber);
   return withTenant(ctx, async (db) => {
     // 🔴 `updateMany` + `where.id` にする（`update` の `where` は一意キーしか受けず、
     //    テナント横断の一意キー〔`id`〕だけで引くと RLS 任せになる）。**件数で結果を確かめる。**
@@ -96,6 +100,7 @@ export async function updateAccountSettings(
       data: {
         ...(patch.displayName === undefined ? {} : { displayName: patch.displayName.trim() }),
         ...(jobTitle === undefined ? {} : { jobTitle }),
+        ...(phoneNumber === undefined ? {} : { phoneNumber }),
       },
     });
     if (result.count === 0) throw new NotFoundError();

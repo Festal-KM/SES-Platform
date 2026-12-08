@@ -27,7 +27,7 @@
 // 6. 🔴 **`'use client'` を宣言しない / 文言を持たない。**
 // 7. 🔴 **ブレークポイントは `md:` だけを使う**（`page-heading.render.test.tsx` が固定している。
 //    サイドバーの形態の境界（`xl`）を帯に持ち込まない —— 帯は幅で形を変えない）。
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { SidebarLinkProps } from './sidebar.js';
 // ✅ 2026-10-16: primary の語の前に置く印（人間の明示指示「＋アイコンもつけて」）。
 import { Icon, type IconName } from '../icons.js';
@@ -69,6 +69,8 @@ export type PageHeaderProps = {
   readonly breadcrumbLabel: string;
   /** 🔴 `null` なら `h1` を描かない（上の 1）。 */
   readonly title?: string | null;
+  /** タイトルの直後に置く、画面固有の補助操作。 */
+  readonly titleAccessory?: ReactNode;
   /** 🔴 既に「出してよい」と判定された primary だけを渡す（上の 3）。 */
   readonly action?: PageHeaderAction | null;
   /** primary の `data-testid`（🔴 呼び出し側が文字列リテラルで書く。`docs/05` §17.7.3）。 */
@@ -134,6 +136,7 @@ export function PageHeader({
   trail,
   breadcrumbLabel,
   title = null,
+  titleAccessory,
   action = null,
   testId,
   linkComponent = DefaultLink,
@@ -155,6 +158,7 @@ export function PageHeader({
       </nav>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {title === null ? null : <h1 className={TITLE_CLASSES}>{title}</h1>}
+        {titleAccessory}
         {action === null ? null : (
           <Link className={ACTION_CLASSES} href={action.href} data-testid={testId}>
             {/* 🔴 印は語の前（読み上げでは `aria-hidden` のまま飛ばされ、語だけが読まれる）。 */}

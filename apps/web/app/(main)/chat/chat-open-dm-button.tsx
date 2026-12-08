@@ -6,17 +6,19 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@ses/ui';
+import { Tooltip } from '@ses/ui/client';
 import { CHAT_OPEN_DM_API_PATH, chatHref } from '../../../lib/chat/screen-query';
 
 export type ChatOpenDmButtonProps = {
   readonly userId: string;
   readonly label: string;
   readonly failedLabel: string;
+  readonly tooltip?: string;
   /** 一覧の行として出すときは名前を本文にする（`label` は読み上げ用）。 */
   readonly children?: React.ReactNode;
 };
 
-export function ChatOpenDmButton({ userId, label, failedLabel, children }: ChatOpenDmButtonProps) {
+export function ChatOpenDmButton({ userId, label, failedLabel, tooltip, children }: ChatOpenDmButtonProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -45,19 +47,23 @@ export function ChatOpenDmButton({ userId, label, failedLabel, children }: ChatO
     }
   }
 
+  const trigger = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-label={label}
+      onClick={() => void open()}
+      className="min-w-0 justify-start"
+      data-testid={`chat-open-dm-${userId}`}
+    >
+      {children ?? label}
+    </Button>
+  );
+
   return (
     <span className="flex min-w-0 flex-col">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={label}
-        onClick={() => void open()}
-        className="min-w-0 justify-start"
-        data-testid={`chat-open-dm-${userId}`}
-      >
-        {children ?? label}
-      </Button>
+      {tooltip ? <Tooltip content={tooltip}>{trigger}</Tooltip> : trigger}
       {failed ? (
         <span role="status" className="px-3 text-xs text-fg-muted">
           {failedLabel}
