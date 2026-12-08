@@ -931,7 +931,7 @@ async function seedTenant(ctx: SeedContext, tenantIndex: number, profile: Tenant
       ownerPartnerCompanyId: engineer.ownerPartnerCompanyId,
       displayName: engineer.displayName,
       // ✅ 2026-12-04（暫定: Issue #254）: 自社台帳の一部を BP にし、合成の所属企業名と商流を入れる。
-      affiliationLabel: engineer.affiliationLabel ?? (engineer.ownerPartnerCompanyId === null && engineer.seq % 5 === 2 ? 'サンプルBP株式会社' : null),
+      affiliationLabel: engineer.affiliationLabel ?? (engineer.ownerPartnerCompanyId === null && engineer.seq % 5 === 2 ? `${DEMO_SEED_NAME_RULES.partnerCompanyPrefix}BP技研` : null),
       affiliationKind: engineer.ownerPartnerCompanyId === null && engineer.seq % 5 === 2 ? 'BP' : 'OWN',
       commercialTier: engineer.ownerPartnerCompanyId === null && engineer.seq % 5 === 2 ? (engineer.seq % 3) + 1 : null,
       contactEmail: seedEmail(tenantIndex, `engineer-${engineer.seq}`),
