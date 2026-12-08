@@ -1,6 +1,6 @@
 'use server';
 
-import { withTenant } from '@ses/db';
+import { freeWordFilter, withTenant } from '@ses/db';
 import { z } from 'zod';
 import { resolveTenantCtxOutcome } from '../../../lib/auth/session';
 import { occurrenceDays, parseRecurrence, recurrenceRule } from '../../../lib/calendar/calendar-recurrence';
@@ -95,8 +95,8 @@ export async function searchCalendarGuests(input: string) {
         revokedAt: null,
         userId: { not: ctx.userId },
         user: { disabledAt: null, OR: [
-          { displayName: { contains: needle, mode: 'insensitive' } },
-          { email: { contains: needle, mode: 'insensitive' } },
+          { displayName: freeWordFilter(needle) },
+          { email: freeWordFilter(needle) },
         ] },
       },
       select: { user: { select: { displayName: true, email: true } } },
