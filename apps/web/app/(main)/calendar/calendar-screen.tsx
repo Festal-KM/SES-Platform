@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { t } from '@ses/i18n';
 import Link from 'next/link';
-import { Button, Card, Checkbox, Input, Select, Textarea, cn } from '@ses/ui';
+import { Button, Card, Checkbox, IconButton, Input, Select, Textarea, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
 import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from '../../../lib/calendar/calendar-date';
 import { formatClock, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
@@ -58,7 +58,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   const [draftDate, setDraftDate] = useState(today);
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
   const [allDay, setAllDay] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<CalendarEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panelAnchor, setPanelAnchor] = useState<{ left: number; top: number } | null>(null);
   const gridRegion = useRef<HTMLDivElement>(null);
@@ -243,9 +243,11 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   }
 
   async function deleteEvent() {
-    setConfirmDelete(false);
-    if (draft && await writeEvent(draft.id, null)) {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (target && canEdit && target.own !== false && await writeEvent(target.id, null)) {
       setDraft(null);
+      setSelected(null);
       setError(null);
     }
   }
@@ -329,7 +331,12 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
               style={panelAnchor ? { '--calendar-panel-left': `${panelAnchor.left}px`, '--calendar-panel-top': `${panelAnchor.top}px` } as React.CSSProperties : undefined}>
               {selected && (
                 <Card className="flex flex-col gap-2 p-4" aria-label={t('calendar.grid.details')}>
-                  <h3 className="text-row font-semibold text-fg">{selected.title}</h3>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="min-w-0 break-words pt-2 text-row font-semibold text-fg">{selected.title}</h3>
+                    <IconButton type="button" variant="ghost" className="min-h-11 min-w-11"
+                      icon={<span aria-hidden="true">×</span>} aria-label={t('calendar.grid.close')}
+                      onClick={() => setSelected(null)} />
+                  </div>
                   <p className="text-cell text-fg-muted">{formatDay(selected.day)} · {eventTime(selected)}</p>
                   {selected.own === false && <p className="text-cell text-fg-muted">{selected.ownerName}</p>}
                   {selected.memo && <p className="whitespace-pre-wrap break-words text-body text-fg">{selected.memo}</p>}
@@ -337,10 +344,13 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                     <a className="inline-flex min-h-11 items-center text-cell text-brand underline"
                       href={selectedMeeting} target="_blank" rel="noreferrer">{t('calendar.event.join')}</a>
                   )}
-                  <div className="flex flex-wrap gap-2">
-                    {canEdit && selected.own !== false && <Button type="button" className="min-h-11" onClick={() => openEvent(selected)}>{t('calendar.edit')}</Button>}
-                    <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSelected(null)}>{t('calendar.grid.close')}</Button>
-                  </div>
+                  {canEdit && selected.own !== false && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" className="min-h-11" onClick={() => openEvent(selected)}>{t('calendar.edit')}</Button>
+                      <Button type="button" variant="ghost" className="min-h-11 text-danger"
+                        onClick={() => setDeleteTarget(selected)}>{t('calendar.delete')}</Button>
+                    </div>
+                  )}
                 </Card>
               )}
               {draft && (
@@ -405,7 +415,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                     </label>
                     {error && <p className="text-cell text-danger" role="alert">{error}</p>}
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      {draft.id && <Button type="button" variant="ghost" className="min-h-11" onClick={() => setConfirmDelete(true)}>{t('calendar.delete')}</Button>}
+                      {draft.id && <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDeleteTarget(draft)}>{t('calendar.delete')}</Button>}
                       <Button type="button" variant="secondary" className="min-h-11" onClick={() => { setDraft(null); setError(null); }}>{t('calendar.cancel')}</Button>
                       <Button type="submit" className="min-h-11">{t('calendar.save')}</Button>
                     </div>
@@ -472,10 +482,10 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
         </div>
       </div>
       <Dialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
         title={t('calendar.delete.title')}
-        body={t('calendar.delete.description')}
+        body={deleteTarget?.recurrence ? t('calendar.repeat.series') + ' ' + t('calendar.delete.description') : t('calendar.delete.description')}
         cancelLabel={t('calendar.cancel')}
         confirm={<Button type="button" onClick={deleteEvent}>{t('calendar.delete')}</Button>}
       />
