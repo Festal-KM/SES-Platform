@@ -313,6 +313,7 @@ describe('🔴 update 系 data のテナントキー検査（行の移動を止�
         'engineers',
         'users',
         'memberships',
+        'calendarEvents',
         'partnerCompanies',
         'invitations',
         'sendingDomains',

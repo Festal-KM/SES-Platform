@@ -14,6 +14,7 @@ const eventInput = z.object({
   end: clock,
   meeting: z.string().max(2048),
   shared: z.boolean(),
+  memo: z.string().max(4000).optional(),
   invitees: z.array(z.string().trim().min(1).max(254)).max(30).optional(),
 }).refine(({ start, end, meeting }) =>
   ((start === '' && end === '') || (start !== '' && end > start))
@@ -46,6 +47,11 @@ export async function loadCalendarEvents(first: string, last: string) {
       },
       select: { id: true, ownerId: true, meeting: true, invitedUserIds: true },
     });
+    const ownMemos = await tx.calendarEvent.findMany({
+      where: { ownerId: ctx.userId, id: { in: rows.filter(({ ownerId }) => ownerId === ctx.userId).map(({ id }) => id) } },
+      select: { id: true, memo: true },
+    });
+    const memos = new Map(ownMemos.map(({ id, memo }) => [id, memo]));
     const fields = new Map(privateFields.map((event) => [event.id, event]));
     const emails = new Map(memberships.map(({ userId, user }) => [userId, user.email]));
     return rows.map(({ ownerId, ...event }) => {
@@ -57,6 +63,7 @@ export async function loadCalendarEvents(first: string, last: string) {
         ownerId,
         ownerName: names.get(ownerId) ?? '',
         meeting: detail?.meeting ?? '',
+        memo: memos.get(event.id) ?? '',
         invitees: own ? (detail?.invitedUserIds ?? []).flatMap((id) => {
           const email = emails.get(id);
           return email ? [email] : [];

@@ -3,7 +3,7 @@ import { t } from '@ses/i18n';
 import { Button, Card, cn } from '@ses/ui';
 import { formatDay, formatWeekday } from '../../../lib/calendar/calendar-date';
 import type { CalendarEvent } from '../../../lib/calendar/calendar-event';
-import { formatClock, layoutTimedEvents, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
+import { clockMinutes, formatClock, layoutTimedEvents, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
 
 const TOKYO_CLOCK = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Tokyo',
@@ -18,14 +18,20 @@ type CalendarTimeGridProps = {
   readonly today: string;
   readonly eventsByDay: ReadonlyMap<string, readonly CalendarEvent[]>;
   readonly canEdit: boolean;
+  readonly draft: CalendarEvent | null;
   readonly onDay: (date: string) => void;
   readonly onCreate: (date: string, time: number | null, end?: number) => void;
   readonly onReschedule: (event: CalendarEvent) => void;
   readonly onOpen: (event: CalendarEvent) => void;
 };
 
-export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onCreate, onReschedule, onOpen }: CalendarTimeGridProps) {
+export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, draft, onDay, onCreate, onReschedule, onOpen }: CalendarTimeGridProps) {
   const [selection, setSelection] = useState<{ date: string; start: number; end: number } | null>(null);
+  const highlight = selection ?? (draft && draft.id === '' && draft.start !== '' ? {
+    date: draft.day,
+    start: clockMinutes(draft.start),
+    end: clockMinutes(draft.end),
+  } : null);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     function refreshClock() {
@@ -157,11 +163,11 @@ export function CalendarTimeGrid({ days, today, eventsByDay, canEdit, onDay, onC
                   </div>
                 );
               })}
-              {selection?.date === date && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 overflow-hidden border border-brand bg-info-bg px-2 text-cell text-fg"
-                  style={{ top: `${selection.start / MINUTES_PER_DAY * 100}%`,
-                    height: `${(selection.end - selection.start) / MINUTES_PER_DAY * 100}%` }}>
-                  {formatClock(selection.start)}–{formatClock(selection.end)}
+              {highlight?.date === date && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 overflow-hidden bg-info-bg px-2 text-cell text-fg"
+                  style={{ top: `${highlight.start / MINUTES_PER_DAY * 100}%`,
+                    height: `${(highlight.end - highlight.start) / MINUTES_PER_DAY * 100}%` }}>
+                  {formatClock(highlight.start)}–{formatClock(highlight.end)}
                 </div>
               )}
               {date === today && now !== null && (

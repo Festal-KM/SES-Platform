@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { t } from '@ses/i18n';
-import { Button, Card, Checkbox, Icon, IconButton, Input, Select, cn } from '@ses/ui';
+import Link from 'next/link';
+import { Button, Card, Checkbox, Icon, IconButton, Input, Select, Textarea, cn } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
 import { formatDay, formatMonth, formatWeekday, movePeriod, visibleDays, type CalendarView } from '../../../lib/calendar/calendar-date';
 import { formatClock, MINUTES_PER_DAY } from '../../../lib/calendar/calendar-grid';
@@ -55,8 +56,6 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   const [miniOpen, setMiniOpen] = useState(false);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
-  const [meetingOpen, setMeetingOpen] = useState(false);
-  const [meetingUrl, setMeetingUrl] = useState('');
   const [allDay, setAllDay] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,8 +141,6 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     setError(null);
     setSelected(null);
     setDraft(next);
-    setMeetingUrl(next.meeting);
-    setMeetingOpen(false);
     setAllDay(next.start === '');
     // 既にフォームが開いている場合も、入力開始位置を同じにする。
     requestAnimationFrame(() => titleInput.current?.focus({ preventScroll: true }));
@@ -169,6 +166,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
   }
 
   const selectedMeeting = selected && meetingLink(selected.meeting);
+  const [meetingHintBefore, meetingHintAfter] = t('calendar.event.meetingUnavailable').split('{link}');
 
   async function writeEvent(id: string, next: CalendarEvent | null) {
     if (!canEdit || next?.own === false || saving.current) return false;
@@ -209,7 +207,8 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     const date = String(form.get('day') ?? '');
     const start = allDay ? '' : String(form.get('start') ?? '');
     const end = allDay ? '' : String(form.get('end') ?? '');
-    const meeting = meetingUrl.trim();
+    const meeting = draft.meeting;
+    const memo = String(form.get('memo') ?? '');
     const invitees = String(form.get('invitees') ?? '').split(/[,、;]/).map((value) => value.trim()).filter(Boolean);
     const url = meetingLink(meeting);
 
@@ -227,7 +226,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
     }
 
     const id = draft.id || crypto.randomUUID();
-    if (await writeEvent(id, { id, title, day: date, start, end, meeting: url ?? '', invitees, shared: form.has('shared') })) {
+    if (await writeEvent(id, { id, title, day: date, start, end, meeting: url ?? '', memo, invitees, shared: form.has('shared') })) {
       setDraft(null);
       setError(null);
       setDay(date);
@@ -347,6 +346,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                   <h3 className="text-row font-semibold text-fg">{selected.title}</h3>
                   <p className="text-cell text-fg-muted">{formatDay(selected.day)} · {eventTime(selected)}</p>
                   {selected.own === false && <p className="text-cell text-fg-muted">{selected.ownerName}</p>}
+                  {selected.memo && <p className="whitespace-pre-wrap break-words text-body text-fg">{selected.memo}</p>}
                   {selectedMeeting && (
                     <a className="inline-flex min-h-11 items-center text-cell text-brand underline"
                       href={selectedMeeting} target="_blank" rel="noreferrer">{t('calendar.event.join')}</a>
@@ -389,24 +389,24 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
                     </div>
                     <div className="flex flex-col gap-2">
                       <Button type="button" variant="secondary" className="min-h-11 self-start"
-                        aria-expanded={meetingOpen} aria-controls="calendar-meeting-settings"
-                        onClick={() => setMeetingOpen(!meetingOpen)}>
+                        aria-describedby="calendar-meeting-hint" disabled>
                         {t('calendar.event.meetingConfigure')}
                       </Button>
-                      {meetingOpen && (
-                        <div id="calendar-meeting-settings" className="flex flex-col gap-1">
-                          <label className="flex flex-col gap-1 text-cell text-fg">
-                            {t('calendar.event.meeting')}
-                            <Input type="url" maxLength={2048} value={meetingUrl} onChange={(event) => setMeetingUrl(event.target.value)}
-                              aria-describedby="calendar-meeting-hint" />
-                          </label>
-                          <p id="calendar-meeting-hint" className="text-cell text-fg-muted">
-                            {t('calendar.event.meetingHint')} {t('calendar.preview.meeting')}
-                          </p>
-                        </div>
-                      )}
-                      {!meetingOpen && meetingUrl && <p className="break-all text-cell text-fg-muted">{meetingUrl}</p>}
+                      <p id="calendar-meeting-hint" className="text-cell text-fg-muted">
+                        {meetingHintBefore}
+                        <Link href="/settings/account#calendar-connections" className="text-brand underline">
+                          {t('calendar.event.meetingSettingsLink')}
+                        </Link>
+                        {meetingHintAfter}
+                      </p>
+                      {draft.meeting && <p className="break-all text-cell text-fg-muted">{draft.meeting}</p>}
                     </div>
+                    <label className="flex flex-col gap-1 text-cell text-fg">
+                      {t('calendar.event.memo')}
+                      <Textarea name="memo" rows={3} maxLength={4000} defaultValue={draft.memo}
+                        aria-describedby="calendar-memo-hint" />
+                    </label>
+                    <p id="calendar-memo-hint" className="text-cell text-fg-muted">{t('calendar.event.memoPrivate')}</p>
                     <label className="flex flex-col gap-1 text-cell text-fg">
                       {t('calendar.event.invitees')}
                       <Input name="invitees" maxLength={8000} defaultValue={draft.invitees?.join(', ')}
@@ -473,7 +473,7 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
             </Card>
           ) : (
             <CalendarTimeGrid days={days} today={today} eventsByDay={eventsByDay}
-              canEdit={canEdit} onDay={showDay} onCreate={newEvent} onOpen={showEvent}
+              canEdit={canEdit} draft={draft} onDay={showDay} onCreate={newEvent} onOpen={showEvent}
               onReschedule={async (event) => {
                 setError(null);
                 if (await writeEvent(event.id, event)) {

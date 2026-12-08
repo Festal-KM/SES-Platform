@@ -12,6 +12,7 @@ const calendarEvent = z.object({
 });
 
 export type CalendarEvent = z.infer<typeof calendarEvent> & {
+  readonly memo?: string;
   readonly invitees?: readonly string[];
   readonly own?: boolean;
   readonly shared?: boolean;
