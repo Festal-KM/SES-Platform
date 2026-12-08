@@ -1,4 +1,6 @@
-import { freeWordFilter, withTenant, type AuthenticatedTenantCtx } from '@ses/db';
+import { freeWordFilter, isUnitPriceRangeInverted, PROJECT_LIST_ORDER_BY, projectSearchWhere, withTenant, type AuthenticatedTenantCtx } from '@ses/db';
+import { withStartWindow } from '../projects/list';
+import type { ProjectListQuery } from '../projects/schemas';
 import { toSnapshotSkills } from '../proposals/views';
 
 export const PARTNER_LIST_LIMIT = 25;
@@ -21,17 +23,16 @@ const filter = (q: string) => freeWordFilter(q.replace(/[\\%_]/g, '\\$&'));
 const pageOf = (page: number, total: number, limit: number) => Math.min(page, Math.max(1, Math.ceil(total / limit)));
 const submittedPartnerProposal = { submittedAt: { not: null }, ownerPartnerCompany: { isNot: null } } as const;
 
-export async function readPartnerProjects(ctx: AuthenticatedTenantCtx, query: PartnerListQuery) {
-  if (ctx.partnerCompanyId !== null) return { rows: [], total: 0, page: 1 };
-  const where = {
+export async function readPartnerProjects(ctx: AuthenticatedTenantCtx, query: ProjectListQuery) {
+  if (ctx.partnerCompanyId !== null || isUnitPriceRangeInverted(query)) return { rows: [], total: 0, page: 1 };
+  const where = projectSearchWhere({
+    ...withStartWindow(query, new Date()),
     sourceKind: 'PARTNER',
-    ...(query.status ? { status: query.status } : {}),
-    ...(query.remote ? { remoteMode: query.remote } : {}),
-    ...(query.q ? { name: filter(query.q) } : {}),
-  };
+    searchInternalRemarks: true,
+  });
   return withTenant(ctx, async (db) => {
     const total = await db.project.count({ where });
-    const page = pageOf(query.page, total, query.limit);
+    const page = pageOf(query.page ?? 1, total, query.limit);
     const rows = await db.project.findMany({
       where,
       select: {
@@ -39,7 +40,7 @@ export async function readPartnerProjects(ctx: AuthenticatedTenantCtx, query: Pa
         requirements: { where: { kind: 'MUST', skillId: { not: null } }, orderBy: { id: 'asc' },
           select: { skill: { select: { name: true } } } },
       },
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      orderBy: [...PROJECT_LIST_ORDER_BY],
       skip: (page - 1) * query.limit,
       take: query.limit,
     });

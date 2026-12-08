@@ -5493,7 +5493,7 @@ const ja = {
   //    パンくずと `<title>` には群名が出ない）。
   'partners.breadcrumb.home': 'ホーム',
   'partners.companies.title': 'パートナー一覧',
-  'partners.projects.title': 'パートナーの案件一覧',
+  'partners.projects.title': '案件一覧',
   'partners.engineers.title': 'パートナーの人材一覧',
   'partners.engineers.column.workLocation': '勤務地・リモート可否',
   'partners.list.basicSearch': '基本検索',

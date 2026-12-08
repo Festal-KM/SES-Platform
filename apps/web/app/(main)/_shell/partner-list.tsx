@@ -18,19 +18,20 @@ import {
 } from '../_shared/summary-panel-classes';
 
 export function PartnerList<Row extends { readonly id: string }>({
-  heading, rows, total, page, query, searchLabel, emptyLabel, route, columns, detailHref, searchScope, widthClass, summaryTitle, summaryStatus, extraSummary,
+  heading, rows, total, page, query, searchLabel, emptyLabel, route, columns, detailHref, searchScope, widthClass, summaryTitle, summaryStatus, extraSummary, projectSearch,
 }: {
   readonly heading: ReactNode;
   readonly widthClass: ComponentProps<typeof PageBody>['widthClass'];
   readonly rows: readonly Row[];
   readonly total: number;
   readonly page: number;
-  readonly query: PartnerListQuery;
+  readonly query: Omit<PartnerListQuery, 'limit'> & { readonly limit: number };
   readonly searchLabel: string;
   readonly emptyLabel: string;
   readonly route: 'partner-projects' | 'partner-engineers';
   readonly columns: readonly DataTableColumn<Row>[];
   readonly searchScope: { readonly tenantId: string; readonly userId: string };
+  readonly projectSearch?: { readonly panel: ReactNode; readonly params: URLSearchParams };
   readonly summaryTitle?: (row: Row) => string;
   readonly summaryStatus?: (row: Row) => ReactNode;
   readonly extraSummary?: (row: Row) => readonly { label: string; value: string }[];
@@ -40,10 +41,11 @@ export function PartnerList<Row extends { readonly id: string }>({
   const path = `/${route}` as const;
   const last = Math.max(1, Math.ceil(total / query.limit));
   const selected = rows.find((row) => row.id === query.selected) ?? rows[0] ?? null;
-  const filterParams = new URLSearchParams();
-  if (query.q) filterParams.set('q', query.q);
-  if (query.status) filterParams.set('status', query.status);
-  if (query.remote) filterParams.set('remote', query.remote);
+  const filterParams = projectSearch?.params ?? new URLSearchParams();
+  if (!projectSearch) {
+    if (query.q) filterParams.set('q', query.q);
+    if (query.remote) filterParams.set('remote', query.remote);
+  }
   const filtersApplied = filterParams.size > 0;
   const activeFilters = [...filterParams].map(([key, value]) => {
     const remaining = new URLSearchParams(filterParams);
@@ -56,11 +58,8 @@ export function PartnerList<Row extends { readonly id: string }>({
   const href = (target: number, { id, tab = query.tab, limit = query.limit }: {
     id?: string; tab?: string; limit?: number;
   } = {}) => {
-    const params = new URLSearchParams();
-    if (query.q) params.set('q', query.q);
-    if (query.status) params.set('status', query.status);
-    if (query.remote) params.set('remote', query.remote);
-    if (limit !== PARTNER_LIST_LIMIT) params.set('limit', String(limit));
+    const params = new URLSearchParams(filterParams);
+    if (projects || limit !== PARTNER_LIST_LIMIT) params.set('limit', String(limit));
     if (target > 1) params.set('page', String(target));
     if (id) params.set('selected', id);
     if (tab === 'copy') params.set('panelTab', 'copy');
@@ -81,27 +80,18 @@ export function PartnerList<Row extends { readonly id: string }>({
         {heading}
         <div className={cn(PAGE_BODY_ASIDE_ROW_CLASSES_BY_FROM.lg, 'gap-4 lg:items-start')}>
           <div className={cn(PAGE_BODY_SPLIT_MAIN_CLASSES_BY_FROM.lg, 'flex flex-col gap-4')}>
-            <Card className="w-full">
+            {projectSearch?.panel ?? <Card className="w-full">
               <EngineerSearchPanel activeFilters={activeFilters} scope={searchScope} path={path} initiallyExpanded={projects}
                 options={{ skills: [], availability: [], prefecture: [], skillMode: [],
                   remote: Object.entries(PROJECT_REMOTE_MODE_MESSAGE_KEYS).map(([value, label]) => ({ value, label: t(label) })) }}>
                 <form id="engineer-search-form" data-testid="engineer-list-filters" method="get" action={path}
                   key={filterParams.toString()} className="flex flex-col gap-3">
                   {query.limit !== PARTNER_LIST_LIMIT && <input type="hidden" name="limit" value={query.limit} />}
-                  {projects && <h2 className="m-0 bg-bg-subtle p-3 text-row font-semibold">{t('partners.list.basicSearch')}</h2>}
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     <Field label={searchLabel}>
                       <Input name="q" type="search" aria-label={searchLabel} placeholder={searchLabel}
                         defaultValue={query.q} maxLength={100} className="min-h-11" />
                     </Field>
-                    {projects && (
-                      <Field label={t('projects.list.column.status')}>
-                        <Select name="status" defaultValue={query.status ?? ''} className="min-h-11">
-                          <option value="">{t('partners.list.all')}</option>
-                          {Object.entries(PROJECT_STATUS_MESSAGE_KEYS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
-                        </Select>
-                      </Field>
-                    )}
                     <Field label={t('partners.list.remote')}>
                       <Select name="remote" defaultValue={query.remote ?? ''} className="min-h-11">
                         <option value="">{t('partners.list.all')}</option>
@@ -111,7 +101,7 @@ export function PartnerList<Row extends { readonly id: string }>({
                   </div>
                 </form>
               </EngineerSearchPanel>
-            </Card>
+            </Card>}
             <Card className="overflow-hidden">
               <DataTable rows={rows} rowKey={(row) => row.id} linkComponent={Link} testIdPrefix={`${route}-`}
                 columns={columns.map((column) => column.nameCell === undefined ? column : ({
@@ -126,7 +116,7 @@ export function PartnerList<Row extends { readonly id: string }>({
               {projects ? <ProjectPagination model={{
                 current: page, last, limit: query.limit, range,
                 sizeLabel: t('projects.list.pagination.size'),
-                sizes: [25, 50, 100].map((limit) => ({
+                sizes: [...new Set([25, 50, 100, query.limit])].sort((a, b) => a - b).map((limit) => ({
                   value: limit, label: t('projects.list.pagination.sizeValue').replace('{count}', String(limit)),
                   href: href(1, { limit }),
                 })),

@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { StatusBadge } from '@ses/ui';
@@ -10,6 +11,13 @@ import { partnerPrefectureLabel, partnerRemoteLabel } from '../../../lib/partner
 import { PROJECT_STATUS_MESSAGE_KEYS } from '../../../lib/projects/labels';
 import { PartnerList } from '../_shell/partner-list';
 import { partnerListQuery, readPartnerProjects } from '../../../lib/partner-lists/read';
+
+import { projectListHref } from '../../../lib/projects/list-rows';
+import { projectListQuerySchema } from '../../../lib/projects/schemas';
+import { listSkills } from '../../../lib/skills/service';
+import { SearchPanel } from '../projects/_search/search-panel';
+import { searchExpandedCookieName } from '../projects/_search/saved-searches';
+import { projectAppliedSearchDraft, projectSearchFilterOptions, projectSearchPanelMessages } from '../projects/list-props';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,8 +32,27 @@ export default async function PartnerProjectsPage({ searchParams }: {
   if (outcome.status === 'TWO_FACTOR_REQUIRED') redirect('/signin?step=2fa');
   if (outcome.ctx.partnerCompanyId !== null) redirect(HOME_PATH);
 
-  const query = partnerListQuery(await searchParams);
-  const data = await readPartnerProjects(outcome.ctx, query);
+  const raw = await searchParams;
+  const parsed = projectListQuerySchema.safeParse(raw);
+  if (!parsed.success) redirect('/partner-projects');
+  const projectQuery = { ...parsed.data, sourceKind: undefined, cursor: undefined, parallelOk: undefined };
+  const query = { ...partnerListQuery(raw), limit: projectQuery.limit };
+  const [data, skills, cookieStore] = await Promise.all([
+    readPartnerProjects(outcome.ctx, projectQuery),
+    listSkills(outcome.ctx, {}),
+    cookies(),
+  ]);
+  const params = new URL(projectListHref({ ...projectQuery, page: undefined }, null), 'http://localhost').searchParams;
+  params.delete('limit');
+  const options = projectSearchFilterOptions(skills.items);
+  const messages = projectSearchPanelMessages();
+  const passThroughParams = [
+    { name: 'limit', value: String(projectQuery.limit) },
+    ...(projectQuery.recruitingOnly ? [{ name: 'recruitingOnly', value: '1' }] : []),
+    ...(projectQuery.startFrom ? [{ name: 'startFrom', value: projectQuery.startFrom }] : []),
+    ...(query.selected ? [{ name: 'selected', value: query.selected }] : []),
+    ...(query.tab === 'copy' ? [{ name: 'panelTab', value: 'copy' }] : []),
+  ];
   const none = t('partnerCompanies.value.none');
 
   const status = (row: (typeof data.rows)[number]) => row.status === 'CLOSED' ? 'CLOSED' : 'OPEN';
@@ -38,6 +65,16 @@ export default async function PartnerProjectsPage({ searchParams }: {
     heading={<PageHeading trail={PARTNER_PROJECTS_TRAIL} title={t('partners.projects.title')} />}
     detailHref={(row) => `/projects/${row.id}`}
     summaryStatus={badge}
+    projectSearch={{ params, panel: <SearchPanel
+      path="/partner-projects"
+      applied={projectAppliedSearchDraft(projectQuery)}
+      options={options}
+      passThroughParams={passThroughParams}
+      storageTenantId={outcome.ctx.tenantId}
+      storageUserId={outcome.ctx.userId}
+      defaultExpanded={cookieStore.get(searchExpandedCookieName(outcome.ctx.userId))?.value !== '0'}
+      messages={{ ...messages, chipLabels: { ...messages.chipLabels, skillOptions: options.skillOptions } }}
+    /> }}
     searchLabel={t('partners.projects.search')} emptyLabel={t('partners.projects.empty')}
     columns={[
       { id: 'name', header: t('projects.list.column.name'), priority: 'always', minWidth: '14rem',

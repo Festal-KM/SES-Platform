@@ -219,6 +219,7 @@ export function SearchPanel({
   storageUserId,
   defaultExpanded,
   messages,
+  path = '/projects',
 }: {
   /** 🔴 **いま一覧に効いている条件**（URL をサーバが解釈したもの）。 */
   readonly applied: ProjectSearchDraft;
@@ -236,6 +237,7 @@ export function SearchPanel({
   readonly storageUserId: string;
   readonly defaultExpanded: boolean;
   readonly messages: SearchPanelMessages;
+  readonly path?: '/projects' | '/partner-projects';
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [panelRef, panelWidth] = useElementWidth<HTMLFormElement>();
@@ -282,7 +284,7 @@ export function SearchPanel({
     if (!mine) setDraft(applied);
   }
 
-  const storageKey = savedSearchStorageKey(storageTenantId, storageUserId);
+  const storageKey = savedSearchStorageKey(storageTenantId, storageUserId) + (path === '/projects' ? '' : '.partner');
 
   // 🔴 `localStorage` はサーバに無い。水和の後に読む（タブの件数は 1 フレーム遅れて出る）。
   useEffect(() => {
@@ -495,7 +497,7 @@ export function SearchPanel({
           panelRef.current = node;
         }}
         method="get"
-        action="/projects"
+        action={path}
         data-testid="project-list-filters"
         // 🔴 遷移の最中であることを支援技術に伝える（見た目は変えない ——
         //    App Router は新しい結果が届くまで古い一覧を出したまま待つ）。
@@ -527,7 +529,7 @@ export function SearchPanel({
             params.append(key, value);
           }
           const query = params.toString();
-          const href = query === '' ? '/projects' : `/projects?${query}`;
+          const href = query === '' ? path : `${path}?${query}`;
 
           // 🔴 **届いた `applied` が自分のものか判る**ようにしておく（`lastApplied` の 🔴🔴）。
           requestedRef.current = formFieldsSubmit ? { ...draft, q: '', keywordGroups: projectDraftKeywordGroups(draft).length ? JSON.stringify(projectDraftKeywordGroups(draft)) : '' } : draft;
