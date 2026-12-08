@@ -94,6 +94,7 @@ export type DataTableNameCell<Row> = {
   readonly href: (row: Row) => string | null;
   /** ✅ 2026-10-15: 名称の前の小さな印（`StatusDot`）。🔴 語を持たせない（`NameCell.leading` の 🔴）。 */
   readonly leading?: (row: Row) => ReactNode;
+  readonly trailing?: (row: Row) => ReactNode;
   /**
    * ✅✅ **2026-10-16: 行全体をこのリンクの当たり判定にする**（人間の明示指示
    * 「列をクリックしたら右側エリアに表示されるようにする」）。
@@ -420,6 +421,7 @@ export function DataTable<Row>({
                         name={column.nameCell.name(row)}
                         href={column.nameCell.href(row)}
                         leading={column.nameCell.leading?.(row)}
+                        trailing={column.nameCell.trailing?.(row)}
                         stretch={column.nameCell.stretch}
                         linkComponent={linkComponent}
                         linkTestId={`${testIdPrefix}link-${key}`}

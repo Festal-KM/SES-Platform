@@ -2,12 +2,14 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
-import { Button, Card, DataTable, EmptyState, Input, PageBody, Toolbar } from '@ses/ui';
+import { Badge, DataTable, EmptyState, PageBody, Toolbar } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../lib/auth/session';
 import { HOME_PATH } from '../../../lib/home/hrefs';
 import { listPartnerDirectory } from '../../../lib/partner-companies/directory';
 import { partnerCompanyListQuerySchema } from '../../../lib/partner-companies/schemas';
 import { PARTNER_LIST_TRAIL } from '../../../lib/shell/page-trail';
+import { PartnerDirectoryCopy, PartnerDirectoryRows } from './partner-directory-rows';
+import { PartnerDirectorySearch } from './partner-directory-search';
 import { PageHeading } from '../_shell/page-heading';
 
 export const runtime = 'nodejs';
@@ -37,41 +39,47 @@ export default async function PartnerListPage({ searchParams }: {
           <Toolbar
             testIdPrefix="partner-directory-"
             population={t('partners.directory.count').replace('{count}', String(rows.length))}
-            filters={
-              <form method="get" action="/partners" className="flex flex-wrap items-center gap-2">
-                <Input type="search" name="q" defaultValue={query} maxLength={100}
-                  className="min-h-11 w-64" aria-label={t('partners.directory.search')}
-                  placeholder={t('partners.directory.search')} />
-                <Button type="submit" variant="secondary" className="min-h-11">
-                  {t('partners.directory.submit')}
-                </Button>
-                {query && <Link href="/partners" className="inline-flex min-h-11 items-center text-brand underline">
-                  {t('partners.directory.clear')}
-                </Link>}
-              </form>
-            }
+            filters={<PartnerDirectorySearch initialQuery={query} />}
           />
-          <Card className="overflow-hidden">
+          <PartnerDirectoryRows>
             <DataTable
+              className="[&_tbody_td]:py-3"
               rows={rows}
               rowKey={(row) => row.id}
               linkComponent={Link}
               testIdPrefix="partner-directory-"
               columns={[
                 { id: 'name', header: t('partners.directory.company'), priority: 'always', minWidth: '10rem', nameCell: {
-                  name: (row) => row.name, href: (row) => `/partners/${row.id}`, stretch: true,
+                  name: (row) => row.name, href: (row) => `/partners/${row.id}`,
+                  trailing: (row) => <PartnerDirectoryCopy value={row.name} label={t('partners.directory.company')} />,
                 } },
                 { id: 'contactName', header: t('partners.directory.representative'), priority: 'always', minWidth: '8rem',
                   cell: (row) => row.contactName ?? none },
                 { id: 'contactEmail', header: t('partners.directory.distribution'), priority: 'always', minWidth: '12rem',
-                  cell: (row) => row.contactEmail ?? none },
+                  cell: (row) => row.contactEmail ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="wrap-anywhere">{row.contactEmail}</span>
+                      <PartnerDirectoryCopy value={row.contactEmail} label={t('partners.directory.distribution')} />
+                    </div>
+                  ) : none },
+                { id: 'billingEmail', header: t('partners.directory.billing'), priority: 'always', minWidth: '12rem',
+                  cell: (row) => row.billingEmail ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="wrap-anywhere">{row.billingEmail}</span>
+                      <PartnerDirectoryCopy value={row.billingEmail} label={t('partners.directory.billing')} />
+                    </div>
+                  ) : none },
+                { id: 'status', header: t('partners.directory.status'), priority: 'always', minWidth: '6rem',
+                  cell: (row) => <Badge variant={row.externalContentVisible ? 'success' : 'neutral'}>
+                    {t(row.externalContentVisible ? 'partners.directory.public' : 'partners.directory.private')}
+                  </Badge> },
               ]}
               empty={<EmptyState
                 description={t(query ? 'partners.directory.noResults' : 'partners.directory.empty')}
                 testIdPrefix="partner-list-preparing-"
               />}
             />
-          </Card>
+          </PartnerDirectoryRows>
         </div>
       </PageBody>
     </main>

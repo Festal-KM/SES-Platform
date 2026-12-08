@@ -250,6 +250,8 @@ model PartnerCompany {
   name         String
   contactName  String?   @map("contact_name")
   contactEmail String?   @map("contact_email")
+  billingEmail String? @map("billing_email")
+  externalContentVisible Boolean @default(true) @map("external_content_visible")
   suspendedAt  DateTime? @map("suspended_at") @db.Timestamptz(3) // F-007 AC-2。データは残す
   invitedAt    DateTime  @map("invited_at") @db.Timestamptz(3)
 

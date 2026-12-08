@@ -371,6 +371,26 @@ describe('C4 VISIBILITY（越境経路 1。docs/05 §4.4）', () => {
     expect(asP1.map((row) => row.id)).toEqual([REQUIREMENT_A_PUBLISHED]);
   });
 
+  it('会社単位の非公開は案件・要件・公開先に適用され、自社人材は参照できる', async () => {
+    const setVisibility = (externalContentVisible: boolean) => runUnextended(db, HOST_A, (tx) =>
+      tx.partnerCompany.updateMany({ where: { id: PARTNER_A1 }, data: { externalContentVisible } }),
+    );
+    await setVisibility(false);
+    try {
+      await runUnextended(db, P1_A, async (tx) => {
+        expect(await tx.project.findMany()).toHaveLength(0);
+        expect(await tx.projectRequirement.findMany()).toHaveLength(0);
+        expect(await tx.projectVisibility.findMany()).toHaveLength(0);
+        expect((await tx.engineer.findMany()).map(({ id }) => id)).toContain(ENGINEER_A_PARTNER);
+      });
+      expect(await runUnextended(db, HOST_A, (tx) => tx.project.count())).toBe(2);
+      expect(await runUnextended(db, P2_A, (tx) => tx.project.count())).toBe(0);
+    } finally {
+      await setVisibility(true);
+    }
+    expect(await runUnextended(db, P1_A, (tx) => tx.project.count())).toBe(1);
+  });
+
   it('🔴 公開の取り消し（revoked_at）で即座に見えなくなる = 行の有無がそのまま境界である', async () => {
     await runUnextended(db, HOST_A, (tx) =>
       // 🔴 T-12-10: `revoked_at` 単独は CHECK が拒む（原因を必ず書く。docs/05 §3.5）。
