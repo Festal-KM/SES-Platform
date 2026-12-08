@@ -232,17 +232,17 @@ export function CalendarScreen({ today, storageKey, canEdit, heading: pageHeadin
 
   return (
     <section aria-label={t('calendar.title')} className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="contents [&_[data-testid=app-page-heading]]:contents [&_[data-testid=app-page-breadcrumb]]:basis-full">
+          {pageHeading}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="[&_[data-testid=app-page-heading]]:mb-0 [&_[data-testid=app-page-heading]]:flex [&_[data-testid=app-page-heading]]:items-center [&_[data-testid=app-page-heading]]:gap-2">
-            {pageHeading}
-          </div>
           <Button type="button" variant="secondary" className="min-h-11" onClick={() => setDay(today)}>{t('calendar.today')}</Button>
           <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDay(movePeriod(day, view, -1))}>{t('calendar.previous')}</Button>
           <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDay(movePeriod(day, view, 1))}>{t('calendar.next')}</Button>
           <h2 className="text-title font-semibold text-fg" aria-live="polite">{heading}</h2>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Input type="search" className="min-h-11 w-48" aria-label={t('calendar.team.search')}
             placeholder={t('calendar.team.search')} value={search} onChange={(event) => setSearch(event.target.value)} />
           <Button type="button" variant="secondary" className="min-h-11 xl:hidden"
