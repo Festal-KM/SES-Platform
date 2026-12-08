@@ -3810,6 +3810,10 @@ const ja = {
   'projects.visibilitySettings.revoke.confirm.cancel': 'キャンセル',
   'projects.visibilitySettings.result.pendingGate':
     '公開の要求を受け付けました。品質ゲートを通過するまで公開されません。',
+  'projects.visibilitySettings.popup.all': '公開する',
+  'projects.visibilitySettings.popup.partial': '一部公開する',
+  'projects.visibilitySettings.popup.description': '公開するパートナー企業を選択してください。',
+  'projects.visibilitySettings.popup.noSelection': '公開するパートナー企業を1社以上選択してください。',
   'projects.visibilitySettings.result.noPublish': '公開範囲を更新しました。',
   'projects.visibilitySettings.error.save':
     '公開範囲を保存できませんでした。選択はそのまま残しています。もう一度お試しください。',

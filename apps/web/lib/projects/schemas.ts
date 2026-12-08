@@ -454,6 +454,7 @@ const VISIBILITY_PARTNER_COMPANIES_MAX = 200;
 export const projectVisibilityBodySchema = z.object({
   /** 🔴 公開先の**明示的な**集合。重複は `service` 側で畳む（同じ相手を 2 回選べても 1 回の公開）。 */
   partnerCompanyIds: z.array(z.uuid()).max(VISIBILITY_PARTNER_COMPANIES_MAX),
+  publishMode: z.enum(['all-open', 'selected-open']).optional(),
 });
 
 export type ProjectVisibilityBody = z.infer<typeof projectVisibilityBodySchema>;

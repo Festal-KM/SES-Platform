@@ -1,3 +1,4 @@
+import { listProjectVisibilityChoices } from '../../../../lib/projects/visibility';
 // apps/web/app/(main)/projects/[id]/page.tsx
 // `S-011` 案件詳細。docs/04 §S-011 / `F-013` / `F-014` / docs/05 §6.4 #27。T-06-02。
 //
@@ -145,6 +146,9 @@ export default async function ProjectDetailPage({
     };
   }
 
+  const visibilityChoices = view.audience === "HOST" && isProjectEditorRole(outcome.ctx.role)
+    ? await listProjectVisibilityChoices(outcome.ctx, view.id, true) : undefined;
+
   return (
     // 🔴 幅は `PageBody` の 3 クラスが決める（`docs/04` §7.1 / `U-23`）。`S-011` は
     //    **クラス B = 分割**である（画面ファイルに `max-w-*` を書かない。検査 (c) / (k)）。
@@ -172,6 +176,7 @@ export default async function ProjectDetailPage({
         <ProjectDetailSession id={view.id} initialStatus={view.status}>
         <ProjectDetailScreen
           view={view}
+          visibilityChoices={visibilityChoices}
           compactHeader={data && view.audience === 'HOST' ? {
             categoryLabel:t('projects.cards.field.category'),sourceKindLabel:t('projects.cards.field.sourceKind'),
             category: options.category?.find(item=>item.value===data.values.category)?.label??t('projects.detail.valueNone'),
