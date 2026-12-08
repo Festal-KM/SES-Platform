@@ -18,7 +18,7 @@ import { readRequestMeta } from '../../../../../../lib/auth/session';
 import { requireGateRunJobQueue } from '../../../../../../lib/jobs/gate-run-queue';
 import { PROJECT_EDITOR_ROLES } from '../../../../../../lib/projects/policy';
 import { createProjectPublishGate } from '../../../../../../lib/projects/publish-gate';
-import { updateProjectVisibility } from '../../../../../../lib/projects/visibility';
+import { readProjectVisibilityProgress, updateProjectVisibility } from '../../../../../../lib/projects/visibility';
 import {
   projectParamsSchema,
   projectVisibilityBodySchema,
@@ -26,6 +26,15 @@ import {
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+export const GET = withApiRoute(
+  {
+    label: 'GET /api/projects/{id}/visibility',
+    guards: [requireRole([...PROJECT_EDITOR_ROLES]), requireNotViewer()],
+    params: projectParamsSchema,
+  },
+  async ({ ctx, params }) => Response.json(await readProjectVisibilityProgress(ctx, params.id)),
+);
 
 /**
  * 🔴 応答は `{ reviewGateId, verdict }`（docs/05 §6.4 #28）。

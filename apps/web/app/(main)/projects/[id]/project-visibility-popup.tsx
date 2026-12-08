@@ -5,13 +5,30 @@ import { useRouter } from 'next/navigation';
 import { t } from '@ses/i18n';
 import { Button, Checkbox } from '@ses/ui';
 import { Dialog } from '@ses/ui/client';
-import type { ProjectVisibilityChoice } from '../../../../lib/projects/visibility';
+import type { ProjectVisibilityChoice, ProjectVisibilityPublishView, readProjectVisibilityProgress } from '../../../../lib/projects/visibility';
+
+type PublishProgress = Awaited<ReturnType<typeof readProjectVisibilityProgress>>;
+
+async function waitForPublication(endpoint: string, requested: readonly string[]) {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(Math.max(0, deadline - Date.now())) });
+    if (!response.ok) return 'pending';
+    const progress = await response.json() as PublishProgress;
+    if (!progress.pending) {
+      return requested.every((id) => progress.publishedPartnerCompanyIds.includes(id)) ? 'published' : 'notPublished';
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 1_500));
+  }
+  return 'pending';
+}
 
 export function ProjectVisibilityPopup({ projectId, choices }: {
   readonly projectId: string;
   readonly choices: readonly ProjectVisibilityChoice[];
 }) {
   const router = useRouter();
+  const endpoint = `/api/projects/${projectId}/visibility`;
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -34,7 +51,7 @@ export function ProjectVisibilityPopup({ projectId, choices }: {
 
     setSaving(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/visibility`, {
+      const response = await fetch(endpoint, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -43,9 +60,26 @@ export function ProjectVisibilityPopup({ projectId, choices }: {
         }),
       });
       if (!response.ok) throw new Error();
-      const result = await response.json() as { verdict: 'PENDING_GATE' | 'NO_PUBLISH_REQUESTED' };
-      setNotice(t(result.verdict === 'PENDING_GATE'
-        ? 'projects.visibilitySettings.result.pendingGate' : 'projects.visibilitySettings.result.noPublish'));
+      const result = await response.json() as ProjectVisibilityPublishView;
+      if (result.verdict === 'NO_PUBLISH_REQUESTED') {
+        setNotice(t('projects.visibilitySettings.result.noPublish'));
+      } else {
+        let outcome: Awaited<ReturnType<typeof waitForPublication>> = 'pending';
+        try {
+          if (result.requestedPartnerCompanyIds?.length) {
+            outcome = await waitForPublication(endpoint, result.requestedPartnerCompanyIds);
+          }
+        } catch {
+          // 受付後の通信切断で、公開の失敗や成功を決めつけない。
+        }
+        if (outcome === 'notPublished') {
+          setError(t('projects.visibilitySettings.popup.notPublished'));
+          router.refresh();
+          return;
+        }
+        setNotice(t(outcome === 'published'
+          ? 'projects.visibilitySettings.popup.published' : 'projects.visibilitySettings.popup.pending'));
+      }
       setOpen(false);
       router.refresh();
     } catch {
@@ -55,10 +89,13 @@ export function ProjectVisibilityPopup({ projectId, choices }: {
     }
   }
 
+  const loadingLabel = t('projects.visibilitySettings.popup.publishing');
+
   return (
     <>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="primary" className="min-h-11"
+          loading={saving && !open} loadingLabel={loadingLabel}
           onClick={() => void publish('all-open')} data-testid="project-visibility-publish-all">
           {t('projects.visibilitySettings.popup.all')}
         </Button>
@@ -93,7 +130,7 @@ export function ProjectVisibilityPopup({ projectId, choices }: {
           </div>
           {error && <p role="alert" className="text-cell text-danger">{error}</p>}
         </div>}
-        confirm={<Button type="button" loading={saving} onClick={() => void publish('selected-open')}>
+        confirm={<Button type="button" loading={saving} loadingLabel={loadingLabel} onClick={() => void publish('selected-open')}>
           {t('projects.visibilitySettings.popup.all')}
         </Button>} />
     </>

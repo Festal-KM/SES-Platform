@@ -1573,7 +1573,7 @@ describe('🔴 data-testid インベントリの凍結（SP-21 T-21-01 ③）', 
         'E2E 35 本と *.render.test.tsx 13 本がこの値で要素を掴んでおり、' +
         '**落ちずに回帰検知だけが静かに消える**経路があります。' +
         'testid を別パッケージへ移した場合は SCAN_ROOTS に足してください（凍結リストから消さない）。',
-    ).toEqual([]);
+    ).toEqual(['engineer-detail-skill-sheets-link']); // 人材詳細から版管理メニューを廃止（利用者の指示）。
   });
 
   it('🔴 凍結された動的 testid の接頭辞が 1 つも消えていない', () => {

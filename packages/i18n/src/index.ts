@@ -4042,6 +4042,10 @@ const ja = {
   'projects.visibilitySettings.popup.all': '公開する',
   'projects.visibilitySettings.popup.partial': '一部公開する',
   'projects.visibilitySettings.popup.description': '公開するパートナー企業を選択してください。',
+  'projects.visibilitySettings.popup.publishing': '公開処理中…',
+  'projects.visibilitySettings.popup.published': '案件を公開しました。',
+  'projects.visibilitySettings.popup.pending': '公開処理が続いています。公開状況を再読み込みして確認してください。',
+  'projects.visibilitySettings.popup.notPublished': '案件を公開できませんでした。案件の内容と公開先を確認してください。',
   'projects.visibilitySettings.popup.noSelection': '公開するパートナー企業を1社以上選択してください。',
   'projects.visibilitySettings.result.noPublish': '公開範囲を更新しました。',
   'projects.visibilitySettings.error.save':
