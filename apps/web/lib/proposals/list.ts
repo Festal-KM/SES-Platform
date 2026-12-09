@@ -82,6 +82,7 @@ export type ProposalListOptions = {
   readonly order?: ProposalListOrder;
   /** 自社側の受信一覧から、自社作成の提案を除く業務フィルタ。 */
   readonly receivedFromPartners?: boolean;
+  readonly omitDrafts?: boolean;
 };
 
 /**
@@ -256,7 +257,8 @@ export async function listProposals(
   const orderBy = order === 'UPDATED_DESC' ? [{ updatedAt: 'desc' as const }, { id: 'desc' as const }] : [{ updatedAt: 'asc' as const }, { id: 'asc' as const }];
   const base: ProposalListWhere = {
     ...baseWhere(query),
-    ...(options.receivedFromPartners && ctx.partnerCompanyId === null ? { ownerPartnerCompanyId: { not: null }, NOT: { state: 'DRAFT' as const } } : {}),
+    ...(options.receivedFromPartners && ctx.partnerCompanyId === null ? { ownerPartnerCompanyId: { not: null } } : {}),
+    ...(options.omitDrafts || options.receivedFromPartners ? { NOT: { state: 'DRAFT' as const } } : {}),
   };
   const where: ProposalListWhere = { ...base, ...(query.state === undefined ? {} : { state: { in: [...query.state] } }) };
   const take = takeForCursorPage(query.limit);

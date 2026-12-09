@@ -59,7 +59,9 @@ export default async function ProposalListPage({
   const host = ctx.partnerCompanyId === null;
   // 既存の承認キュー・案件別導線は、従来の社内管理と同じ母集団で開く。
   const inbox = host && (rawView === 'inbox' || (rawView !== 'management' && Object.keys(raw).length === 0));
-  const mode = inbox ? 'inbox' : host ? 'management' : undefined;
+  const drafts = !host && rawView === 'drafts';
+  const sent = !host && !drafts && (rawView === 'sent' || Object.keys(raw).length === 0);
+  const mode = inbox ? 'inbox' : host ? 'management' : drafts ? 'drafts' : sent ? 'sent' : undefined;
   const listHref = mode === undefined ? PROPOSALS_PATH : `${PROPOSALS_PATH}?view=${mode}`;
   function pageHref(cursor: string | null) {
     const href = proposalsHref(query, cursor);
@@ -74,6 +76,7 @@ export default async function ProposalListPage({
   //    ⚠️ `proposalsHref` は `limit` を URL に載せないので、次ページでも同じ条件から 25 が再導出される。
   const query = {
     ...parsed.data,
+    ...(drafts ? { state: ['DRAFT' as const] } : {}),
     limit: proposalListPageSize({
       state: parsed.data.state,
       limitSpecified: raw.limit !== undefined,
@@ -82,7 +85,7 @@ export default async function ProposalListPage({
   };
 
   const now = new Date();
-  const view = await listProposals(ctx, query, { receivedFromPartners: inbox });
+  const view = await listProposals(ctx, query, { receivedFromPartners: inbox, omitDrafts: sent });
   const rows = view.audience === 'HOST' ? hostProposalListRows(view.items, now) : partnerProposalListRows(view.items, now);
   const filtered = isProposalListFiltered(query);
   const hiddenFilters = [
@@ -96,9 +99,12 @@ export default async function ProposalListPage({
     //    **クラス A = 全幅**である。画面ファイルに `max-w-*` を書かない（検査 (c) / (k)）。
     <main className="py-6">
       <PageBody widthClass="full">
-      <PageHeading trail={PROPOSAL_LIST_TRAIL} title={t(inbox ? 'proposals.exchange.hostReceived' : host ? 'proposals.list.title' : 'proposals.exchange.partnerSent')} />
+      <PageHeading trail={PROPOSAL_LIST_TRAIL} title={t(inbox ? 'proposals.exchange.hostReceived' : host || !sent && !drafts ? 'proposals.list.title' : drafts ? 'proposals.exchange.drafts' : 'proposals.exchange.partnerSent')} />
       {host && <Link className={SECONDARY_LINK_CLASSES} href={inbox ? '/proposals?view=management' : '/proposals'}>
         {t(inbox ? 'proposals.exchange.management' : 'proposals.exchange.inbox')}
+      </Link>}
+      {!host && <Link className={SECONDARY_LINK_CLASSES} href={drafts ? '/proposals' : '/proposals?view=drafts'}>
+        {t(drafts ? 'proposals.exchange.partnerSent' : 'proposals.exchange.drafts')}
       </Link>}
       <ProposalListScreen
         audience={view.audience}

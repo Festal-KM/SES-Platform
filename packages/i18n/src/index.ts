@@ -310,6 +310,7 @@ const ja = {
   'shell.section.proposals.received': '受信',
   'shell.section.proposals.sent': '送信',
   'proposals.exchange.hostReceived': '受信した人材提案',
+  'proposals.exchange.drafts': '下書き',
   'proposals.exchange.partnerSent': '送信した人材提案',
   'proposals.exchange.hostSent': '送信した案件提案',
   'proposals.exchange.partnerReceived': '受信した案件提案',
