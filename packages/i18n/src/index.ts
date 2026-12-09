@@ -252,7 +252,7 @@ const ja = {
   'shell.nav.host.engineers': '自社人材管理',
   'shell.nav.host.projects': '自社案件管理',
   'shell.nav.host.candidates': '候補を探す',
-  'shell.nav.proposals': '提案',
+  'shell.nav.proposals': '提案一覧',
   'shell.nav.proposalRequests': '案件提案',
   'shell.nav.interviews': '面談・結果',
   'shell.nav.host.contracts': '契約',
@@ -307,8 +307,17 @@ const ja = {
   //    `shell.nav.partners.projects` / `.engineers`（案件一覧 / 人材一覧）と並びが揃う。
   //    🔴 **キーは消していない**（`shell.nav.proposals` / `.proposalRequests` は
   //    サイドバーの項目名と期限バッジが使い続ける。`U-22` の凍結）。
-  'shell.section.proposals.received': '受信',
-  'shell.section.proposals.sent': '送信',
+  'shell.section.proposals.received': '受信した提案',
+  'shell.section.proposals.sent': '送信した提案',
+  'proposals.exchange.people': '人材提案',
+  'proposals.exchange.projects': '案件提案',
+  'proposals.exchange.internal': '社内の提案管理',
+  'proposals.exchange.inboxScope': 'パートナーから届いた人材提案を表示しています。',
+  'proposals.exchange.sentScope': '自社から送った人材提案を表示しています。',
+  'proposals.exchange.draftScope': '送信前の人材提案を表示しています。',
+  'proposals.exchange.inboxEmpty': '受信した人材提案はありません。',
+  'proposals.exchange.sentEmpty': '送信した人材提案はありません。',
+  'proposals.exchange.draftsEmpty': '下書きはありません。',
   'proposals.exchange.hostReceived': '受信した人材提案',
   'proposals.exchange.drafts': '下書き',
   'proposals.exchange.partnerSent': '送信した人材提案',
@@ -4199,6 +4208,7 @@ const ja = {
   'proposalRequests.breadcrumb.home': 'ホーム',
   'proposalRequests.breadcrumb.current': '案件提案',
   // 🔴 `docs/04` §3.2 項目 2「一覧の母集団を 1 行で明示」。
+  'proposalRequests.detail.backToRow': '選択した行に戻る',
   'proposalRequests.lead.host': 'この一覧には、自社が送った案件提案が表示されます。取引先の社名は、応諾されて提案が作成された時点で開示されます。',
   'proposalRequests.lead.partner': 'この一覧には、御社の人材に届いた案件提案のみが表示されます。',
   'proposalRequests.filter.legend': '状態で絞り込む',

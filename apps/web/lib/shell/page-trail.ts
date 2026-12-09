@@ -172,7 +172,7 @@ const PROPOSALS_LIST_LINK: PageCrumb = { labelKey: 'proposals.detail.breadcrumb.
 /** `S-019` 提案一覧。 */
 export const PROPOSAL_LIST_TRAIL: readonly PageCrumb[] = [
   { labelKey: 'proposals.list.breadcrumb.home', href: '/' },
-  { labelKey: 'proposals.list.breadcrumb.current', href: null },
+  { labelKey: 'shell.nav.proposals', href: null },
 ];
 
 /** `S-020` 提案の作成（← `S-019`。docs/04 §S-020 関連画面）。 */
@@ -229,7 +229,7 @@ export const SEND_FAILURE_TRAIL: readonly PageCrumb[] = [
 /** `S-017` 提案依頼の一覧。 */
 export const PROPOSAL_REQUEST_LIST_TRAIL: readonly PageCrumb[] = [
   { labelKey: 'proposalRequests.breadcrumb.home', href: '/' },
-  { labelKey: 'proposalRequests.breadcrumb.current', href: null },
+  { labelKey: 'shell.nav.proposals', href: null },
 ];
 
 /** `S-018` 提案依頼の詳細と応諾・辞退（← `S-017`）。 */

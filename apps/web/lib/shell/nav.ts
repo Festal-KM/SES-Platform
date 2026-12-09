@@ -405,11 +405,6 @@ export function buildNavSections(context: NavContext): readonly NavSection[] {
   if (context.audience === 'PARTNER') {
     engineers.push(link('published-engineers', 'engineers.publication.received', 'users', '/published-engineers'));
   }
-  const host = context.audience === 'HOST';
-  const projects = link('proposal-requests', host ? 'shell.section.proposals.sent' : 'shell.section.proposals.received',
-    'briefcase', PROPOSAL_PROJECTS_SECTION_PATH);
-  const people = link('proposals', host ? 'shell.section.proposals.received' : 'shell.section.proposals.sent',
-    'users', `${PROPOSAL_ENGINEERS_SECTION_PATH}?view=${host ? 'inbox' : 'sent'}`);
   return [
     {
       id: 'engineers',
@@ -425,16 +420,26 @@ export function buildNavSections(context: NavContext): readonly NavSection[] {
         link('projects', 'shell.section.projects.list', 'briefcase', PROJECT_SECTION_PATH), // S-010
       ],
     },
-    {
-      id: 'proposals',
-      labelKey: 'shell.nav.proposals',
-      items: host ? [people, projects] : [projects, people],
-    },
+    proposalExchangeSection(context.audience),
   ];
 }
 
+/** 提案一覧では、タイトルの直後に受信と送信を置く。 */
+export function proposalExchangeSection(audience: NavAudience): NavSection {
+  const host = audience === 'HOST';
+  const projects = link('proposal-requests', host ? 'shell.section.proposals.sent' : 'shell.section.proposals.received',
+    'briefcase', PROPOSAL_PROJECTS_SECTION_PATH);
+  const people = link('proposals', host ? 'shell.section.proposals.received' : 'shell.section.proposals.sent',
+    'users', `${PROPOSAL_ENGINEERS_SECTION_PATH}?view=${host ? 'inbox' : 'sent'}`);
+  return {
+    id: 'proposals',
+    labelKey: 'shell.nav.proposals',
+    items: host ? [people, projects] : [projects, people],
+  };
+}
+
 /**
- * 第 2 階層の帯を描きうるセクション（**タブが 2 つ以上あるものだけ**）。
+ * 外枠に第 2 階層の帯を描くセクション。提案のタブは一覧の見出しの下に置く。
  *
  * 🔴 **タブが 1 つしか無いセクションを外す**（タブが 1 枚だけの帯は選択肢を示していない）。
  *    外してもサイドバーの項目がその URL を指しているので、到達性は落ちない
@@ -452,7 +457,7 @@ export function buildNavSections(context: NavContext): readonly NavSection[] {
 export function navSectionsWithTabs(
   sections: readonly NavSection[],
 ): readonly NavSection[] {
-  return sections.filter((section) => section.items.length >= 2);
+  return sections.filter((section) => section.items.length >= 2 && section.id !== 'proposals');
 }
 
 // ============================================================================

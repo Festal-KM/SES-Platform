@@ -728,8 +728,8 @@ describe('🔴 ⑤ 業務ループ ①〜⑥ の順（CLAUDE.md §1.3 / docs/04 
       'shell.section.proposals.received', 'shell.section.proposals.sent',
     ]);
     expect(section.items[0]?.id).toBe(audience === 'HOST' ? 'proposals' : 'proposal-requests');
-    // 🔴 **2 枚あるので帯が描かれる**（`案件管理` は 1 枚なので描かれない。すぐ下の検査と対）。
-    expect(navSectionsWithTabs([section]).length).toBe(1);
+    // 提案の2タブはページ見出しの下に置く。
+    expect(navSectionsWithTabs([section])).toEqual([]);
   });
 
   it.each(['HOST', 'PARTNER'] as const)('%s: `案件管理` のタブは 1 枚だけ（帯を描かない）', (audience) => {
@@ -766,28 +766,23 @@ describe('🔴 ⑤ 業務ループ ①〜⑥ の順（CLAUDE.md §1.3 / docs/04 
     const partner = buildNavSections({ audience: 'PARTNER', role: 'PARTNER_SALES' });
     expect(sectionIdAt(partner, '/engineer-shares')).toBe('engineers');
     expect(sectionIdAt(partner, '/')).toBeNull();
-    // ✅ **2026-10-16: `提案` が 2 タブのセクションになったので、提案の画面では帯を描く**
-    //    （2026-10-15 の 1 日だけ、`案件管理` が 1 タブで `提案` がサイドバー直行だったため
-    //    どこにも帯が無かった）。🔴 **射程は詳細画面にも及ぶ**（`/proposals/{id}/approve` は
-    //    `@ses/ui` の前方一致で `人材提案` の面として扱われる）。
-    expect(sectionIdAt(partner, '/proposals/abc/approve')).toBe('proposals');
-    expect(sectionIdAt(partner, '/proposal-requests')).toBe('proposals');
+    // 受信・送信の帯は提案一覧の本文に置く。
+    expect(sectionIdAt(partner, '/proposals/abc/approve')).toBeNull();
+    expect(sectionIdAt(partner, '/proposal-requests')).toBeNull();
     // ホストの `人材管理` はタブが 1 つなので帯を描かない（サイドバーの項目が入口を持つ）。
     expect(sectionIdAt(buildNavSections({ audience: 'HOST', role: 'SALES' }), '/engineers')).toBeNull();
   });
 
-  it('🔴 `navSectionsWithTabs` はパスを見ない（タブが 1 つのセクションだけを外す）', () => {
-    // ✅ **2026-10-16: ホストに帯が 1 本戻った**（`提案` = `案件提案` / `人材提案` の 2 枚）。
-    //    🔴 `人材管理`（1 タブ）と `案件管理`（1 タブ）は**外れたままである**。
+  it('🔴 `navSectionsWithTabs` はパスを見ない（共通の帯に置く複数タブのみ残す）', () => {
     expect(
       navSectionsWithTabs(buildNavSections({ audience: 'HOST', role: 'SALES' })).map((s) => s.id),
-    ).toEqual(['proposals']);
-    // 取引先: `共有の設定` が在るので `人材管理` も 2 タブとして残る（帯は 2 本のセクションに在る）。
+    ).toEqual([]);
+    // 取引先は「人材管理」の共通の帯を持つ。
     expect(
       navSectionsWithTabs(buildNavSections({ audience: 'PARTNER', role: 'PARTNER_SALES' })).map(
         (s) => s.id,
       ),
-    ).toEqual(['engineers', 'proposals']);
+    ).toEqual(['engineers']);
   });
 
   it('🔴 セクションの射程は互いに重ならない（帯が 2 本出る状態を作れない）', () => {

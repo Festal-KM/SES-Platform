@@ -25,6 +25,7 @@ export function proposalRequestScreenMessages(params: {
     filterLegend: t('proposalRequests.filter.legend'),
     filterState: t('proposalRequests.column.state'),
     filterApply: t('proposalRequests.filter.apply'),
+    filterClear: t('proposals.list.filter.clear'),
     columnProject: t('proposalRequests.column.project'),
     columnCandidate: t('proposalRequests.column.candidate'),
     columnCreatedAt: t('proposalRequests.column.createdAt'),
@@ -32,6 +33,7 @@ export function proposalRequestScreenMessages(params: {
     columnState: t('proposalRequests.column.state'),
     columnUpdatedAt: t('proposalRequests.column.updatedAt'),
     columnAction: t('proposalRequests.column.action'),
+    backToRow: t('proposalRequests.detail.backToRow'),
     panelOpen: t('proposalRequests.panel.open'),
     // 🔴 `docs/04` §S-017 空状態: ホスト初回空 → `S-016` への導線 / 取引先 → 「0 件が正常」/ 絞込 0 件 → 別文言。
     emptyTitle: filtered

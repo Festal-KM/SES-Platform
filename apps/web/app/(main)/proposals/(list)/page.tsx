@@ -10,11 +10,10 @@
 // 🔴 **`AuditLog` を書かない。** 提案の一覧は `BR-27` の閲覧記録の対象ではない。
 // 🔴 ルートグループ `(list)` に置く理由: `proposals/` 直下に `loading.tsx` / `error.tsx` を置くと `[id]` / `new` / `send-failures` まで
 //    包んでしまう（`tests/static/route-boundaries.test.ts`。`projects/(list)` と同じ判断）。
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
-import { PageBody, SECONDARY_LINK_CLASSES } from '@ses/ui';
+import { PageBody } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
 import { PROPOSALS_PATH, proposalsHref } from '../../../../lib/proposals/hrefs';
 import { listProposals } from '../../../../lib/proposals/list';
@@ -31,13 +30,14 @@ import {
 import { proposalListQuerySchema } from '../../../../lib/proposals/schemas';
 import { proposalListScreenMessages } from './list-props';
 import { ProposalListScreen } from './proposal-list-screen';
+import { ProposalExchangeNavigation } from '../../_shared/proposal-exchange-navigation';
 import { PageHeading } from '../../_shell/page-heading';
 import { PROPOSAL_LIST_TRAIL } from '../../../../lib/shell/page-trail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = { title: t('proposals.list.title') };
+export const metadata: Metadata = { title: t('shell.nav.proposals') };
 
 /** `S-010`（案件一覧）。初回空の導線（`S-016` は案件起点なので、案件から入る）。 */
 const PROJECTS_HREF = '/projects';
@@ -74,9 +74,10 @@ export default async function ProposalListPage({
   //    `limit` は `proposalListQuerySchema` が元から持つ値である（API は変えていない）。
   //    🔴 URL に `?limit=` が明示されていればそれを優先する（黙って丸めない）。
   //    ⚠️ `proposalsHref` は `limit` を URL に載せないので、次ページでも同じ条件から 25 が再導出される。
+  const state = inbox || sent ? parsed.data.state?.filter((value) => value !== 'DRAFT') : parsed.data.state;
   const query = {
     ...parsed.data,
-    ...(drafts ? { state: ['DRAFT' as const] } : {}),
+    state: drafts ? ['DRAFT' as const] : state?.length ? state : undefined,
     limit: proposalListPageSize({
       state: parsed.data.state,
       limitSpecified: raw.limit !== undefined,
@@ -87,7 +88,10 @@ export default async function ProposalListPage({
   const now = new Date();
   const view = await listProposals(ctx, query, { receivedFromPartners: inbox, omitDrafts: sent });
   const rows = view.audience === 'HOST' ? hostProposalListRows(view.items, now) : partnerProposalListRows(view.items, now);
-  const filtered = isProposalListFiltered(query);
+  const filtered = isProposalListFiltered({ ...query, state: drafts ? undefined : query.state });
+  const exchange = inbox || sent || drafts;
+  const summary = proposalListSummary(view.audience, view.total, view.byState);
+  const lead = inbox ? t('proposals.exchange.inboxScope') : sent ? t('proposals.exchange.sentScope') : drafts ? t('proposals.exchange.draftScope') : summary.lead;
   const hiddenFilters = [
     ...(mode === undefined ? [] : [{ name: 'view' as const, value: mode }]),
     ...(query.projectId === undefined ? [] : [{ name: 'projectId' as const, value: query.projectId }]),
@@ -99,30 +103,35 @@ export default async function ProposalListPage({
     //    **クラス A = 全幅**である。画面ファイルに `max-w-*` を書かない（検査 (c) / (k)）。
     <main className="py-6">
       <PageBody widthClass="full">
-      <PageHeading trail={PROPOSAL_LIST_TRAIL} title={t(inbox ? 'proposals.exchange.hostReceived' : host || !sent && !drafts ? 'proposals.list.title' : drafts ? 'proposals.exchange.drafts' : 'proposals.exchange.partnerSent')} />
-      {host && <Link className={SECONDARY_LINK_CLASSES} href={inbox ? '/proposals' : '/proposals?view=inbox'}>
-        {t(inbox ? 'proposals.exchange.management' : 'proposals.exchange.inbox')}
-      </Link>}
-      {!host && <Link className={SECONDARY_LINK_CLASSES} href={drafts ? '/proposals?view=sent' : '/proposals?view=drafts'}>
-        {t(drafts ? 'proposals.exchange.partnerSent' : 'proposals.exchange.drafts')}
-      </Link>}
-      <ProposalListScreen
-        audience={view.audience}
-        approvalQueue={isProposalApprovalQueue(query.state)}
-        rows={rows}
-        summary={proposalListSummary(view.audience, view.total, view.byState)}
-        stateChips={proposalStateChips(view.byState, query.state)}
-        requestChips={proposalRequestStateChips(view.requestsByState)}
-        requestsHref={PROPOSAL_REQUESTS_HREF}
-        qValue={query.q ?? ''}
-        hiddenFilters={hiddenFilters}
-        filtered={filtered}
-        listHref={listHref}
-        projectsHref={PROJECTS_HREF}
-        nextPageHref={view.nextCursor === null ? null : pageHref(view.nextCursor)}
-        firstPageHref={query.cursor === undefined ? null : pageHref(null)}
-        messages={proposalListScreenMessages({ filtered })}
-      />
+        <PageHeading trail={PROPOSAL_LIST_TRAIL} title={t('shell.nav.proposals')} />
+        <ProposalExchangeNavigation
+          audience={view.audience}
+          currentPath={exchange ? PROPOSALS_PATH : ''}
+          listLabel={drafts ? 'proposals.exchange.drafts' : exchange || !host ? 'proposals.exchange.people' : 'proposals.exchange.internal'}
+          related={inbox
+            ? { href: PROPOSALS_PATH, label: 'proposals.exchange.internal' }
+            : sent
+              ? { href: '/proposals?view=drafts', label: 'proposals.exchange.drafts' }
+              : drafts ? { href: '/proposals?view=sent', label: 'shell.section.proposals.sent' } : undefined}
+        />
+        <ProposalListScreen
+          audience={view.audience}
+          approvalQueue={isProposalApprovalQueue(query.state)}
+          rows={rows}
+          summary={{ ...summary, lead }}
+          showRequestSummary={!exchange}
+          stateChips={drafts ? [] : proposalStateChips(view.byState, query.state).filter((chip) => !exchange || chip.state !== 'DRAFT')}
+          requestChips={proposalRequestStateChips(view.requestsByState)}
+          requestsHref={PROPOSAL_REQUESTS_HREF}
+          qValue={query.q ?? ''}
+          hiddenFilters={hiddenFilters}
+          filtered={filtered}
+          listHref={listHref}
+          projectsHref={PROJECTS_HREF}
+          nextPageHref={view.nextCursor === null ? null : pageHref(view.nextCursor)}
+          firstPageHref={query.cursor === undefined ? null : pageHref(null)}
+          messages={proposalListScreenMessages({ filtered, inbox, sent, drafts })}
+        />
       </PageBody>
     </main>
   );

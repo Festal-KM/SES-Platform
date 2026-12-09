@@ -123,6 +123,7 @@ export type ProposalListScreenProps = {
   readonly approvalQueue: boolean;
   readonly rows: readonly ProposalListRowView[];
   readonly summary: ProposalListSummaryView;
+  readonly showRequestSummary?: boolean;
   readonly stateChips: readonly ProposalStateChip[];
   /** 🔴 提案依頼の 5 状態（別ブロック）。 */
   readonly requestChips: readonly ProposalRequestStateChip[];
@@ -327,6 +328,7 @@ export function ProposalListScreen({
   approvalQueue,
   rows,
   summary,
+  showRequestSummary = true,
   stateChips,
   requestChips,
   requestsHref,
@@ -366,14 +368,6 @@ export function ProposalListScreen({
                   className="flex w-full flex-col gap-4"
                   data-testid="proposal-list-filters"
                 >
-                  <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-1 text-body font-semibold text-fg">{messages.filterStates}</legend>
-                    <div className="flex flex-wrap gap-2" data-testid="proposal-list-state-chips">
-                      {stateChips.map((chip) => (
-                        <StateChip key={chip.state} chip={chip} messages={messages} />
-                      ))}
-                    </div>
-                  </fieldset>
                   <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <Field label={messages.filterQ}>
                       <Input name="q" type="search" defaultValue={qValue} data-testid="proposal-list-q" />
@@ -398,6 +392,19 @@ export function ProposalListScreen({
                       ) : null}
                     </div>
                   </div>
+                  {stateChips.length > 0 && (
+                    <details open={showRequestSummary || stateChips.some((chip) => chip.checked)}>
+                      <summary className="cursor-pointer py-2 text-body font-medium text-fg">{messages.filterStates}</summary>
+                      <fieldset className="flex flex-col gap-2">
+                        <legend className="sr-only">{messages.filterStates}</legend>
+                        <div className="flex flex-wrap gap-2" data-testid="proposal-list-state-chips">
+                          {stateChips.map((chip) => (
+                            <StateChip key={chip.state} chip={chip} messages={messages} />
+                          ))}
+                        </div>
+                      </fieldset>
+                    </details>
+                  )}
                 </form>
               </CardContent>
             </Card>
@@ -419,7 +426,7 @@ export function ProposalListScreen({
       )}
 
       {/* 🔴 ① 提案依頼の 5 状態は**別のブロック**。表を絞り込まず `S-017` へ送る。 */}
-      <section className="mt-4 mb-6 rounded-md border border-border bg-bg-subtle p-4" data-testid="proposal-list-requests">
+      {showRequestSummary && <section className="mt-4 mb-6 rounded-md border border-border bg-bg-subtle p-4" data-testid="proposal-list-requests">
         <h2 className="mb-1 text-body font-semibold text-fg">{messages.requestsTitle}</h2>
         <p className="mb-3 text-xs text-fg-muted">{messages.requestsLead}</p>
         <ul className="mb-3 flex flex-wrap gap-2">
@@ -444,7 +451,7 @@ export function ProposalListScreen({
         <Link className={SECONDARY_LINK_CLASSES} href={requestsHref} data-testid="proposal-list-open-requests">
           {messages.requestsOpen}
         </Link>
-      </section>
+      </section>}
 
       <DataTable
         testIdPrefix="proposal-list-"

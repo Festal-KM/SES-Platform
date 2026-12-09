@@ -185,7 +185,6 @@ describe('🔴 第 2 階層の帯がクライアント遷移に追随する（�
     expect(tagOf(html, 'app-section-tab-engineers')).not.toContain('aria-current');
   });
 
-  // ✅ **2026-10-16: ホストの帯は `提案` の 1 本だけである**（`案件管理` / `人材管理` は 1 タブ）。
   it('🔴 ホスト所属では、案件管理の配下に帯が出ない', () => {
     nav.pathname = '/projects';
     expect(render('/')).not.toContain('data-testid="app-section-nav"');
@@ -193,10 +192,10 @@ describe('🔴 第 2 階層の帯がクライアント遷移に追随する（�
 
   // 🔴 **クライアント遷移でも帯が追随する**（2026-10-04 の実バグの再発検知。レイアウトは
   //    ソフトナビゲーションで再描画されないため、島が `usePathname` で選び直す）。
-  it('🔴 ホスト所属でも `提案` の配下では帯が出る（クライアント遷移に追随する）', () => {
+  it('提案一覧へ遷移しても外枠に提案タブを出さない', () => {
     for (const pathname of ['/proposal-requests', '/proposals', '/proposals/abc/approve']) {
       nav.pathname = pathname;
-      expect(render('/'), pathname).toContain('data-testid="app-section-nav"');
+      expect(render('/'), pathname).not.toContain('data-testid="app-section-nav"');
     }
     // 🔴 **そこから外へ出たら帯ごと消える**（残り続けたのが 2026-10-04 の症状である）。
     nav.pathname = '/projects';

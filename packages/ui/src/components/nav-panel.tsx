@@ -74,6 +74,7 @@ export type SectionNavItem = {
 
 export type SectionNavProps = {
   readonly items: readonly SectionNavItem[];
+  readonly inPage?: boolean;
   /**
    * **初回描画（水和前）の現在地**（🔴 `next/navigation` を使わない）。
    * 🔴 クライアントでは `linkComponent` の島が `usePathname()` で上書きする（上の 1）。
@@ -89,7 +90,7 @@ export type SectionNavProps = {
  * `--color-bg-subtle` なので、ヘッダから続く 1 枚の面として読める（§7.9）。
  * 🔴 左右の gutter は本体（`PageBody` の `px-6`）と同じ 24px にして、**タブの語と本文の左端を揃える**。
  */
-const SECTION_NAV_CLASSES = 'border-b border-border bg-bg px-6';
+const SECTION_NAV_CLASSES = 'border-b border-border bg-bg';
 
 /** 🔴 折り返しを許す（モバイル幅で横スクロールを作らない。`CLAUDE.md` §13.3）。 */
 const SECTION_NAV_LIST_CLASSES = 'flex flex-wrap items-stretch gap-6';
@@ -157,13 +158,14 @@ export const NAV_TAB_CURRENT_CLASSES = cn(
  */
 export function SectionNav({
   items,
+  inPage = false,
   currentPath,
   label,
   linkComponent = SidebarDefaultLink,
 }: SectionNavProps) {
   const Link = linkComponent;
   return (
-    <nav className={SECTION_NAV_CLASSES} aria-label={label} data-testid="app-section-nav">
+    <nav className={cn(SECTION_NAV_CLASSES, inPage ? 'bg-transparent' : 'px-6')} aria-label={label} data-testid="app-section-nav">
       <ul className={SECTION_NAV_LIST_CLASSES}>
         {items.map((item) => {
           // 🔴 ここで計算するのは**初回描画（水和前）**のぶんだけである（上の 1）。

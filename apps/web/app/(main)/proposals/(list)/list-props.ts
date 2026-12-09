@@ -6,7 +6,11 @@
 import { t } from '@ses/i18n';
 import type { ProposalListScreenMessages } from './proposal-list-screen';
 
-export function proposalListScreenMessages(params: { readonly filtered: boolean }): ProposalListScreenMessages {
+export function proposalListScreenMessages(params: { readonly filtered: boolean; readonly inbox?: boolean; readonly sent?: boolean; readonly drafts?: boolean }): ProposalListScreenMessages {
+  const emptyMessage = params.inbox ? 'proposals.exchange.inboxEmpty'
+    : params.sent ? 'proposals.exchange.sentEmpty'
+    : params.drafts ? 'proposals.exchange.draftsEmpty' : 'proposals.list.empty';
+  const showProjects = !params.filtered && !params.inbox && !params.drafts;
   return {
     filterLegend: t('proposals.list.filter.legend'),
     filterStates: t('proposals.list.filter.states'),
@@ -29,9 +33,9 @@ export function proposalListScreenMessages(params: { readonly filtered: boolean 
     inProgress: t('proposals.list.inProgress'),
     stuckSubmitting: t('proposals.list.stuckSubmitting'),
     // 🔴 `docs/04` §S-019 空状態: 初回空は導線つき、絞り込み 0 件は条件の解除だけ。
-    emptyTitle: params.filtered ? t('proposals.list.filtered.empty') : t('proposals.list.empty'),
-    emptyLead: params.filtered ? null : t('proposals.list.empty.lead'),
-    emptyOpenProjects: params.filtered ? null : t('proposals.list.empty.openProjects'),
+    emptyTitle: params.filtered ? t('proposals.list.filtered.empty') : t(emptyMessage),
+    emptyLead: params.filtered || params.inbox || params.sent || params.drafts ? null : t('proposals.list.empty.lead'),
+    emptyOpenProjects: showProjects ? t('proposals.list.empty.openProjects') : null,
     nextPage: t('proposals.list.nextPage'),
     firstPage: t('proposals.list.firstPage'),
   };
