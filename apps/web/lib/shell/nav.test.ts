@@ -157,7 +157,7 @@ const MOCKUP_SECTIONS = {
     //      `案件提案` … **人材に対して**「このような案件はどうか」を受領・送付する（`S-017`）
     //      `人材提案` … **案件に対して**「このような人材はどうか」を受領・送付する（`S-019`）
     // 🔴 **項目 id は据え置き**（`data-testid` の凍結。E2E と render テストが掴んでいる）。
-    ['proposals', 'proposals', 'shell.section.proposals.received', '/proposals'],
+    ['proposals', 'proposals', 'shell.section.proposals.received', '/proposals?view=inbox'],
     ['proposals', 'proposal-requests', 'shell.section.proposals.sent', '/proposal-requests'],
   ],
   PARTNER: [
@@ -169,7 +169,7 @@ const MOCKUP_SECTIONS = {
     ['projects', 'projects', 'shell.section.projects.list', '/projects'],
     // 🔴 **所属で 2 枚とも同じである**（向きは画面の中で示す。`nav.ts` の 🔴）。
     ['proposals', 'proposal-requests', 'shell.section.proposals.received', '/proposal-requests'],
-    ['proposals', 'proposals', 'shell.section.proposals.sent', '/proposals'],
+    ['proposals', 'proposals', 'shell.section.proposals.sent', '/proposals?view=sent'],
   ],
 } as const satisfies Readonly<
   Record<'HOST' | 'PARTNER', ReadonlyArray<readonly [string, string, string, string]>>
@@ -526,7 +526,7 @@ describe('🔴 現在地の射程（`sectionPaths`）—— 畳み込みで「�
     for (const role of [...HOST_ROLES, ...PARTNER_ROLES]) {
       const audience = PARTNER_ROLES.includes(role) ? 'PARTNER' : 'HOST';
       expect(itemOf(role, 'projects').sectionPaths, role).toEqual(['/projects']);
-      const paths = audience === 'HOST' ? ['/proposals', '/proposal-requests'] : ['/proposal-requests', '/proposals'];
+      const paths = audience === 'HOST' ? ['/proposals?view=inbox', '/proposal-requests'] : ['/proposal-requests', '/proposals?view=sent'];
       expect(itemOf(role, 'proposals').reach, role).toEqual({ kind: 'LINK', href: paths[0] });
       expect(itemOf(role, 'proposals').sectionPaths, role).toEqual(paths);
       // 🔴 **`提案依頼` はサイドバーの項目ではない**（第 2 階層のタブへ移った）。
@@ -596,7 +596,7 @@ describe('🔴 現在地の射程（`sectionPaths`）—— 畳み込みで「�
       const audience = PARTNER_ROLES.includes(role) ? 'PARTNER' : 'HOST';
       for (const item of navItems(buildMainNav({ audience, role }))) {
         for (const candidate of item.sectionPaths) {
-          expect(ROUTE_URLS.has(candidate), `${role}/${item.id}: ${candidate}`).toBe(true);
+          expect(ROUTE_URLS.has(candidate.split('?', 1)[0] ?? candidate), `${role}/${item.id}: ${candidate}`).toBe(true);
         }
       }
     }
@@ -640,7 +640,7 @@ describe('🔴 現在地は 2 つ同時に光らない（2026-10-15 の報告の
       const paths = [...new Set(navItems(groups).flatMap(matchPathsOf))];
       expect(paths.length).toBeGreaterThan(5);
       for (const currentPath of paths) {
-        expect(currentIdsAt(groups, currentPath), `${role}: ${currentPath}`).toHaveLength(1);
+        expect(currentIdsAt(groups, currentPath.split('?', 1)[0] ?? currentPath), `${role}: ${currentPath}`).toHaveLength(1);
       }
     },
   );

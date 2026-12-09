@@ -45,8 +45,9 @@
  *    の 🔴: 現在地の誤表示は「押した覚えのない場所に居る」ことになり、何も光らないより悪い）。
  */
 export function isCurrentNavPath(currentPath: string, href: string): boolean {
-  if (href === '/') return currentPath === '/';
-  return currentPath === href || currentPath.startsWith(`${href}/`);
+  const path = href.split('?', 1)[0] ?? href;
+  if (path === '/') return currentPath === '/';
+  return currentPath === path || currentPath.startsWith(`${path}/`);
 }
 
 /**

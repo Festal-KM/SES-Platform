@@ -58,9 +58,9 @@ export default async function ProposalListPage({
   const { view: rawView, ...raw } = await searchParams;
   const host = ctx.partnerCompanyId === null;
   // 既存の承認キュー・案件別導線は、従来の社内管理と同じ母集団で開く。
-  const inbox = host && (rawView === 'inbox' || (rawView !== 'management' && Object.keys(raw).length === 0));
+  const inbox = host && rawView === 'inbox';
   const drafts = !host && rawView === 'drafts';
-  const sent = !host && !drafts && (rawView === 'sent' || Object.keys(raw).length === 0);
+  const sent = !host && rawView === 'sent';
   const mode = inbox ? 'inbox' : host ? 'management' : drafts ? 'drafts' : sent ? 'sent' : undefined;
   const listHref = mode === undefined ? PROPOSALS_PATH : `${PROPOSALS_PATH}?view=${mode}`;
   function pageHref(cursor: string | null) {
@@ -100,10 +100,10 @@ export default async function ProposalListPage({
     <main className="py-6">
       <PageBody widthClass="full">
       <PageHeading trail={PROPOSAL_LIST_TRAIL} title={t(inbox ? 'proposals.exchange.hostReceived' : host || !sent && !drafts ? 'proposals.list.title' : drafts ? 'proposals.exchange.drafts' : 'proposals.exchange.partnerSent')} />
-      {host && <Link className={SECONDARY_LINK_CLASSES} href={inbox ? '/proposals?view=management' : '/proposals'}>
+      {host && <Link className={SECONDARY_LINK_CLASSES} href={inbox ? '/proposals' : '/proposals?view=inbox'}>
         {t(inbox ? 'proposals.exchange.management' : 'proposals.exchange.inbox')}
       </Link>}
-      {!host && <Link className={SECONDARY_LINK_CLASSES} href={drafts ? '/proposals' : '/proposals?view=drafts'}>
+      {!host && <Link className={SECONDARY_LINK_CLASSES} href={drafts ? '/proposals?view=sent' : '/proposals?view=drafts'}>
         {t(drafts ? 'proposals.exchange.partnerSent' : 'proposals.exchange.drafts')}
       </Link>}
       <ProposalListScreen

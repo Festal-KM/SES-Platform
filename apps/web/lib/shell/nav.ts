@@ -409,7 +409,7 @@ export function buildNavSections(context: NavContext): readonly NavSection[] {
   const projects = link('proposal-requests', host ? 'shell.section.proposals.sent' : 'shell.section.proposals.received',
     'briefcase', PROPOSAL_PROJECTS_SECTION_PATH);
   const people = link('proposals', host ? 'shell.section.proposals.received' : 'shell.section.proposals.sent',
-    'users', PROPOSAL_ENGINEERS_SECTION_PATH);
+    'users', `${PROPOSAL_ENGINEERS_SECTION_PATH}?view=${host ? 'inbox' : 'sent'}`);
   return [
     {
       id: 'engineers',
@@ -720,6 +720,6 @@ export function navReachableHrefs(context: NavContext): readonly string[] {
       ...navHrefs(sections.flatMap((section) => [...section.items])),
       ...navHrefs(buildSettingsIndex(context)),
       ...navHrefs(buildBottomTabs()),
-    ]),
+    ].map((href) => href.split('?', 1)[0] ?? href)),
   ];
 }
