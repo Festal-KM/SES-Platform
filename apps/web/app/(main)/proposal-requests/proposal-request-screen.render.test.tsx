@@ -58,6 +58,7 @@ const messages: ProposalRequestScreenMessages = {
   overflowNote: '右端が切れているときは、表を横にスクロールすると残りの列が見られます。',
   filterLegend: '状態で絞り込む',
   filterState: '状態',
+  filterClear: '条件をクリア',
   filterApply: '絞り込む',
   columnProject: '案件',
   columnCandidate: '候補',
@@ -66,6 +67,7 @@ const messages: ProposalRequestScreenMessages = {
   columnState: '状態',
   columnUpdatedAt: '最終更新',
   columnAction: '操作',
+  backToRow: '選択した行に戻る',
   panelOpen: '内容を見る',
   emptyTitle: '提案依頼はまだありません。',
   emptyLead: '案件の候補検索で共有候補を選ぶと、提案依頼を送れます。',
@@ -124,12 +126,13 @@ describe('🔴 F-018 AC-1 / AC-5: ホストの一覧', () => {
     const html = render();
     for (const id of [REQUESTED_ID, DECLINED_ID, EXPIRED_ID, WITHDRAWN_ID]) {
       expect(html).toContain(`data-testid="proposal-request-row-${id}"`);
+      expect(html).toMatch(new RegExp(`data-testid="proposal-request-candidate-${id}"[^>]*>共有候補（匿名）<`));
+      expect(html).toMatch(new RegExp(`data-testid="proposal-request-project-${id}"[^>]*>[^<]+<span[^>]*>共有候補（匿名）<`));
     }
     expect(html).toMatch(new RegExp(`data-testid="proposal-request-state-${REQUESTED_ID}"[^>]*>返答待ち<`));
     expect(html).toMatch(new RegExp(`data-testid="proposal-request-state-${DECLINED_ID}"[^>]*>依頼を辞退<`));
     expect(html).toMatch(new RegExp(`data-testid="proposal-request-state-${EXPIRED_ID}"[^>]*>期限切れ<`));
     expect(html).toMatch(new RegExp(`data-testid="proposal-request-state-${WITHDRAWN_ID}"[^>]*>取り下げ<`));
-    expect(html.match(/共有候補（匿名）/g)?.length).toBe(4);
     // 🔴 辞退理由・依頼先の社名に相当する語が無い（型に無いので描けない）。
     for (const word of ['辞退理由', '理由', 'Partner A1', 'partnerCompany', 'engineerId', 'declineReason']) {
       expect(html).not.toContain(word);

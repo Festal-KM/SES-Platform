@@ -224,6 +224,19 @@ test.describe('モバイルビューポートのスモーク（S-010 / S-011 は
       await issueRequestsToAllSharedCandidates(browser, tenantIds(1).publishedProjectId);
 
       await session.page.goto('/proposal-requests', { waitUntil: 'domcontentloaded' });
+      const heading = session.page.getByRole('heading', { level: 1, name: t('shell.nav.proposals') });
+      const received = session.page.getByTestId('app-section-tab-proposal-requests');
+      const sent = session.page.getByTestId('app-section-tab-proposals');
+      await expect(heading).toBeVisible();
+      await expect(received).toHaveAttribute('aria-current', 'page');
+      const headingBox = await heading.boundingBox();
+      const tabBox = await received.boundingBox();
+      expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(tabBox!.y);
+      await sent.click();
+      await expect(sent).toHaveAttribute('aria-current', 'page');
+      await expect(session.page.getByTestId('proposal-list-requests')).toHaveCount(0);
+      await received.click();
+      await expect(received).toHaveAttribute('aria-current', 'page');
       await expect(session.page.getByTestId('proposal-request-screen')).toBeVisible();
       await expect(session.page.getByTestId('proposal-request-withdraw')).toHaveCount(0);
       await expectNoHorizontalOverflow('S-017 提案依頼の一覧（取引先）', session.page);
@@ -238,6 +251,14 @@ test.describe('モバイルビューポートのスモーク（S-010 / S-011 は
       await expect(requestedRow).toBeVisible();
       await requestedRow.click();
       await expect(session.page.getByTestId('proposal-request-detail')).toBeVisible();
+      const detailHeading = session.page.getByTestId('proposal-request-detail-panel').getByRole('heading', { level: 2 });
+      await expect(detailHeading).toBeFocused();
+      await expect(detailHeading).toBeInViewport();
+      await session.page.getByTestId('proposal-request-back-to-row').click();
+      await expect(requestedRow).toBeFocused();
+      await expect(requestedRow).toBeInViewport();
+      await requestedRow.press('Enter');
+      await expect(detailHeading).toBeFocused();
       await session.page.getByTestId('proposal-request-detail-respond').click();
       await expect(session.page.getByTestId('proposal-request-respond-screen')).toBeVisible();
       await expect(session.page.getByTestId('proposal-request-respond-screen')).toHaveAttribute(

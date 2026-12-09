@@ -56,7 +56,7 @@
 // 🔴 変更後はページを再読込する（`engineer-share-screen.tsx` と同じ）。状態はサーバだけが正である。
 // 🔴 `'use client'` は行の選択・確認ステップ・毎分更新のためだけである。**`@ses/db` に依存するモジュールから
 //    値を import しない**（`tests/static/client-db-boundary.test.ts`）。文言は props（`packages/i18n`）で受け取る。
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import {
   Alert,
@@ -98,6 +98,7 @@ export type ProposalRequestScreenMessages = {
   readonly filterLegend: string;
   readonly filterState: string;
   readonly filterApply: string;
+  readonly filterClear: string;
   readonly columnProject: string;
   readonly columnCandidate: string;
   readonly columnCreatedAt: string;
@@ -107,6 +108,7 @@ export type ProposalRequestScreenMessages = {
   /** 操作列の見出しと語（§7.1 / §7.8 の統一語 `内容を見る`）。 */
   readonly columnAction: string;
   readonly panelOpen: string;
+  readonly backToRow: string;
   readonly emptyTitle: string;
   /** ホストの初回空にだけ出す説明と導線（取引先・絞込 0 件は `null`）。 */
   readonly emptyLead: string | null;
@@ -245,6 +247,8 @@ export function ProposalRequestScreen({
   firstPageHref,
   messages,
 }: ProposalRequestScreenProps) {
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const rowTrigger = useRef<HTMLElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -267,16 +271,26 @@ export function ProposalRequestScreen({
       : messages.remainingNone;
   }
 
-  function select(id: string): void {
+  function select(id: string, trigger: HTMLElement): void {
+    rowTrigger.current = trigger;
     setError(null);
     setConfirming(false);
     setSelectedId(id);
+    window.requestAnimationFrame(() => {
+      detailHeading.current?.focus({ preventScroll: true });
+      detailHeading.current?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function returnToRow(): void {
+    rowTrigger.current?.focus({ preventScroll: true });
+    rowTrigger.current?.scrollIntoView({ block: 'nearest' });
   }
 
   function onRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, id: string): void {
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
-      select(id);
+      select(id, event.currentTarget);
     }
   }
 
@@ -354,6 +368,11 @@ export function ProposalRequestScreen({
                     <Button type="submit" data-testid="proposal-request-filter-apply">
                       {messages.filterApply}
                     </Button>
+                    {filtered && (
+                      <Link className={SECONDARY_LINK_CLASSES} href={listHref} data-testid="proposal-request-filter-clear">
+                        {messages.filterClear}
+                      </Link>
+                    )}
                   </div>
                 </fieldset>
               </form>
@@ -409,7 +428,7 @@ export function ProposalRequestScreen({
                     aria-selected={row.id === selectedId}
                     className="cursor-pointer"
                     data-state={row.id === selectedId ? 'selected' : undefined}
-                    onClick={() => select(row.id)}
+                    onClick={(event) => select(row.id, event.currentTarget)}
                     onKeyDown={(event) => onRowKeyDown(event, row.id)}
                     data-testid={`proposal-request-row-${row.id}`}
                     data-request-state={row.state}
@@ -420,6 +439,7 @@ export function ProposalRequestScreen({
                       data-testid={`proposal-request-project-${row.id}`}
                     >
                       {row.projectName}
+                      <span className="block text-xs text-fg-muted sm:hidden">{row.candidate}</span>
                     </TableCell>
                     <TableCell
                       className={cn(TABLET_UP, CANDIDATE_COLUMN_MIN_WIDTH)}
@@ -444,15 +464,19 @@ export function ProposalRequestScreen({
                         **押せるものが押せると分かる形**にするために置く（`role="button"` の行だけだと
                         キーボード・読み上げで見つけにくい）。語は §7.8 の統一語（`内容を見る`）。 */}
                     <TableCell>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
                         className={SECONDARY_LINK_CLASSES}
-                        onClick={() => select(row.id)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          select(row.id, event.currentTarget);
+                        }}
                         data-testid={`proposal-request-panel-open-${row.id}`}
                         aria-label={`${messages.panelOpen}: ${row.projectName}`}
                       >
                         {messages.panelOpen}
-                      </button>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -479,7 +503,14 @@ export function ProposalRequestScreen({
         {/* セクション 3: 選択した依頼の詳細パネル（lg 以上は右、未満は一覧の下。取り下げはここ） */}
         <div className={PAGE_BODY_ASIDE_WIDTH_CLASSES_WRAP}>
           <Card data-testid="proposal-request-detail-panel">
-            <h2 className="border-b border-border px-4 py-3 text-lg font-semibold text-fg">{messages.detailTitle}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+              <h2 ref={detailHeading} tabIndex={-1} className="text-body font-semibold text-fg">{messages.detailTitle}</h2>
+              {selected !== null && (
+                <Button type="button" variant="ghost" onClick={returnToRow} data-testid="proposal-request-back-to-row">
+                  {messages.backToRow}
+                </Button>
+              )}
+            </div>
             <CardContent className="pt-4">
               {selected === null ? (
                 <p className="m-0 text-body text-fg-muted" data-testid="proposal-request-detail-empty">
