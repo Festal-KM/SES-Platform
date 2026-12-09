@@ -130,7 +130,7 @@ export type ProposalListScreenProps = {
   /** 検索欄の現在値（`''` = 指定なし）。 */
   readonly qValue: string;
   /** URL で固定された絞り込み（案件 / エンジニア）。フォームの hidden に載せて絞り込みを保つ。 */
-  readonly hiddenFilters: readonly { readonly name: 'projectId' | 'engineerId'; readonly value: string }[];
+  readonly hiddenFilters: readonly { readonly name: 'projectId' | 'engineerId' | 'view'; readonly value: string }[];
   readonly filtered: boolean;
   readonly listHref: string;
   readonly projectsHref: string;
@@ -362,7 +362,7 @@ export function ProposalListScreen({
               <CardContent className="pt-4">
                 <form
                   method="get"
-                  action={listHref}
+                  action={listHref.split('?', 1)[0]}
                   className="flex w-full flex-col gap-4"
                   data-testid="proposal-list-filters"
                 >

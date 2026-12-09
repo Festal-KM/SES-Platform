@@ -80,6 +80,9 @@ export type ProposalListOrder = 'UPDATED_DESC' | 'UPDATED_ASC';
 
 export type ProposalListOptions = {
   readonly order?: ProposalListOrder;
+  /** 自社側の受信一覧から、自社作成の提案を除く業務フィルタ。 */
+  readonly receivedFromPartners?: boolean;
+  readonly omitDrafts?: boolean;
 };
 
 /**
@@ -114,6 +117,8 @@ export const PROPOSAL_LIST_SELECT = {
 type ProposalListWhere = {
   projectId?: string;
   engineerId?: string;
+  ownerPartnerCompanyId?: { not: null };
+  NOT?: { state: ProposalState };
   state?: { in: ProposalState[] };
   OR?: ({ recipientCompanyName: FreeWordFilter } | { project: { name: FreeWordFilter } })[];
 };
@@ -250,7 +255,11 @@ export async function listProposals(
 ): Promise<ProposalListView> {
   const order = options.order ?? 'UPDATED_DESC';
   const orderBy = order === 'UPDATED_DESC' ? [{ updatedAt: 'desc' as const }, { id: 'desc' as const }] : [{ updatedAt: 'asc' as const }, { id: 'asc' as const }];
-  const base = baseWhere(query);
+  const base: ProposalListWhere = {
+    ...baseWhere(query),
+    ...(options.receivedFromPartners && ctx.partnerCompanyId === null ? { ownerPartnerCompanyId: { not: null } } : {}),
+    ...(options.omitDrafts || options.receivedFromPartners ? { NOT: { state: 'DRAFT' as const } } : {}),
+  };
   const where: ProposalListWhere = { ...base, ...(query.state === undefined ? {} : { state: { in: [...query.state] } }) };
   const take = takeForCursorPage(query.limit);
   const cursor = query.cursor === undefined ? {} : { cursor: { id: query.cursor }, skip: 1 };

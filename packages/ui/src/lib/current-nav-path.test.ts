@@ -26,6 +26,12 @@ describe('isCurrentNavPath', () => {
     expect(isCurrentNavPath('/proposals/abc/approve', '/proposals')).toBe(true);
   });
 
+  it('クエリ付きのリンクも一覧と詳細で現在地になる', () => {
+    expect(isCurrentNavPath('/proposals', '/proposals?view=inbox')).toBe(true);
+    expect(isCurrentNavPath('/proposals/abc/approve', '/proposals?view=inbox')).toBe(true);
+    expect(isCurrentNavPath('/proposal-requests', '/proposals?view=inbox')).toBe(false);
+  });
+
   it('🔴 区切りを `/` ごと見るので `/engineers` が `/engineer-shares` を飲み込まない', () => {
     expect(isCurrentNavPath('/engineer-shares', '/engineers')).toBe(false);
     expect(isCurrentNavPath('/engineers-x', '/engineers')).toBe(false);

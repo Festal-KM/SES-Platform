@@ -81,7 +81,7 @@ export default async function ProposalRequestsPage({
     //       状態を共有するため）。寸法は `@ses/ui` の `PAGE_BODY_ASIDE_WIDTH_CLASSES` から取る。
     <main className="py-6">
       <PageBody widthClass="split">
-        <PageHeading trail={PROPOSAL_REQUEST_LIST_TRAIL} title={t('proposalRequests.title')} />
+        <PageHeading trail={PROPOSAL_REQUEST_LIST_TRAIL} title={t(view.audience === 'HOST' ? 'proposals.exchange.hostSent' : 'proposals.exchange.partnerReceived')} />
         {/* 🔴 応諾の反映（`ACCEPTED`）はホストの一覧を 60 秒ごとに読み直して拾う（選択状態は保つ）。 */}
         {view.audience === 'HOST' ? <PollingRefresher intervalMs={HOST_POLL_INTERVAL_MS} /> : null}
         <ProposalRequestScreen

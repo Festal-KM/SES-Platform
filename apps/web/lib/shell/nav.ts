@@ -405,6 +405,11 @@ export function buildNavSections(context: NavContext): readonly NavSection[] {
   if (context.audience === 'PARTNER') {
     engineers.push(link('published-engineers', 'engineers.publication.received', 'users', '/published-engineers'));
   }
+  const host = context.audience === 'HOST';
+  const projects = link('proposal-requests', host ? 'shell.section.proposals.sent' : 'shell.section.proposals.received',
+    'briefcase', PROPOSAL_PROJECTS_SECTION_PATH);
+  const people = link('proposals', host ? 'shell.section.proposals.received' : 'shell.section.proposals.sent',
+    'users', `${PROPOSAL_ENGINEERS_SECTION_PATH}?view=${host ? 'inbox' : 'sent'}`);
   return [
     {
       id: 'engineers',
@@ -420,35 +425,10 @@ export function buildNavSections(context: NavContext): readonly NavSection[] {
         link('projects', 'shell.section.projects.list', 'briefcase', PROJECT_SECTION_PATH), // S-010
       ],
     },
-    // ========================================================================
-    // ✅ **2026-10-16（人間の明示指示「提案と提案依頼はメニューを一つにして」+「案件提案と
-    //    人材提案でタブを分けましょうか」）: `提案` セクション**
-    // ========================================================================
-    // 🔴 **サイドバーの項目は 1 つ**（`buildMainNav` の `proposals`）で、面の切り替えはここが持つ。
-    //    2 枚あるので `navSectionsWithTabs` を通り、**帯が描かれる**（`案件管理` と違う点）。
-    // 🔴 **項目 id は据え置きである**（`proposal-requests` / `proposals`）—— `data-testid` は
-    //    E2E と `*.render.test.tsx` が掴んでいる凍結対象であり、語の変更で動かさない
-    //    （`tests/static/testid-inventory.test.ts`）。
-    // 🔴 **アイコンは上の `案件一覧` / `人材一覧` と対にする**（`briefcase` / `users`）——
-    //    タブの弁別はラベルが主役だが、群の中で同じ対象が同じ形で現れるようにする。
     {
       id: 'proposals',
-      // 🔴 セクションの語はサイドバーの同じ項目と同じキーである（このファイルの規約）。
       labelKey: 'shell.nav.proposals',
-      items: [
-        link(
-          'proposal-requests',
-          'shell.section.proposals.projects',
-          'briefcase',
-          PROPOSAL_PROJECTS_SECTION_PATH, // S-017
-        ),
-        link(
-          'proposals',
-          'shell.section.proposals.engineers',
-          'users',
-          PROPOSAL_ENGINEERS_SECTION_PATH, // S-019
-        ),
-      ],
+      items: host ? [people, projects] : [projects, people],
     },
   ];
 }
@@ -528,9 +508,8 @@ export function buildMainNav(context: NavContext): readonly NavGroup[] {
     'proposals',
     'shell.nav.proposals',
     'send',
-    // 🔴 遷移先はタブの 1 枚目（`案件提案`）である。取引先にとってはここが**返答期限のある面**
-    //    であり、下のバッジを押して 1 クリックで着く（`CLAUDE.md` §1.2 / §13.1）。
-    PROPOSAL_PROJECTS_SECTION_PATH,
+    // 受信を先頭に置く。取引先の返答期限バッジも受信した案件提案を開く。
+    sectionPathsOf('proposals')[0] ?? PROPOSAL_ENGINEERS_SECTION_PATH,
     // 🔴 S-017 の返答期限（docs/04 §3.1 の取引先列）。**畳んだので期限はこの統合項目が持つ。**
     //    ホストに出さないのは docs/04 の表が取引先列にしか書いていないからである
     //    （ホスト側の期限の見張りは `S-003` の要対応キューが持つ）。
@@ -741,6 +720,6 @@ export function navReachableHrefs(context: NavContext): readonly string[] {
       ...navHrefs(sections.flatMap((section) => [...section.items])),
       ...navHrefs(buildSettingsIndex(context)),
       ...navHrefs(buildBottomTabs()),
-    ]),
+    ].map((href) => href.split('?', 1)[0] ?? href)),
   ];
 }

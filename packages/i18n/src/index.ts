@@ -307,6 +307,15 @@ const ja = {
   //    `shell.nav.partners.projects` / `.engineers`（案件一覧 / 人材一覧）と並びが揃う。
   //    🔴 **キーは消していない**（`shell.nav.proposals` / `.proposalRequests` は
   //    サイドバーの項目名と期限バッジが使い続ける。`U-22` の凍結）。
+  'shell.section.proposals.received': '受信',
+  'shell.section.proposals.sent': '送信',
+  'proposals.exchange.hostReceived': '受信した人材提案',
+  'proposals.exchange.drafts': '下書き',
+  'proposals.exchange.partnerSent': '送信した人材提案',
+  'proposals.exchange.hostSent': '送信した案件提案',
+  'proposals.exchange.partnerReceived': '受信した案件提案',
+  'proposals.exchange.management': '社内の提案管理を開く',
+  'proposals.exchange.inbox': '受信した人材提案へ戻る',
   'shell.section.proposals.projects': '案件提案',
   'shell.section.proposals.engineers': '人材提案',
   // --- ヘッダ（docs/04 §3.1 の 5 要素）---
