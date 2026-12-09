@@ -157,8 +157,8 @@ const MOCKUP_SECTIONS = {
     //      `案件提案` … **人材に対して**「このような案件はどうか」を受領・送付する（`S-017`）
     //      `人材提案` … **案件に対して**「このような人材はどうか」を受領・送付する（`S-019`）
     // 🔴 **項目 id は据え置き**（`data-testid` の凍結。E2E と render テストが掴んでいる）。
-    ['proposals', 'proposal-requests', 'shell.section.proposals.projects', '/proposal-requests'],
-    ['proposals', 'proposals', 'shell.section.proposals.engineers', '/proposals'],
+    ['proposals', 'proposals', 'shell.section.proposals.received', '/proposals'],
+    ['proposals', 'proposal-requests', 'shell.section.proposals.sent', '/proposal-requests'],
   ],
   PARTNER: [
     ['engineers', 'engineers', 'shell.section.engineers.list', '/engineers'],
@@ -168,8 +168,8 @@ const MOCKUP_SECTIONS = {
     ['engineers', 'published-engineers', 'engineers.publication.received', '/published-engineers'],
     ['projects', 'projects', 'shell.section.projects.list', '/projects'],
     // 🔴 **所属で 2 枚とも同じである**（向きは画面の中で示す。`nav.ts` の 🔴）。
-    ['proposals', 'proposal-requests', 'shell.section.proposals.projects', '/proposal-requests'],
-    ['proposals', 'proposals', 'shell.section.proposals.engineers', '/proposals'],
+    ['proposals', 'proposal-requests', 'shell.section.proposals.received', '/proposal-requests'],
+    ['proposals', 'proposals', 'shell.section.proposals.sent', '/proposals'],
   ],
 } as const satisfies Readonly<
   Record<'HOST' | 'PARTNER', ReadonlyArray<readonly [string, string, string, string]>>
@@ -526,15 +526,9 @@ describe('🔴 現在地の射程（`sectionPaths`）—— 畳み込みで「�
     for (const role of [...HOST_ROLES, ...PARTNER_ROLES]) {
       const audience = PARTNER_ROLES.includes(role) ? 'PARTNER' : 'HOST';
       expect(itemOf(role, 'projects').sectionPaths, role).toEqual(['/projects']);
-      // 🔴 遷移先はタブの 1 枚目（`案件提案`）である（取引先の返答期限がある面。`nav.ts` の 🔴）。
-      expect(itemOf(role, 'proposals').reach, role).toEqual({
-        kind: 'LINK',
-        href: '/proposal-requests',
-      });
-      expect(itemOf(role, 'proposals').sectionPaths, role).toEqual([
-        '/proposal-requests',
-        '/proposals',
-      ]);
+      const paths = audience === 'HOST' ? ['/proposals', '/proposal-requests'] : ['/proposal-requests', '/proposals'];
+      expect(itemOf(role, 'proposals').reach, role).toEqual({ kind: 'LINK', href: paths[0] });
+      expect(itemOf(role, 'proposals').sectionPaths, role).toEqual(paths);
       // 🔴 **`提案依頼` はサイドバーの項目ではない**（第 2 階層のタブへ移った）。
       expect(
         navItems(buildMainNav({ audience, role })).map((item) => item.id),
@@ -724,17 +718,16 @@ describe('🔴 ⑤ 業務ループ ①〜⑥ の順（CLAUDE.md §1.3 / docs/04 
     expect(groups.find((group) => group.id === 'primary')?.items.at(-1)?.id).toBe('proposals');
   });
 
-  it.each(['HOST', 'PARTNER'] as const)('%s: `提案` のタブは 案件提案 → 人材提案 の 2 枚', (audience) => {
+  it.each(['HOST', 'PARTNER'] as const)('%s: `提案` のタブは 受信 → 送信 の 2 枚', (audience) => {
     const section = buildNavSections({
       audience,
       role: audience === 'HOST' ? 'OWNER' : 'PARTNER_ADMIN',
     }).find((candidate) => candidate.id === 'proposals');
     if (section === undefined) throw new Error('`提案` セクションが無い');
-    // 🔴 並びは上の `案件一覧` / `人材一覧` と同じ向き（案件 → 人材）である。
-    expect(section.items.map((item) => [item.id, item.labelKey])).toEqual([
-      ['proposal-requests', 'shell.section.proposals.projects'],
-      ['proposals', 'shell.section.proposals.engineers'],
+    expect(section.items.map((item) => item.labelKey)).toEqual([
+      'shell.section.proposals.received', 'shell.section.proposals.sent',
     ]);
+    expect(section.items[0]?.id).toBe(audience === 'HOST' ? 'proposals' : 'proposal-requests');
     // 🔴 **2 枚あるので帯が描かれる**（`案件管理` は 1 枚なので描かれない。すぐ下の検査と対）。
     expect(navSectionsWithTabs([section]).length).toBe(1);
   });

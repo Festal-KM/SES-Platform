@@ -288,6 +288,19 @@ afterEach(async () => {
 // ① ② #45: byState の 4 区分と保留
 // ---------------------------------------------------------------------------
 
+it('受信した人材提案には取引先作成分だけを数え、従来の社内管理には全件を残す', async () => {
+  const { listProposals } = await import('../../apps/web/lib/proposals/list');
+  const inbox = await listProposals(hostSales, { limit: 100 }, { receivedFromPartners: true });
+  expect(inbox.audience).toBe('HOST');
+  if (inbox.audience !== 'HOST') throw new Error('ホストの一覧が取得できません');
+  expect(inbox.items.every((item) => item.owner.kind === 'PARTNER' && item.state !== 'DRAFT')).toBe(true);
+  expect(inbox.items.map(({ id }) => id)).toContain(created.p1Pending);
+  expect(inbox.items.map(({ id }) => id)).not.toContain(created.hostDraft);
+  expect(inbox.total).toBe(inbox.items.length);
+  expect(Object.values(inbox.byState).reduce((sum, count) => sum + count, 0)).toBe(inbox.total);
+  expect((await list(hostSales)).items.map((item) => item.id)).toContain(created.hostDraft);
+});
+
 describe('🔴 ① ② #45 GET /api/proposals: byState は 14 キー。GATE_FAILED / SUBMIT_FAILED / LOST は別、DECLINED は別ブロック、保留は APPROVED', () => {
   it('ホスト: 14 キーが全部あり、3 つの失敗がそれぞれ数えられる。DECLINED は byState に無く requestsByState にある', async () => {
     const body = await list(hostSales);

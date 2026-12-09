@@ -10,10 +10,11 @@
 // 🔴 **`AuditLog` を書かない。** 提案の一覧は `BR-27` の閲覧記録の対象ではない。
 // 🔴 ルートグループ `(list)` に置く理由: `proposals/` 直下に `loading.tsx` / `error.tsx` を置くと `[id]` / `new` / `send-failures` まで
 //    包んでしまう（`tests/static/route-boundaries.test.ts`。`projects/(list)` と同じ判断）。
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { t } from '@ses/i18n';
-import { PageBody } from '@ses/ui';
+import { PageBody, SECONDARY_LINK_CLASSES } from '@ses/ui';
 import { resolveTenantCtxOutcome } from '../../../../lib/auth/session';
 import { PROPOSALS_PATH, proposalsHref } from '../../../../lib/proposals/hrefs';
 import { listProposals } from '../../../../lib/proposals/list';
@@ -54,7 +55,16 @@ export default async function ProposalListPage({
   const ctx = outcome.ctx;
 
   // 🔴 API と**同じスキーマ**で検証する。壊れた条件は素の URL へ戻す（`S-017` と同じ判断）。
-  const raw = await searchParams;
+  const { view: rawView, ...raw } = await searchParams;
+  const host = ctx.partnerCompanyId === null;
+  // 既存の承認キュー・案件別導線は、従来の社内管理と同じ母集団で開く。
+  const inbox = host && (rawView === 'inbox' || (rawView !== 'management' && Object.keys(raw).length === 0));
+  const mode = inbox ? 'inbox' : host ? 'management' : undefined;
+  const listHref = mode === undefined ? PROPOSALS_PATH : `${PROPOSALS_PATH}?view=${mode}`;
+  function pageHref(cursor: string | null) {
+    const href = proposalsHref(query, cursor);
+    return mode === undefined ? href : `${href}${href.includes('?') ? '&' : '?'}view=${mode}`;
+  }
   const parsed = proposalListQuerySchema.safeParse(raw);
   if (!parsed.success) redirect(PROPOSALS_PATH);
   // 🔴 **承認キューは 25 行**（`docs/04` §7.1「承認キュー（`S-019` の承認待ちフィルタ）は 25 行」。
@@ -72,10 +82,11 @@ export default async function ProposalListPage({
   };
 
   const now = new Date();
-  const view = await listProposals(ctx, query);
+  const view = await listProposals(ctx, query, { receivedFromPartners: inbox });
   const rows = view.audience === 'HOST' ? hostProposalListRows(view.items, now) : partnerProposalListRows(view.items, now);
   const filtered = isProposalListFiltered(query);
   const hiddenFilters = [
+    ...(mode === undefined ? [] : [{ name: 'view' as const, value: mode }]),
     ...(query.projectId === undefined ? [] : [{ name: 'projectId' as const, value: query.projectId }]),
     ...(query.engineerId === undefined ? [] : [{ name: 'engineerId' as const, value: query.engineerId }]),
   ];
@@ -85,7 +96,10 @@ export default async function ProposalListPage({
     //    **クラス A = 全幅**である。画面ファイルに `max-w-*` を書かない（検査 (c) / (k)）。
     <main className="py-6">
       <PageBody widthClass="full">
-      <PageHeading trail={PROPOSAL_LIST_TRAIL} title={t('proposals.list.title')} />
+      <PageHeading trail={PROPOSAL_LIST_TRAIL} title={t(inbox ? 'proposals.exchange.hostReceived' : host ? 'proposals.list.title' : 'proposals.exchange.partnerSent')} />
+      {host && <Link className={SECONDARY_LINK_CLASSES} href={inbox ? '/proposals?view=management' : '/proposals'}>
+        {t(inbox ? 'proposals.exchange.management' : 'proposals.exchange.inbox')}
+      </Link>}
       <ProposalListScreen
         audience={view.audience}
         approvalQueue={isProposalApprovalQueue(query.state)}
@@ -97,10 +111,10 @@ export default async function ProposalListPage({
         qValue={query.q ?? ''}
         hiddenFilters={hiddenFilters}
         filtered={filtered}
-        listHref={PROPOSALS_PATH}
+        listHref={listHref}
         projectsHref={PROJECTS_HREF}
-        nextPageHref={view.nextCursor === null ? null : proposalsHref(query, view.nextCursor)}
-        firstPageHref={query.cursor === undefined ? null : proposalsHref(query, null)}
+        nextPageHref={view.nextCursor === null ? null : pageHref(view.nextCursor)}
+        firstPageHref={query.cursor === undefined ? null : pageHref(null)}
         messages={proposalListScreenMessages({ filtered })}
       />
       </PageBody>

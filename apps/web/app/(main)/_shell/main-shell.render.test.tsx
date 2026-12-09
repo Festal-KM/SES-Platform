@@ -630,12 +630,12 @@ describe('🔴 第 2 階層の帯（`SectionNav`）', () => {
   // 🔴 **帯はサイドバーを 1 項目に畳んだぶんの到達手段である** —— `S-017` / `S-019` の入口は
   //    もうサイドバーに無いので、**ここが唯一の入口**になった（この検査が消えると
   //    「画面は在るのに誰も開けない」が静かに起きる。`nav-reach.test.ts` 冒頭）。
-  it('🔴 `提案` の配下では 案件提案 / 人材提案 の帯を描く', () => {
+  it('🔴 `提案` の配下では受信 / 送信の帯を描く', () => {
     for (const currentPath of ['/proposal-requests', '/proposals', '/proposals/abc/approve']) {
       const html = sectionMarkup('HOST', 'SALES', currentPath);
       expect(html, currentPath).toContain('data-testid="app-section-nav"');
-      // 🔴 並びは 案件提案 → 人材提案（上の `案件一覧` / `人材一覧` と同じ向き）。
-      const order = ['proposal-requests', 'proposals'].map((id) =>
+      // ホストの受信した人材提案を先に表示する。
+      const order = ['proposals', 'proposal-requests'].map((id) =>
         html.indexOf(`data-testid="app-section-tab-${id}"`),
       );
       expect(order.every((at) => at >= 0), currentPath).toBe(true);
